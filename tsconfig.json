@@ -1,0 +1,58 @@
+{
+  "compilerOptions": {
+    "resolvePackageJsonExports": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "incremental": true,
+    "strictPropertyInitialization": false,
+    "types": ["vitest/globals", "node"],
+
+    // --- Module system (Node ESM) ---
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "es2022",
+    "lib": ["es2022"],
+
+    "typeRoots": ["./src/types", "./node_modules/@types"],
+
+    // --- Output ---
+    "rootDir": "./",
+    "outDir": "./dist",
+
+    // --- Strictness ---
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": false,
+    "noFallthroughCasesInSwitch": true,
+
+    // --- Path aliases (paths resolves relative to this tsconfig in TS 6+) ---
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
+    // --- Module hygiene ---
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "moduleDetection": "force",
+    "noUncheckedSideEffectImports": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+
+    // --- Emit ---
+    "sourceMap": true,
+    "declaration": true,
+    "removeComments": true,
+
+    // --- Misc ---
+    "skipLibCheck": true
+  },
+
+  "include": ["src/**/*"],
+  "exclude": ["node_modules", "dist"]
+}
