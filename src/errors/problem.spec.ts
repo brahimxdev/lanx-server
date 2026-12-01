@@ -4,6 +4,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from "@nestjs/common";
+import { DrizzleQueryError } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { AppException } from "./app-exception.js";
 import { toProblem } from "./problem.js";
@@ -91,6 +92,58 @@ describe("toProblem", () => {
     expect(toProblem(wrapped).problem).toMatchObject({
       errorCode: "MALFORMED_REQUEST",
       detail: "The request body is not valid JSON.",
+    });
+  });
+
+  describe("database errors", () => {
+    const pgError = (code: string, extra: Record<string, unknown> = {}) =>
+      Object.assign(new Error("pg says no"), { code, ...extra });
+    const query = (cause: Error) => new DrizzleQueryError("insert into users ...", [], cause);
+
+    it("maps a unique violation to ALREADY_EXISTS without leaking pg's detail", () => {
+      const { problem, log, headers } = toProblem(
+        query(pgError("23505", { constraint: "users_email_key", detail: "Key (email)=(a@b.c)" })),
+      );
+      expect(problem).toMatchObject({ errorCode: "ALREADY_EXISTS", statusCode: 409 });
+      expect(JSON.stringify(problem)).not.toContain("a@b.c");
+      expect(log).toBe(false);
+      expect(headers).toBeUndefined();
+    });
+
+    it("maps a foreign key violation to CONFLICT", () => {
+      expect(toProblem(query(pgError("23503"))).problem).toMatchObject({
+        errorCode: "CONFLICT",
+        statusCode: 409,
+      });
+    });
+
+    it.each([
+      ["a refused connection", query(Object.assign(new Error("connect"), { code: "ECONNREFUSED" }))],
+      ["a pool timeout", query(new Error("timeout exceeded when trying to connect"))],
+      ["too many connections", query(pgError("53300"))],
+      ["a statement timeout", query(pgError("57014"))],
+      // db.transaction() connects outside any query, so this one arrives unwrapped.
+      ["an unwrapped connection error", Object.assign(new Error("c"), { code: "ECONNREFUSED" })],
+    ])("maps %s to a logged SERVICE_UNAVAILABLE with Retry-After", (_, error) => {
+      const { problem, log, headers } = toProblem(error);
+      expect(problem).toMatchObject({ errorCode: "SERVICE_UNAVAILABLE", statusCode: 503 });
+      expect(headers).toEqual({ "Retry-After": "5" });
+      expect(log).toBe(true);
+    });
+
+    it("keeps other database errors a logged INTERNAL_ERROR", () => {
+      const { problem, log } = toProblem(query(pgError("23502")));
+      expect(problem).toMatchObject({ errorCode: "INTERNAL_ERROR", statusCode: 500 });
+      expect(problem.detail).not.toContain("insert");
+      expect(log).toBe(true);
+    });
+
+    it("lets a service's AppException win over the generic mapping", () => {
+      const cause = query(pgError("23505"));
+      const { problem } = toProblem(
+        new AppException("ALREADY_EXISTS", { detail: "Email already registered.", cause }),
+      );
+      expect(problem.detail).toBe("Email already registered.");
     });
   });
 

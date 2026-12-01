@@ -1,5 +1,6 @@
 import { HttpException } from "@nestjs/common";
 import { AppException } from "./app-exception.js";
+import { mapDatabaseError } from "./database.js";
 import { codeForStatus, type ErrorCode, ERRORS, errorTypeUri } from "./error-codes.js";
 
 /** The problem body derived from an error, before request-specific members are added. */
@@ -22,6 +23,8 @@ export interface ProblemDetails extends ProblemBody {
 export interface NormalizedError {
   readonly problem: ProblemBody;
   readonly log: boolean;
+  /** Extra response headers, e.g. `Retry-After` on a 503. */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /** Errors from the NodeAdapter body parser: plain `Error`s with `status` and `type`. */
@@ -52,6 +55,12 @@ export function toProblem(exception: unknown): NormalizedError {
     return build(code, parserError.status);
   }
 
+  const dbError = mapDatabaseError(exception);
+  if (dbError) {
+    const normalized = build(dbError.code, ERRORS[dbError.code].status);
+    return dbError.headers ? { ...normalized, headers: dbError.headers } : normalized;
+  }
+
   if (exception instanceof HttpException) {
     const status = exception.getStatus();
     // 5xx messages are internal; the client only gets the generic detail.
@@ -71,7 +80,6 @@ const build = (
   const def = ERRORS[code];
   return {
     problem: {
-      // Spread first, so a throw site can't override the reserved members.
       ...extensions,
       success: false,
       type: errorTypeUri(code),
