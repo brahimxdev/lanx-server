@@ -3,7 +3,7 @@ import { CacheModule } from "@nestjs/cache-manager";
 import { createKeyv, defaultReconnectStrategy } from "@keyv/redis";
 import { redisConfig, type RedisConfig } from "@/config/index.js";
 import { CacheService } from "./cache.service.js";
-import { throttledWarn } from "./throttled-log.js";
+import { throttledWarn } from "@/core/observability/throttled-log.js";
 
 export type CacheRole = "api" | "worker";
 

@@ -1,0 +1,91 @@
+import { Logger } from "@nestjs/common";
+import type { Job, JobsOptions, Queue } from "bullmq";
+import { throttledWarn } from "@/core/observability/throttled-log.js";
+import { isConnectionError } from "./connection-errors.js";
+import { JobAlreadyFailedError } from "./job-already-failed-error.js";
+import type { JobInput, JobName, QueueDefinition } from "./queue-definition.js";
+import { QUEUE_ERROR_LOG_INTERVAL_MS, QUEUE_READY_TIMEOUT_MS } from "./queue-default-options.js";
+import { QueueUnavailableError } from "./queue-unavailable-error.js";
+
+const IDEMPOTENCY_KEY = /^[\w.@-]{1,200}$/;
+
+export interface EnqueueOptions extends Omit<JobsOptions, "jobId"> {
+  readonly idempotencyKey: string;
+}
+
+export type BulkJob<Q extends QueueDefinition> = {
+  [N in JobName<Q>]: { name: N; data: JobInput<Q, N>; options: EnqueueOptions };
+}[JobName<Q>];
+
+export class QueueProducer<Q extends QueueDefinition> {
+  private readonly logger: Logger;
+
+  constructor(
+    private readonly definition: Q,
+    private readonly queue: Queue,
+  ) {
+    this.logger = new Logger(`QueueProducer:${definition.name}`);
+    const warn = throttledWarn(this.logger, QUEUE_ERROR_LOG_INTERVAL_MS);
+    queue.on("error", (err) => warn("Queue error", err));
+  }
+
+  enqueue<N extends JobName<Q>>(
+    name: N,
+    data: JobInput<Q, N>,
+    options: EnqueueOptions,
+  ): Promise<Job> {
+    const job = this.prepare(name, data, options);
+    return this.guard(async () =>
+      this.rejectFailed(await this.queue.add(job.name, job.data, job.opts)),
+    );
+  }
+
+  enqueueBulk(jobs: readonly BulkJob<Q>[]): Promise<Job[]> {
+    if (jobs.length === 0) return Promise.resolve([]);
+    const prepared = jobs.map(({ name, data, options }) => this.prepare(name, data, options));
+    return this.guard(async () => {
+      const added = await this.queue.addBulk(prepared);
+      return Promise.all(added.map((job) => this.rejectFailed(job)));
+    });
+  }
+
+  private async rejectFailed(job: Job): Promise<Job> {
+    if ((await job.getState()) === "failed") throw new JobAlreadyFailedError(job);
+    return job;
+  }
+
+  private prepare(name: JobName<Q>, data: unknown, { idempotencyKey, ...opts }: EnqueueOptions) {
+    const schema = this.definition.jobs[name];
+    if (!schema) throw new Error(`Job "${name}" is not defined on queue "${this.definition.name}"`);
+    if (!IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      throw new Error(
+        `Invalid idempotencyKey "${idempotencyKey}": use letters, digits, ".", "@", "_" or "-"`,
+      );
+    }
+
+    return {
+      name,
+      data: schema.parse(data),
+      opts: { ...opts, jobId: `${name}-${idempotencyKey}` },
+    };
+  }
+
+  private async guard<T>(operation: () => Promise<T>): Promise<T> {
+    const timedOut = new Error(`Enqueue timed out after ${QUEUE_READY_TIMEOUT_MS}ms`);
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(timedOut), QUEUE_READY_TIMEOUT_MS);
+    });
+
+    try {
+      return await Promise.race([operation(), timeout]);
+    } catch (err) {
+      if (err === timedOut || isConnectionError(err)) {
+        throw new QueueUnavailableError(this.definition.name, { cause: err });
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

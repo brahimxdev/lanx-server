@@ -2,8 +2,16 @@ import { Module } from "@nestjs/common";
 import { AppConfigModule } from "./config/config.module.js";
 import { DatabaseModule } from "./core/database/database.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
+import { QueueCoreModule } from "./core/queues/index.js";
+import { MailWorkerModule } from "./core/mail/index.js";
 
 @Module({
-  imports: [AppConfigModule, DatabaseModule.forRoot("worker"), AppCacheModule.forRoot("worker")],
+  imports: [
+    AppConfigModule,
+    DatabaseModule.forRoot("worker"),
+    AppCacheModule.forRoot("worker"),
+    QueueCoreModule.forRoot("worker"),
+    MailWorkerModule,
+  ],
 })
 export class WorkerModule {}

@@ -1,16 +1,42 @@
 import { Test } from "@nestjs/testing";
-import type { INestApplication } from "@nestjs/common";
+import { Body, Controller, Get, type INestApplication, Param, Post } from "@nestjs/common";
 import { NodeAdapter } from "@nestjs/platform-node";
 import request from "supertest";
 import type { App } from "supertest/types.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { AppModule } from "../src/app.module.js";
+import { AppException, PlatformErrors } from "../src/core/errors/index.js";
+
+const createWidgetSchema = z.strictObject({
+  name: z.string().trim().min(1),
+  size: z.number().int().min(1).max(20),
+  color: z.string().trim().min(1),
+});
+const widgetParamsSchema = z.object({ widgetId: z.uuid() });
+
+/** Test-only routes that exercise validation and AppException mapping. */
+@Controller("widgets")
+class WidgetsProbeController {
+  @Post()
+  create(@Body({ schema: createWidgetSchema }) body: z.infer<typeof createWidgetSchema>) {
+    return body;
+  }
+
+  @Get(":widgetId")
+  findOne(@Param({ schema: widgetParamsSchema }) { widgetId }: z.infer<typeof widgetParamsSchema>) {
+    throw new AppException(PlatformErrors.NOT_FOUND, { detail: `Widget ${widgetId} not found.` });
+  }
+}
 
 describe("Error responses (e2e)", () => {
   let app: INestApplication<App>;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
+      controllers: [WidgetsProbeController],
+    }).compile();
     app = moduleRef.createNestApplication(new NodeAdapter());
     await app.init();
   });
@@ -32,31 +58,31 @@ describe("Error responses (e2e)", () => {
   };
 
   it("returns VALIDATION_FAILED with field errors for an invalid body", async () => {
-    const res = await request(app.getHttpServer()).post("/cats").send({ name: "Tom", age: 99 });
+    const res = await request(app.getHttpServer()).post("/widgets").send({ name: "Bolt", size: 99 });
     expectProblem(res, "VALIDATION_FAILED", 422);
-    expect(res.body.instance).toBe("/cats");
+    expect(res.body.instance).toBe("/widgets");
     expect(res.body.errors).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ path: "age" }),
-        expect.objectContaining({ path: "breed" }),
+        expect.objectContaining({ path: "size" }),
+        expect.objectContaining({ path: "color" }),
       ]),
     );
   });
 
   it("returns MALFORMED_REQUEST for invalid JSON", async () => {
     const res = await request(app.getHttpServer())
-      .post("/cats")
+      .post("/widgets")
       .set("Content-Type", "application/json")
       .send("{ not json");
     expectProblem(res, "MALFORMED_REQUEST", 400);
   });
 
-  it("returns NOT_FOUND with the service's detail for a missing cat", async () => {
+  it("returns NOT_FOUND with the service's detail for a missing widget", async () => {
     const id = crypto.randomUUID();
-    const res = await request(app.getHttpServer()).get(`/cats/${id}?x=1`);
+    const res = await request(app.getHttpServer()).get(`/widgets/${id}?x=1`);
     expectProblem(res, "NOT_FOUND", 404);
-    expect(res.body.detail).toBe(`Cat ${id} not found.`);
-    expect(res.body.instance).toBe(`/cats/${id}`);
+    expect(res.body.detail).toBe(`Widget ${id} not found.`);
+    expect(res.body.instance).toBe(`/widgets/${id}`);
   });
 
   it("returns NOT_FOUND for an unknown route", async () => {
@@ -75,8 +101,8 @@ describe("Error responses (e2e)", () => {
 
   it("still serves successful requests", async () => {
     const res = await request(app.getHttpServer())
-      .post("/cats")
-      .send({ name: "Tom", age: 3, breed: "Tabby" });
+      .post("/widgets")
+      .send({ name: "Bolt", size: 3, color: "red" });
     expect(res.status).toBe(201);
     expect(res.headers["x-request-id"]).toBeTruthy();
   });

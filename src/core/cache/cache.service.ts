@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, type OnApplicationShutdown } from "@nestjs/
 import { CACHE_MANAGER, type Cache } from "@nestjs/cache-manager";
 import type { z } from "zod";
 import { redisConfig, type RedisConfig } from "@/config/index.js";
-import { throttledWarn } from "./throttled-log.js";
+import { throttledWarn } from "@/core/observability/throttled-log.js";
 
 export interface CacheReadOptions<T> {
   schema: z.ZodType<T>;
@@ -17,7 +17,6 @@ export class CacheService implements OnApplicationShutdown {
   private readonly logger = new Logger(CacheService.name);
   private readonly logFailure: (message: string, err?: unknown) => void;
   private readonly options: RedisConfig["cache"];
-
 
   private unavailableUntil = 0;
 
@@ -57,7 +56,9 @@ export class CacheService implements OnApplicationShutdown {
   }
 
   async set<T>(key: string, value: T, { ttlMs }: CacheWriteOptions = {}): Promise<void> {
-    await this.run("set", key, () => this.cache.set(key, value, ttlMs ?? this.options.defaultTtlMs));
+    await this.run("set", key, () =>
+      this.cache.set(key, value, ttlMs ?? this.options.defaultTtlMs),
+    );
   }
 
   async del(...keys: string[]): Promise<void> {
@@ -112,7 +113,10 @@ export class CacheService implements OnApplicationShutdown {
       return result;
     } catch (err) {
       this.trip();
-      this.logFailure(`Cache ${op} "${key}" failed, bypassing Redis for ${this.options.breakerCooldownMs}ms`, err);
+      this.logFailure(
+        `Cache ${op} "${key}" failed, bypassing Redis for ${this.options.breakerCooldownMs}ms`,
+        err,
+      );
       if (op === "del") this.logger.warn(`Invalidation of "${key}" skipped`);
       return undefined;
     } finally {

@@ -1,20 +1,25 @@
-import { Module, type MiddlewareConsumer, type NestModule } from "@nestjs/common";
-import { CatsModule } from "./modules/cats/cats.module.js";
-import { logger } from "./middleware/logger.middleware.js";
-import { CatsController } from "./modules/cats/cats.controller.js";
-import { ErrorModule } from "./errors/error.module.js";
-import { APP_INTERCEPTOR } from "@nestjs/core";
-import { TransformInterceptor } from "./interceptors/transform-interceptor.js";
+import { Module } from "@nestjs/common";
 import { AppConfigModule } from "./config/config.module.js";
-import { DatabaseModule } from "./core/database/database.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
+import { DatabaseModule } from "./core/database/database.module.js";
+import { ErrorsModule } from "./core/errors/index.js";
+import { HttpCoreModule } from "./core/http/index.js";
+import { MailModule } from "./core/mail/index.js";
+import { QueueCoreModule } from "./core/queues/index.js";
+import { AppStorageModule } from "./core/storage/index.js";
+import { FilesModule } from "./modules/files/files.module.js";
 
 @Module({
-  imports: [CatsModule, ErrorModule, AppConfigModule, DatabaseModule.forRoot("api"), AppCacheModule.forRoot("api")],
-  providers: [{ provide: APP_INTERCEPTOR, useClass: TransformInterceptor }],
+  imports: [
+    AppConfigModule,
+    HttpCoreModule,
+    ErrorsModule,
+    DatabaseModule.forRoot("api"),
+    AppCacheModule.forRoot("api"),
+    QueueCoreModule.forRoot("api"),
+    AppStorageModule.forRoot(),
+    MailModule,
+    FilesModule,
+  ],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer.apply(logger).forRoutes(CatsController);
-  }
-}
+export class AppModule {}
