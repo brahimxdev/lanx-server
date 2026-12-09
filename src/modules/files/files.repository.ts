@@ -101,6 +101,16 @@ export class FilesRepository {
     return row ?? null;
   }
 
+  /**
+   * Serialises upload intents per owner until `tx` ends, so parallel requests can't both
+   * pass the pending-count and quota checks. The first key namespaces the lock to this use.
+   */
+  async lockOwnerUploads(tx: DbExecutor, ownerId: string): Promise<void> {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext('files:uploads'), hashtext(${ownerId}))`,
+    );
+  }
+
   async countPendingForOwner(ownerId: string, tx: DbExecutor = this.db): Promise<number> {
     return tx.$count(files, and(eq(files.ownerId, ownerId), eq(files.status, "pending")));
   }

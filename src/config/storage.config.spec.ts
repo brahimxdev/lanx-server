@@ -51,7 +51,8 @@ describe("storageConfig", () => {
         public: { name: "lanx-test-public", baseUrl: "https://assets.example.com" },
       },
       stagingPrefix: "staging",
-      uploadUrlExpiresIn: "10m",
+      uploadUrlExpiresIn: "600s",
+      uploadUrlTtlSeconds: 600,
       downloadUrlExpiresIn: "5m",
     });
   });

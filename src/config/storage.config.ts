@@ -20,7 +20,9 @@ const storageEnvSchema = z.object({
   STORAGE_PUBLIC_BASE_URL: httpUrl,
 });
 
-const UPLOAD_URL_EXPIRES_IN: Duration = "10m";
+/** The presigned PUT's lifetime, also the `upload_expires_at` of the pending row. */
+const UPLOAD_URL_TTL_SECONDS = 10 * 60;
+const UPLOAD_URL_EXPIRES_IN: Duration = `${UPLOAD_URL_TTL_SECONDS}s`;
 const DOWNLOAD_URL_EXPIRES_IN: Duration = "5m";
 
 export const storageConfig = registerAs("storage", () => {
@@ -40,6 +42,7 @@ export const storageConfig = registerAs("storage", () => {
     },
     stagingPrefix: STAGING_PREFIX,
     uploadUrlExpiresIn: UPLOAD_URL_EXPIRES_IN,
+    uploadUrlTtlSeconds: UPLOAD_URL_TTL_SECONDS,
     downloadUrlExpiresIn: DOWNLOAD_URL_EXPIRES_IN,
   } as const;
 });

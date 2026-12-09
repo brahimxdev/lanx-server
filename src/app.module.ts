@@ -7,11 +7,13 @@ import { HttpCoreModule } from "./core/http/index.js";
 import { MailModule } from "./core/mail/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
+import { TimeModule } from "./core/time/index.js";
 import { FilesModule } from "./modules/files/files.module.js";
 
 @Module({
   imports: [
     AppConfigModule,
+    TimeModule,
     HttpCoreModule,
     ErrorsModule,
     DatabaseModule.forRoot("api"),
