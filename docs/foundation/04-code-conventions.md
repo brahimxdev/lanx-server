@@ -155,5 +155,26 @@ throw new AppException(PlatformErrors.NOT_FOUND, { detail: "Invoice not found." 
 - One ticket per PR. The PR description links the ticket file.
 - Docs that the change makes outdated are updated **in the same PR**.
 
-## TS
-Always use arrow function. Make code pattern clean and maintainable
+## TypeScript & Code Style
+
+- Prefer arrow functions for callbacks, inline functions, and standalone function expressions.
+- Use standard method declarations for NestJS controller handlers, service methods, lifecycle hooks, guards, interceptors, pipes, filters, and other framework-integrated class methods.
+- Prioritize readability, consistency, maintainability, and simplicity over clever or overly abstract implementations.
+- Keep functions and methods focused on a single responsibility.
+- Use semantic, descriptive names for variables, functions, methods, classes, interfaces, types, and files.
+- Avoid vague names, unnecessary abbreviations, deeply nested logic, and overly complex functions.
+- Follow established NestJS and TypeScript conventions.
+- Avoid unnecessary abstractions, premature optimization, and duplicated logic.
+- Prefer explicit types and strong type safety. Avoid `any` unless absolutely necessary and justified.
+- Use async/await for asynchronous operations and handle errors appropriately.
+- Maintain consistency with the existing project architecture and patterns.
+
+## Comments & Documentation
+
+- Write self-explanatory code through meaningful naming and straightforward implementation.
+- Avoid redundant comments that merely restate what the code already communicates.
+- Add comments only when necessary to explain intent, non-obvious decisions, complex logic, workarounds, or important constraints.
+- When adding comments, explain why something is done rather than simply describing what the code does.
+- Keep comments concise, relevant, and up to date.
+- Do not use comments as a substitute for refactoring unclear or overly complicated code.
+- Add documentation for public APIs, complex business rules, and non-obvious architectural decisions where appropriate.

@@ -30,7 +30,7 @@
 | Resilience | `@nestjs/resilience` | Retries, timeouts and circuit breakers around Bachs (reads only; the Bachs SDK must not retry writes), Resend and R2 calls. |
 | Webhooks (inbound) | `@nestjs/webhooks` + `@bachs/sdk` `constructEvent` signature check | Raw body required. |
 | Email | `@nestjs/mail` with `ResendTransport` | `LogMailTransport` or `FileMailTransport` in dev, `InMemoryMailTransport` in tests. |
-| File storage | `@nestjs/storage` with `S3Disk` → **Cloudflare R2** | `region: 'auto'`, `InMemoryDisk` in tests. |
+| File storage | `@nestjs/storage`, two `S3Disk` disks, `private` (default) and `public` | On any S3-compatible store via `STORAGE_*` env (R2 today). `InMemoryDisk` in tests. See [ADR-0013](../decisions/0013-two-buckets-quarantine-pipeline.md) and the [storage runbook](../runbooks/storage.md). |
 | Payments | **Bachs** via `@bachs/sdk` (Node 22+), **Bachs Connect** direct charges | See [ADR-0010](../decisions/0010-bachs-connect-direct-charges.md) and [10 — Integrations](./10-integrations.md#bachs-connect-payments). |
 | PDF | HTML templates → headless **Chromium** (Playwright) in the worker | See [ADR-0009](../decisions/0009-pdf-generation.md). |
 | API docs | `@nestjs/swagger` | OpenAPI at `/docs` in non-production environments. |

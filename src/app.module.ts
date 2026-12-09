@@ -7,7 +7,6 @@ import { HttpCoreModule } from "./core/http/index.js";
 import { MailModule } from "./core/mail/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
-import { FilesModule } from "./modules/files/files.module.js";
 
 @Module({
   imports: [
@@ -17,9 +16,8 @@ import { FilesModule } from "./modules/files/files.module.js";
     DatabaseModule.forRoot("api"),
     AppCacheModule.forRoot("api"),
     QueueCoreModule.forRoot("api"),
-    AppStorageModule.forRoot(),
+    AppStorageModule.forRoot("api"),
     MailModule,
-    FilesModule,
   ],
 })
 export class AppModule {}

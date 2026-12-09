@@ -1,1 +1,2 @@
-// Re-export individual module tables here.
+// Every module's tables, for drizzle-kit and the relational query builder.
+

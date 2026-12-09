@@ -1,46 +1,46 @@
 import { registerAs, type ConfigType } from "@nestjs/config";
+import type { Duration } from "@nestjs/storage";
 import { z } from "zod";
 import { parseEnv } from "./parse-env.js";
 
-const ACCOUNT_ID = /^[a-f0-9]{32}$/;
-const R2_ENDPOINT = /^https:\/\/([a-f0-9]{32})\.r2\.cloudflarestorage\.com\/?$/;
+export const STAGING_PREFIX = "staging";
+
+const httpUrl = z.url({ protocol: /^https?$/ });
+
+const optionalHttpUrl = z.preprocess((v) => (v === "" ? undefined : v), httpUrl.optional());
 
 const storageEnvSchema = z.object({
-  R2_ACCOUNT_ID: z
-    .string()
-    .trim()
-    .refine((v) => ACCOUNT_ID.test(v) || R2_ENDPOINT.test(v), {
-      message:
-        "Expected the 32-character account id or https://<account id>.r2.cloudflarestorage.com",
-    }),
-  R2_ACCESS_KEY_ID: z.string().min(1),
-  R2_SECRET_ACCESS_KEY: z.string().min(1),
-  R2_PUBLIC_BUCKET_NAME: z.string().min(1),
-
-  R2_PUBLIC_BASE_URL: z.url(),
-  R2_PRIVATE_BUCKET_NAME: z.string().min(1),
+  STORAGE_ENDPOINT: optionalHttpUrl,
+  STORAGE_REGION: z.string().trim().min(1).default("auto"),
+  STORAGE_FORCE_PATH_STYLE: z.stringbool().default(false),
+  STORAGE_ACCESS_KEY_ID: z.string().min(1),
+  STORAGE_SECRET_ACCESS_KEY: z.string().min(1),
+  STORAGE_PRIVATE_BUCKET: z.string().trim().min(1),
+  STORAGE_PUBLIC_BUCKET: z.string().trim().min(1),
+  STORAGE_PUBLIC_BASE_URL: httpUrl,
 });
+
+const UPLOAD_URL_EXPIRES_IN: Duration = "10m";
+const DOWNLOAD_URL_EXPIRES_IN: Duration = "5m";
 
 export const storageConfig = registerAs("storage", () => {
   const env = parseEnv(storageEnvSchema, "storage");
-  const accountId = R2_ENDPOINT.exec(env.R2_ACCOUNT_ID)?.[1] ?? env.R2_ACCOUNT_ID;
 
   return {
-    r2: {
-      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
-      accessKeyId: env.R2_ACCESS_KEY_ID,
-      secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+    ...(env.STORAGE_ENDPOINT !== undefined && { endpoint: env.STORAGE_ENDPOINT }),
+    region: env.STORAGE_REGION,
+    forcePathStyle: env.STORAGE_FORCE_PATH_STYLE,
+    credentials: {
+      accessKeyId: env.STORAGE_ACCESS_KEY_ID,
+      secretAccessKey: env.STORAGE_SECRET_ACCESS_KEY,
     },
     buckets: {
-      public: { name: env.R2_PUBLIC_BUCKET_NAME, baseUrl: env.R2_PUBLIC_BASE_URL },
-      private: { name: env.R2_PRIVATE_BUCKET_NAME },
+      private: { name: env.STORAGE_PRIVATE_BUCKET },
+      public: { name: env.STORAGE_PUBLIC_BUCKET, baseUrl: env.STORAGE_PUBLIC_BASE_URL },
     },
-    // Uploads land here first, and move to the kind's prefix once verified.
-    // Add an R2 lifecycle rule deleting this prefix after 1 day, so uploads
-    // that are never completed don't accumulate.
-    incomingPrefix: "incoming",
-    uploadUrlExpiresIn: "5m",
-    downloadUrlExpiresIn: "5m",
+    stagingPrefix: STAGING_PREFIX,
+    uploadUrlExpiresIn: UPLOAD_URL_EXPIRES_IN,
+    downloadUrlExpiresIn: DOWNLOAD_URL_EXPIRES_IN,
   } as const;
 });
 

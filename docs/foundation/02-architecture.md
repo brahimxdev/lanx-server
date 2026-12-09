@@ -30,8 +30,11 @@ flowchart LR
   W --> PG
   API --> R[(Redis)]
   W --> R
-  API -->|presigned URLs| R2[(Cloudflare R2)]
-  W --> R2
+  API -->|presigned URLs| R2P[(Private bucket)]
+  W --> R2P
+  W -->|promote verified images| R2U[(Public bucket + CDN)]
+  F -.->|presigned PUT / GET| R2P
+  C -.->|avatars, logos| R2U
   W -->|send| Resend
   API -->|checkout sessions| Bachs
   W -->|sync + reconcile| Bachs
@@ -41,7 +44,7 @@ flowchart LR
 |---|---|
 | **PostgreSQL** | Source of truth for all business data, plus outbox tables and distributed locks ([ADR-0012](../decisions/0012-postgres-lock-store.md)). |
 | **Redis** | BullMQ queues, rate-limit counters, short-lived caches. **Not** a source of truth. |
-| **Cloudflare R2** | Private object storage: receipts, logos, generated PDFs. |
+| **S3-compatible object storage (Cloudflare R2)** | Private bucket (receipts, PDFs, `staging/` quarantine) + public bucket behind a CDN (avatars, logos). The api reaches the private bucket only; the worker reaches both. See [ADR-0013](../decisions/0013-two-buckets-quarantine-pipeline.md). |
 | **Resend** | Transactional email. |
 | **Bachs** | Freelancer onboarding (connected accounts) and client payments: card, bank transfer, mobile money. |
 

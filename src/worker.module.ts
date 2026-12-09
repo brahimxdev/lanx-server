@@ -4,6 +4,7 @@ import { DatabaseModule } from "./core/database/database.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
+import { AppStorageModule } from "./core/storage/index.js";
 
 @Module({
   imports: [
@@ -11,6 +12,7 @@ import { MailWorkerModule } from "./core/mail/index.js";
     DatabaseModule.forRoot("worker"),
     AppCacheModule.forRoot("worker"),
     QueueCoreModule.forRoot("worker"),
+    AppStorageModule.forRoot("worker"),
     MailWorkerModule,
   ],
 })

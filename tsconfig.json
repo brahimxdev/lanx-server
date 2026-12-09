@@ -13,8 +13,6 @@
     "target": "es2022",
     "lib": ["es2022"],
 
-    "typeRoots": ["./src/types", "./node_modules/@types"],
-
     // --- Output ---
     "rootDir": "./",
     "outDir": "./dist",
@@ -53,6 +51,6 @@
     "skipLibCheck": true
   },
 
-  "include": ["src/**/*", "test/**/*"],
+  "include": ["src/**/*", "test/**/*", "scripts/**/*"],
   "exclude": ["node_modules", "dist"]
 }
