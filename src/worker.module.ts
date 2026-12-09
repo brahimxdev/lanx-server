@@ -5,6 +5,7 @@ import { AppCacheModule } from "./core/cache/cache.module.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
+import { FilesModule } from "./modules/files/files.module.js";
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { AppStorageModule } from "./core/storage/index.js";
     QueueCoreModule.forRoot("worker"),
     AppStorageModule.forRoot("worker"),
     MailWorkerModule,
+    FilesModule,
   ],
 })
 export class WorkerModule {}

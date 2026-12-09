@@ -7,7 +7,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { AppModule } from "../src/app.module.js";
 import { AppException, PlatformErrors } from "../src/core/errors/index.js";
-import { Public } from "../src/modules/auth/index.js";
 
 const createWidgetSchema = z.strictObject({
   name: z.string().trim().min(1),
@@ -17,7 +16,6 @@ const createWidgetSchema = z.strictObject({
 const widgetParamsSchema = z.object({ widgetId: z.uuid() });
 
 /** Test-only routes that exercise validation and AppException mapping. */
-@Public()
 @Controller("widgets")
 class WidgetsProbeController {
   @Post()

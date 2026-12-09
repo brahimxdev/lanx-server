@@ -1,0 +1,90 @@
+import { cpSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { applyMigrations, MIGRATIONS_FOLDER } from "../../../test/setup/migrations.js";
+
+const databaseUrlFor = (name: string) => {
+  const url = new URL(inject("databaseUrl"));
+  url.pathname = `/${name}`;
+  return url.toString();
+};
+
+const withDatabase = async <T>(
+  url: string,
+  run: (db: ReturnType<typeof drizzle>) => Promise<T>,
+) => {
+  const db = drizzle({ connection: { connectionString: url, max: 1 } });
+  try {
+    return await run(db);
+  } finally {
+    await db.$client.end();
+  }
+};
+
+const tableNames = (url: string) =>
+  withDatabase(url, async (db) => {
+    const { rows } = await db.execute<{ tablename: string }>(
+      sql`select tablename from pg_tables where schemaname = 'public' order by tablename`,
+    );
+    return rows.map((row) => row.tablename);
+  });
+
+/** Each test migrates its own fresh database, so it never sees the shared test schema. */
+describe("migrations", () => {
+  const suffix = Date.now().toString(36);
+  const emptyDb = `migrate_empty_${suffix}`;
+  const earlierDb = `migrate_earlier_${suffix}`;
+  const migrationNames = readdirSync(MIGRATIONS_FOLDER, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
+  beforeAll(async () => {
+    await withDatabase(inject("databaseUrl"), async (db) => {
+      await db.execute(sql.raw(`create database ${emptyDb}`));
+      await db.execute(sql.raw(`create database ${earlierDb}`));
+    });
+  });
+
+  afterAll(async () => {
+    await withDatabase(inject("databaseUrl"), async (db) => {
+      await db.execute(sql.raw(`drop database if exists ${emptyDb} with (force)`));
+      await db.execute(sql.raw(`drop database if exists ${earlierDb} with (force)`));
+    });
+  });
+
+  it("apply cleanly to an empty database, and re-running is a no-op", async () => {
+    const url = databaseUrlFor(emptyDb);
+
+    await applyMigrations(url);
+    await applyMigrations(url);
+
+    expect(await tableNames(url)).toEqual(["files", "users"]);
+  });
+
+  it("roll forward from the earlier migrations without touching existing data", async () => {
+    const url = databaseUrlFor(earlierDb);
+    const earlierFolder = mkdtempSync(join(tmpdir(), "lanx-migrations-"));
+    try {
+      const [first] = migrationNames;
+      cpSync(join(MIGRATIONS_FOLDER, first!), join(earlierFolder, first!), { recursive: true });
+      await applyMigrations(url, earlierFolder);
+      await withDatabase(url, (db) =>
+        db.execute(sql`insert into users (email, name) values ('early@example.test', 'Early')`),
+      );
+
+      await applyMigrations(url);
+
+      expect(await tableNames(url)).toEqual(["files", "users"]);
+      const { rows } = await withDatabase(url, (db) =>
+        db.execute<{ email: string }>(sql`select email from users`),
+      );
+      expect(rows).toEqual([{ email: "early@example.test" }]);
+    } finally {
+      rmSync(earlierFolder, { recursive: true, force: true });
+    }
+  });
+});

@@ -2,15 +2,24 @@ import { z } from "zod";
 
 /**
  * The purpose registry: what may be stored, where, how big, and how it's processed.
- * It's code, not a table, and the client never decides any of it.
  * Adding a purpose means one entry here plus a Postgres enum migration.
  */
 
-export const filePurposeSchema = z.enum(["avatar", "logo", "receipt", "invoice_pdf", "contract_pdf"]);
+export const FILE_PURPOSE_VALUES = [
+  "avatar",
+  "logo",
+  "receipt",
+  "invoice_pdf",
+  "contract_pdf",
+] as const;
+export const filePurposeSchema = z.enum(FILE_PURPOSE_VALUES);
 export type FilePurpose = z.infer<typeof filePurposeSchema>;
 
-export type FileVisibility = "private" | "public";
-export type FileSource = "upload" | "system";
+export const FILE_VISIBILITIES = ["private", "public"] as const;
+export type FileVisibility = (typeof FILE_VISIBILITIES)[number];
+
+export const FILE_SOURCES = ["upload", "system"] as const;
+export type FileSource = (typeof FILE_SOURCES)[number];
 export type FileProcessing = "image-avatar" | "image-logo" | "image-receipt" | "pdf-check" | "none";
 
 export interface PurposePolicy {
@@ -22,7 +31,6 @@ export interface PurposePolicy {
 }
 
 const MiB = 1024 * 1024;
-
 
 export const MAX_IMAGE_PIXELS = 50_000_000;
 
@@ -77,14 +85,14 @@ export type PublicPurpose = PurposesWhere<"visibility", "public">;
 export type PrivatePurpose = PurposesWhere<"visibility", "private">;
 export type UploadPurpose = PurposesWhere<"source", "upload">;
 
-
 export const uploadPurposeSchema = filePurposeSchema.extract([
   "avatar",
   "logo",
   "receipt",
 ] as const satisfies readonly UploadPurpose[]);
 
-export const getPurpose = <P extends FilePurpose>(purpose: P): Registry[P] => FILE_PURPOSES[purpose];
+export const getPurpose = <P extends FilePurpose>(purpose: P): Registry[P] =>
+  FILE_PURPOSES[purpose];
 
 export const isUploadable = (purpose: FilePurpose): purpose is UploadPurpose =>
   FILE_PURPOSES[purpose].source === "upload";

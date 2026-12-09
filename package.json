@@ -27,6 +27,7 @@
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
+    "test:int": "vitest run --config ./vitest.config.int.ts",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "smoke:storage": "tsx --env-file=.env scripts/smoke/presigned-put.ts"
   },
@@ -41,6 +42,7 @@
     "@nestjs/mail": "^0.0.2",
     "@nestjs/platform-node": "^12.6.3",
     "@nestjs/storage": "^0.0.5",
+    "@types/ms": "^2.1.0",
     "bullmq": "^6.7.10",
     "cache-manager": "^7.2.9",
     "cacheable": "^2.5.0",
@@ -59,6 +61,7 @@
     "@nestjs/testing": "^12.6.3",
     "@swc/cli": "^0.8.2",
     "@swc/core": "^1.16.22",
+    "@testcontainers/postgresql": "^12.2.2",
     "@types/node": "^24.0.0",
     "@types/pg": "^8.23.1",
     "@types/qs": "^6.15.1",
