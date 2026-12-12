@@ -150,7 +150,13 @@ Feature TRDs may add to this list. Until then, endpoints are made safe to repeat
 
 ## OpenAPI
 
-**Planned — 02 Authentication.**
+**Built — 02 Authentication** (`core/http/openapi.ts`, [02-04](../features/02-authentication/tickets/04-openapi.md)).
 
-- Generated with `@nestjs/swagger` and served at `/docs` outside production.
-- The Auth feature ticket must confirm how Zod schemas feed into OpenAPI with the current Nest version, then record the approach here.
+- `setupOpenApi(app, config)`, called from `configureHttp`, mounts `@nestjs/swagger` at `/docs` (UI) and `/docs-json` (the document), outside the `/api/<version>` prefix (`useGlobalPrefix: false`). In production (`APP_ENV=production`) neither route exists, so both return `404`.
+- The document's server is the `API_DOMAIN` origin. Paths carry the global prefix (`/api/v1/files/uploads`), so the server URL must not repeat it.
+- One bearer security scheme (`bearer`). Owner controllers take `@ApiBearerAuth()` at class level. Public routes (`@Public()`) don't.
+- **Zod feeds OpenAPI natively, with no converter.** `@nestjs/swagger` reads Zod 4's `~standard.jsonSchema` (target `openapi-3.0`):
+  - request bodies and parameters come from the `schema` passed to `@Body({ schema })` and `@Param(..., { schema })`, with nothing to add
+  - responses come from `standardSchema` on `@ApiOkResponse` / `@ApiCreatedResponse` (and the other `@Api*Response` decorators): `@ApiOkResponse({ standardSchema: fileResponseSchema })`. Every route documents its success response this way. `204` routes use `@ApiNoContentResponse()`.
+- Prefer schemas that convert. `.transform()` and `.refine()` have no JSON Schema, and an unconvertible schema makes document generation throw. If one is unavoidable, pass `standardSchemaConverter` (e.g. `zod-openapi`) to `SwaggerModule.createDocument` for that case only.
+- Each auth ticket annotates its own routes.

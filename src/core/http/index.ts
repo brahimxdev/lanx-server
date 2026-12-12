@@ -3,6 +3,7 @@ export { TRUSTED_PROXIES, configureHttp } from "./configure-http.js";
 export { type AuthenticatedUser, CurrentOwner } from "./current-owner.js";
 export { DEV_OWNER_HEADER, DevOwnerGuard } from "./dev-owner.guard.js";
 export { HttpCoreModule } from "./http.module.js";
+export { OPENAPI_PATH, setupOpenApi } from "./openapi.js";
 export {
   RedisThrottlerStorage,
   type RedisThrottlerStorageOptions,

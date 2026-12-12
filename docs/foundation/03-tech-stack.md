@@ -39,7 +39,7 @@
 | Webhooks (inbound) | `@nestjs/webhooks` + `@bachs/sdk` `constructEvent` | Planned — 08 | Raw body required. |
 | Payments | **Bachs** via `@bachs/sdk`, **Bachs Connect** direct charges | Planned — 08 | See [ADR-0010](../decisions/0010-bachs-connect-direct-charges.md) and [10 — Integrations](./10-integrations.md#bachs-connect-payments). |
 | PDF | HTML templates → headless **Chromium** (Playwright) in the worker | Planned — 05 | See [ADR-0009](../decisions/0009-pdf-generation.md). |
-| API docs | `@nestjs/swagger` | Planned — 02 | OpenAPI at `/docs` outside production. |
+| API docs | `@nestjs/swagger` 12 | Built | `setupOpenApi` in `core/http/openapi.ts`: `/docs` and `/docs-json` outside production, Zod schemas converted natively (no converter). See [05 — OpenAPI](./05-api-design.md#openapi). |
 | Health | `@nestjs/terminus` | Planned — 00 remainder | `/health/live`, `/health/ready`. |
 | Observability | **NestJS Observe** (`@nestjs/observe`) | Planned — 00 remainder | Traces, errors, logs, metrics. Set up with `npx @nestjs/observe link`. |
 

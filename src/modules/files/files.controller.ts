@@ -1,5 +1,11 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from "@nestjs/common";
 import { Idempotent } from "@nestjs/idempotency";
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiNoContentResponse,
+  ApiOkResponse,
+} from "@nestjs/swagger";
 import { minutes, Throttle } from "@nestjs/throttler";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
 import { FilesMapper } from "./files.mapper.js";
@@ -7,14 +13,18 @@ import {
   type CreateUploadRequest,
   type CreateUploadResponse,
   createUploadRequestSchema,
+  createUploadResponseSchema,
   type DownloadUrlRequest,
   type DownloadUrlResponse,
   downloadUrlRequestSchema,
+  downloadUrlResponseSchema,
   type FileResponse,
+  fileResponseSchema,
 } from "./files.schemas.js";
 import { FilesService } from "./files.service.js";
 
 @Controller("files")
+@ApiBearerAuth()
 export class FilesController {
   constructor(
     private readonly filesService: FilesService,
@@ -25,6 +35,7 @@ export class FilesController {
   @Throttle({ user: { limit: 30, ttl: minutes(1) } })
   // Optional key: replays the 201 for a retry with the same key and body (02-03).
   @Idempotent()
+  @ApiCreatedResponse({ standardSchema: createUploadResponseSchema })
   async createUpload(
     @CurrentOwner() ownerId: string,
     @Body({ schema: createUploadRequestSchema }) body: CreateUploadRequest,
@@ -36,6 +47,7 @@ export class FilesController {
   @Post(":id/complete")
   @Throttle({ user: { limit: 60, ttl: minutes(1) } })
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: fileResponseSchema })
   async completeUpload(
     @CurrentOwner() ownerId: string,
     @Param("id", { schema: uuid }) fileId: string,
@@ -45,6 +57,7 @@ export class FilesController {
   }
 
   @Get(":id")
+  @ApiOkResponse({ standardSchema: fileResponseSchema })
   async getFile(
     @CurrentOwner() ownerId: string,
     @Param("id", { schema: uuid }) fileId: string,
@@ -55,6 +68,7 @@ export class FilesController {
 
   @Post(":id/download-url")
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: downloadUrlResponseSchema })
   async createDownloadUrl(
     @CurrentOwner() ownerId: string,
     @Param("id", { schema: uuid }) fileId: string,
@@ -66,6 +80,7 @@ export class FilesController {
 
   @Delete(":id")
   @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse()
   async deleteFile(
     @CurrentOwner() ownerId: string,
     @Param("id", { schema: uuid }) fileId: string,

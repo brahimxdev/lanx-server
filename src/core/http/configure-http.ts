@@ -2,6 +2,7 @@ import type { CorsOptions, CorsOptionsDelegate, INestApplication } from "@nestjs
 import type { NodeTrustProxy } from "@nestjs/platform-node";
 import type { IncomingMessage } from "node:http";
 import type { AppConfig } from "@/config/index.js";
+import { setupOpenApi } from "./openapi.js";
 
 /**
  * Proxies whose `X-Forwarded-*` headers are trusted, so `req.ip` is the client behind the load
@@ -21,8 +22,9 @@ const CORS_ALLOWED_HEADERS = [
 const CORS_EXPOSED_HEADERS = ["X-Request-Id", "Retry-After", "Idempotent-Replayed"];
 
 /**
- * CORS, security headers and CSRF protection. Called by `main.ts` and the e2e setup, before
- * `app.init()`, so both run the same HTTP pipeline.
+ * CORS, security headers, CSRF protection and the OpenAPI document (outside production). Called by
+ * `main.ts` and the e2e setup, after `setGlobalPrefix` and before `app.init()`, so both run the
+ * same HTTP pipeline.
  */
 export const configureHttp = (app: INestApplication, config: AppConfig): void => {
   const frontEndOrigin = new URL(config.frontEndDomain).origin;
@@ -30,6 +32,7 @@ export const configureHttp = (app: INestApplication, config: AppConfig): void =>
   app.enableCors(corsFor(frontEndOrigin));
   app.useSecurityHeaders();
   app.enableCsrfProtection({ trustedOrigins: [frontEndOrigin] });
+  setupOpenApi(app, config);
 };
 
 /** A foreign origin gets no CORS headers at all, not even `Access-Control-Allow-Credentials`. */

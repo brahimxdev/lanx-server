@@ -85,7 +85,9 @@ describe("Platform HTTP behaviour (e2e)", () => {
   };
 
   it("returns VALIDATION_FAILED with field errors for an invalid body", async () => {
-    const res = await request(app.getHttpServer()).post("/widgets").send({ name: "Bolt", size: 99 });
+    const res = await request(app.getHttpServer())
+      .post("/widgets")
+      .send({ name: "Bolt", size: 99 });
     expectProblem(res, "VALIDATION_FAILED", 422);
     expect(res.body.instance).toBe("/widgets");
     expect(res.body.errors).toEqual(
@@ -176,7 +178,9 @@ describe("Platform HTTP behaviour (e2e)", () => {
 
     it("sends no CORS headers to another origin", async () => {
       const res = await preflight("https://evil.example");
-      const corsHeaders = Object.keys(res.headers).filter((name) => name.startsWith("access-control-"));
+      const corsHeaders = Object.keys(res.headers).filter((name) =>
+        name.startsWith("access-control-"),
+      );
       expect(corsHeaders).toEqual([]);
     });
   });
@@ -221,6 +225,112 @@ describe("Platform HTTP behaviour (e2e)", () => {
         .set("Sec-Fetch-Site", "same-site")
         .send(widget);
       expect(res.status).toBe(201);
+    });
+  });
+});
+
+/** As `main.ts`: the global prefix, then the shared HTTP pipeline (which mounts `/docs`). */
+const createPrefixedApp = async (
+  configOverride?: (config: AppConfig) => AppConfig,
+): Promise<INestApplication<App>> => {
+  let builder = Test.createTestingModule({ imports: [AppModule] });
+  if (configOverride) {
+    // A factory, so the real config is read at compile time, after `.env` is loaded.
+    builder = builder
+      .overrideProvider(appConfig.KEY)
+      .useFactory({ factory: () => configOverride(appConfig()) });
+  }
+  const moduleRef = await builder.compile();
+  const app = moduleRef.createNestApplication<INestApplication<App>>(
+    new NodeAdapter({ trustProxy: TRUSTED_PROXIES }),
+  );
+  const config = app.get<AppConfig>(appConfig.KEY);
+  app.setGlobalPrefix(`api/${config.apiVersion}`);
+  configureHttp(app, config);
+  await app.init();
+  return app;
+};
+
+describe("OpenAPI document (e2e)", () => {
+  describe("outside production", () => {
+    let app: INestApplication<App>;
+
+    beforeAll(async () => {
+      app = await createPrefixedApp();
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    it("serves an OpenAPI 3 document with the Files request bodies from Zod", async () => {
+      const res = await request(app.getHttpServer()).get("/docs-json");
+
+      expect(res.status).toBe(200);
+      expect(res.body.openapi).toMatch(/^3\./);
+      expect(res.body.info).toMatchObject({ title: "Lanx API", version: "v1" });
+
+      const createUpload = res.body.paths["/api/v1/files/uploads"].post;
+      const body = createUpload.requestBody.content["application/json"].schema;
+      expect(body.properties.purpose.enum).toEqual(expect.arrayContaining(["avatar", "receipt"]));
+      expect(body.required).toEqual(
+        expect.arrayContaining(["purpose", "fileName", "contentType", "sizeBytes"]),
+      );
+      expect(
+        createUpload.responses["201"].content["application/json"].schema.properties,
+      ).toHaveProperty("upload");
+    });
+
+    it("lists every Files route as bearer-secured", async () => {
+      const res = await request(app.getHttpServer()).get("/docs-json");
+
+      expect(res.body.components.securitySchemes.bearer).toMatchObject({
+        type: "http",
+        scheme: "bearer",
+      });
+      const filesPaths = Object.entries(
+        res.body.paths as Record<string, Record<string, unknown>>,
+      ).filter(([path]) => path.startsWith("/api/v1/files"));
+      expect(filesPaths.length).toBeGreaterThanOrEqual(4);
+      for (const [, operations] of filesPaths) {
+        for (const operation of Object.values(operations) as { security?: unknown }[]) {
+          expect(operation.security).toEqual([{ bearer: [] }]);
+        }
+      }
+    });
+
+    it("serves the UI at /docs, outside the /api/v1 prefix", async () => {
+      const ui = await request(app.getHttpServer()).get("/docs").redirects(1);
+      expect(ui.status).toBe(200);
+      expect(ui.headers["content-type"]).toContain("text/html");
+
+      const prefixed = await request(app.getHttpServer()).get("/api/v1/docs-json");
+      expect(prefixed.status).toBe(404);
+    });
+  });
+
+  describe("in production", () => {
+    let app: INestApplication<App>;
+
+    beforeAll(async () => {
+      app = await createPrefixedApp((config) => ({
+        ...config,
+        environment: "production",
+        isDev: false,
+        isProd: true,
+      }));
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    it("does not mount /docs or /docs-json", async () => {
+      const json = await request(app.getHttpServer()).get("/docs-json");
+      const ui = await request(app.getHttpServer()).get("/docs");
+
+      expect(json.status).toBe(404);
+      expect(ui.status).toBe(404);
     });
   });
 });
