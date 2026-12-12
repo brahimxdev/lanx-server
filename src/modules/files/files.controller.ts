@@ -33,7 +33,6 @@ export class FilesController {
 
   @Post("uploads")
   @Throttle({ user: { limit: 30, ttl: minutes(1) } })
-  // Optional key: replays the 201 for a retry with the same key and body (02-03).
   @Idempotent()
   @ApiCreatedResponse({ standardSchema: createUploadResponseSchema })
   async createUpload(

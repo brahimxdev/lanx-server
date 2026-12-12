@@ -10,9 +10,27 @@ export const setupOpenApi = (app: INestApplication, config: AppConfig): void => 
 
   const documentConfig = new DocumentBuilder()
     .setTitle("Lanx API")
+    .setDescription(
+      `API documentation for Lanx.
+
+      Lanx is a freelancer management platform that helps
+      freelancers manage clients, proposals, contracts,
+      projects, invoices and payments.
+
+      This API documentation describes the available
+      endpoints, request schemas and responses.`,
+    )
     .setVersion(config.apiVersion)
     .addServer(new URL(config.apiDomain).origin)
-    .addBearerAuth()
+    .addBearerAuth(
+      {
+        type: "http",
+        scheme: "bearer",
+        bearerFormat: "JWT",
+        description: "Enter your access token",
+      },
+      "access-token",
+    )
     .build();
 
   const documentFactory = () => SwaggerModule.createDocument(app, documentConfig);
