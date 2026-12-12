@@ -64,7 +64,7 @@ describe("migrations", () => {
     await applyMigrations(url);
     await applyMigrations(url);
 
-    expect(await tableNames(url)).toEqual(["files", "users"]);
+    expect(await tableNames(url)).toEqual(["files", "idempotency_keys", "users"]);
     expect(await tableNames(url, "nest_outbox")).toEqual(OUTBOX_TABLES);
   });
 
@@ -81,7 +81,7 @@ describe("migrations", () => {
 
       await applyMigrations(url);
 
-      expect(await tableNames(url)).toEqual(["files", "users"]);
+      expect(await tableNames(url)).toEqual(["files", "idempotency_keys", "users"]);
       expect(await tableNames(url, "nest_outbox")).toEqual(OUTBOX_TABLES);
       const { rows } = await withDatabase(url, (db) =>
         db.execute<{ email: string }>(sql`select email from users`),

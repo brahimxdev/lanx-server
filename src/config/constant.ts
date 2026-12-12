@@ -1,1 +1,0 @@
-export const CONFIRMATION_CODE_TTL_SECONDS = 10 * 60;

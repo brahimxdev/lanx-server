@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { AppConfigModule } from "./config/config.module.js";
 import { DatabaseModule } from "./core/database/database.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
+import { IdempotencyCoreModule } from "./core/idempotency/index.js";
 import { OutboxCoreModule } from "./core/outbox/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
@@ -17,6 +18,7 @@ import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
     AppCacheModule.forRoot("worker"),
     QueueCoreModule.forRoot("worker"),
     OutboxCoreModule.forRoot("worker"),
+    IdempotencyCoreModule.forRoot("worker"),
     AppStorageModule.forRoot("worker"),
     MailWorkerModule,
     FilesWorkerModule,

@@ -66,6 +66,28 @@ export const PlatformErrors = defineErrors({
   },
   FORBIDDEN: { status: 403, title: "Forbidden", detail: "You don't have access to this resource." },
 
+  // Idempotency (`@nestjs/idempotency`, mapped in mappers/idempotency.ts)
+  IDEMPOTENCY_KEY_REQUIRED: {
+    status: 400,
+    title: "Idempotency key required",
+    detail: "Send an Idempotency-Key header with this request.",
+  },
+  IDEMPOTENCY_KEY_INVALID: {
+    status: 400,
+    title: "Invalid idempotency key",
+    detail: "The Idempotency-Key must be 1 to 255 printable ASCII characters.",
+  },
+  IDEMPOTENCY_KEY_IN_USE: {
+    status: 409,
+    title: "Idempotency key in use",
+    detail: "A request with this Idempotency-Key is still being processed. Retry later.",
+  },
+  IDEMPOTENCY_KEY_REUSED: {
+    status: 422,
+    title: "Idempotency key reused",
+    detail: "This Idempotency-Key was already used for a different request.",
+  },
+
   // Resources
   NOT_FOUND: { status: 404, title: "Not found", detail: "The requested resource does not exist." },
   ALREADY_EXISTS: {

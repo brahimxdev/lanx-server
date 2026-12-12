@@ -2,6 +2,7 @@ import { Processor } from "@nestjs/bullmq";
 import type { Job } from "bullmq";
 import { type JobHandlers, QueueProcessor } from "@/core/queues/index.js";
 import { FileProcessingService } from "./file-processing.service.js";
+import { FilesMaintenanceService } from "./files-maintenance.service.js";
 import {
   filesMaintenanceQueue,
   type FilesMaintenanceQueue,
@@ -29,14 +30,14 @@ export class FilesMaintenanceProcessor extends QueueProcessor<FilesMaintenanceQu
   protected readonly definition = filesMaintenanceQueue;
 
   protected readonly handlers: JobHandlers<FilesMaintenanceQueue> = {
-    "expire-pending": (_data, { signal }) => this.filesProcessingService.expirePending(signal),
+    "expire-pending": (_data, { signal }) => this.filesMaintenanceService.expirePending(signal),
     "reconcile-processing": (_data, { signal }) =>
-      this.filesProcessingService.reconcileProcessing(signal),
-    "cleanup-orphans": (_data, { signal }) => this.filesProcessingService.cleanupOrphans(signal),
-    "purge-deleted": (_data, { signal }) => this.filesProcessingService.purgeDeleted(signal),
+      this.filesMaintenanceService.reconcileProcessing(signal),
+    "cleanup-orphans": (_data, { signal }) => this.filesMaintenanceService.cleanupOrphans(signal),
+    "purge-deleted": (_data, { signal }) => this.filesMaintenanceService.purgeDeleted(signal),
   };
 
-  constructor(private readonly filesProcessingService: FileProcessingService) {
+  constructor(private readonly filesMaintenanceService: FilesMaintenanceService) {
     super();
   }
 }

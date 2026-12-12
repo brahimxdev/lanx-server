@@ -15,7 +15,7 @@ import {
   truncateAllTables,
 } from "../../../../test/setup/database.js";
 import { MAINTENANCE_BATCH_SIZE } from "../domain/maintenance.js";
-import { FileProcessingService } from "../file-processing.service.js";
+import { FilesMaintenanceService } from "../files-maintenance.service.js";
 import type { FilesQueue } from "../files.queue.js";
 import { FilesRepository } from "../files.repository.js";
 import { type FileRow, files } from "../files.tables.js";
@@ -27,14 +27,14 @@ const DAY_MS = 24 * HOUR_MS;
 const storageOutage = () =>
   new StorageServiceError({ operation: "delete", code: "Timeout", message: "R2 unreachable" });
 
-describe("FileProcessingService maintenance jobs", () => {
+describe("FilesMaintenanceService", () => {
   let db: TestDatabase;
   let repository: FilesRepository;
   let privateDisk: InMemoryDisk;
   let publicDisk: InMemoryDisk;
   let clock: FakeClock;
   let producer: FakeQueueProducer<FilesQueue>;
-  let service: FileProcessingService;
+  let service: FilesMaintenanceService;
   let owner: UserRow;
 
   /** `ms` before the fake clock's now. */
@@ -109,7 +109,7 @@ describe("FileProcessingService maintenance jobs", () => {
     publicDisk = new InMemoryDisk();
     clock = new FakeClock();
     producer = new FakeQueueProducer<FilesQueue>();
-    service = new FileProcessingService(
+    service = new FilesMaintenanceService(
       db,
       repository,
       privateDisk,

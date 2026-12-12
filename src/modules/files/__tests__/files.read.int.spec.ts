@@ -7,7 +7,6 @@ import { AppException } from "@/core/errors/index.js";
 import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { FakeClock } from "../../../../test/fakes/clock.js";
-import { FakeQueueProducer } from "../../../../test/fakes/queue-producer.js";
 import { TEST_STORAGE_CONFIG } from "../../../../test/fakes/storage-config.js";
 import { insertFile, insertReadyFile, readyFields } from "../../../../test/factories/files.js";
 import { insertUser } from "../../../../test/factories/users.js";
@@ -19,9 +18,8 @@ import {
   truncateAllTables,
 } from "../../../../test/setup/database.js";
 import { readyStorageKey } from "../domain/file-status.js";
-import { FileProcessingService } from "../file-processing.service.js";
+import { SystemFilesService } from "../system-files.service.js";
 import { FilesMapper } from "../files.mapper.js";
-import type { FilesQueue } from "../files.queue.js";
 import { FilesRepository } from "../files.repository.js";
 import { FilesService } from "../files.service.js";
 
@@ -51,7 +49,7 @@ describe("Files read and download", () => {
   let publicDisk: InMemoryDisk;
   let clock: FakeClock;
   let service: FilesService;
-  let processing: FileProcessingService;
+  let systemFiles: SystemFilesService;
   let mapper: FilesMapper;
   let owner: UserRow;
   let otherOwner: UserRow;
@@ -87,14 +85,7 @@ describe("Files read and download", () => {
       { ownerQuotaBytes: 1024 * MiB, maxPendingUploads: 20 },
       events,
     );
-    processing = new FileProcessingService(
-      db,
-      repository,
-      privateDisk,
-      publicDisk,
-      clock,
-      new FakeQueueProducer<FilesQueue>().asProducer(),
-    );
+    systemFiles = new SystemFilesService(db, repository, privateDisk, publicDisk, clock);
     owner = await insertUser(db);
     otherOwner = await insertUser(db);
   });
@@ -259,7 +250,7 @@ describe("Files read and download", () => {
       const file = await insertReadyFile(db, owner.id, "avatar");
       await publicDisk.put(readyStorageKey(file), bytes);
 
-      expect(await readAll(await processing.openReadStream(file.id))).toEqual(bytes);
+      expect(await readAll(await systemFiles.openReadStream(file.id))).toEqual(bytes);
       expect(privateDisk.keys()).toEqual([]);
     });
 
@@ -267,17 +258,17 @@ describe("Files read and download", () => {
       const file = await insertReadyFile(db, owner.id, "receipt");
       await privateDisk.put(readyStorageKey(file), bytes);
 
-      expect(await readAll(await processing.openReadStream(file.id))).toEqual(bytes);
+      expect(await readAll(await systemFiles.openReadStream(file.id))).toEqual(bytes);
       expect(publicDisk.keys()).toEqual([]);
     });
 
     it("answers FILE_NOT_READY for a file still processing", async () => {
       const file = await insertFile(db, owner.id, { status: "processing" });
-      expect(await errorCodeOf(processing.openReadStream(file.id))).toBe("FILE_NOT_READY");
+      expect(await errorCodeOf(systemFiles.openReadStream(file.id))).toBe("FILE_NOT_READY");
     });
 
     it("answers NOT_FOUND for an unknown file", async () => {
-      expect(await errorCodeOf(processing.openReadStream(randomUUID()))).toBe("NOT_FOUND");
+      expect(await errorCodeOf(systemFiles.openReadStream(randomUUID()))).toBe("NOT_FOUND");
     });
   });
 });

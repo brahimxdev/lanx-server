@@ -75,7 +75,7 @@ export class FilesService {
 
   constructor(
     @InjectDrizzle() private readonly db: Database,
-    private readonly fileRepository: FilesRepository,
+    private readonly filesRepository: FilesRepository,
     @InjectPrivateDisk() private readonly privateDisk: StorageDisk,
     private readonly clock: Clock,
     @Inject(storageConfig.KEY) private readonly storageConfig: StorageConfig,
@@ -108,20 +108,20 @@ export class FilesService {
     );
 
     const { file, key } = await this.db.transaction(async (tx) => {
-      await this.fileRepository.lockOwnerUploads(tx, ownerId);
+      await this.filesRepository.lockOwnerUploads(tx, ownerId);
 
-      const pendingCount = await this.fileRepository.countPendingForOwner(ownerId, tx);
+      const pendingCount = await this.filesRepository.countPendingForOwner(ownerId, tx);
       if (pendingCount >= this.filesConfig.maxPendingUploads) {
         throw new AppException(FilesErrors.FILE_TOO_MANY_PENDING);
       }
-      const usedBytes = await this.fileRepository.sumQuotaBytesForOwner(ownerId, tx);
+      const usedBytes = await this.filesRepository.sumQuotaBytesForOwner(ownerId, tx);
       if (usedBytes + sizeBytes > this.filesConfig.ownerQuotaBytes) {
         throw new AppException(FilesErrors.FILE_QUOTA_EXCEEDED);
       }
 
-      const id = await this.fileRepository.newId(tx);
+      const id = await this.filesRepository.newId(tx);
       const key = stagingKey(ownerId, id);
-      const row = await this.fileRepository.insertPending(tx, {
+      const row = await this.filesRepository.insertPending(tx, {
         id,
         ownerId,
         purpose,
@@ -171,7 +171,7 @@ export class FilesService {
     }
 
     const completed = await this.db.transaction(async (tx) => {
-      const row = await this.fileRepository.updateStatus(tx, file.id, allowedFrom("complete"), {
+      const row = await this.filesRepository.updateStatus(tx, file.id, allowedFrom("complete"), {
         status: "processing",
         completedAt: this.clock.now(),
       });
@@ -229,7 +229,7 @@ export class FilesService {
    * is a no-op.
    */
   async claim(tx: Transaction, { ownerId, fileId, purpose, ref }: ClaimFileArgs): Promise<void> {
-    const claimed = await this.fileRepository.claimForOwner(
+    const claimed = await this.filesRepository.claimForOwner(
       tx,
       ownerId,
       fileId,
@@ -255,7 +255,7 @@ export class FilesService {
    * clears or replaces the `file_id`. Releasing a deleted file is a no-op.
    */
   async release(tx: Transaction, { ownerId, fileId }: ReleaseFileArgs): Promise<void> {
-    const deleted = await this.fileRepository.markDeletedForOwner(
+    const deleted = await this.filesRepository.markDeletedForOwner(
       tx,
       ownerId,
       fileId,
@@ -274,7 +274,7 @@ export class FilesService {
 
   /** Soft-deletes an unattached file. Attached files are removed through their owning record. */
   async deleteFile(ownerId: string, fileId: string): Promise<void> {
-    const deleted = await this.fileRepository.markDeletedForOwner(
+    const deleted = await this.filesRepository.markDeletedForOwner(
       this.db,
       ownerId,
       fileId,
@@ -300,7 +300,7 @@ export class FilesService {
     fileId: string,
     tx: DbExecutor = this.db,
   ): Promise<FileRow> {
-    const file = await this.fileRepository.findByIdForOwner(ownerId, fileId, tx);
+    const file = await this.filesRepository.findByIdForOwner(ownerId, fileId, tx);
     if (!file) throw new AppException(PlatformErrors.NOT_FOUND, { detail: "File not found." });
     return file;
   }
@@ -318,7 +318,7 @@ export class FilesService {
 
   /** Rejects the row before deleting its object, so the row never points at a missing one. */
   private async rejectMismatchedUpload(fileId: string, stagedKey: string): Promise<void> {
-    const rejected = await this.fileRepository.updateStatus(this.db, fileId, ["pending"], {
+    const rejected = await this.filesRepository.updateStatus(this.db, fileId, ["pending"], {
       status: "rejected",
       rejectionReason: "upload_mismatch",
       stagingKey: null,

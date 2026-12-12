@@ -1,7 +1,9 @@
 import { HttpException } from "@nestjs/common";
 import { AppException } from "./app-exception.js";
 import { type DefinedError, errorTypeUri } from "./error-definition.js";
+import { mapAuthenticationError } from "./mappers/authentication.js";
 import { mapDatabaseError } from "./mappers/database.js";
+import { mapIdempotencyError } from "./mappers/idempotency.js";
 import type { ErrorMapper } from "./mappers/error-mapping.js";
 import { mapQueueError } from "./mappers/queue.js";
 import { mapStorageError } from "./mappers/storage.js";
@@ -43,7 +45,13 @@ const BODY_PARSER_ERRORS: Readonly<Record<string, DefinedError>> = {
 };
 
 /** Infrastructure errors with a known client-facing meaning, checked in order. */
-const INFRA_MAPPERS: readonly ErrorMapper[] = [mapDatabaseError, mapStorageError, mapQueueError];
+const INFRA_MAPPERS: readonly ErrorMapper[] = [
+  mapDatabaseError,
+  mapStorageError,
+  mapQueueError,
+  mapAuthenticationError,
+  mapIdempotencyError,
+];
 
 /** Maps anything thrown during a request to the problem body the client receives. */
 export const toProblem = (exception: unknown): NormalizedError => {

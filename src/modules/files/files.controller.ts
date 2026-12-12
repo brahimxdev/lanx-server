@@ -1,4 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post } from "@nestjs/common";
+import { Idempotent } from "@nestjs/idempotency";
+import { minutes, Throttle } from "@nestjs/throttler";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
 import { FilesMapper } from "./files.mapper.js";
 import {
@@ -20,6 +22,9 @@ export class FilesController {
   ) {}
 
   @Post("uploads")
+  @Throttle({ user: { limit: 30, ttl: minutes(1) } })
+  // Optional key: replays the 201 for a retry with the same key and body (02-03).
+  @Idempotent()
   async createUpload(
     @CurrentOwner() ownerId: string,
     @Body({ schema: createUploadRequestSchema }) body: CreateUploadRequest,
@@ -29,6 +34,7 @@ export class FilesController {
   }
 
   @Post(":id/complete")
+  @Throttle({ user: { limit: 60, ttl: minutes(1) } })
   @HttpCode(HttpStatus.OK)
   async completeUpload(
     @CurrentOwner() ownerId: string,

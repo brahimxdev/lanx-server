@@ -9,7 +9,6 @@ import { type FilePurpose, getPurpose, privateKey, publicKey } from "@/core/stor
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { type FileFixture, fileFixture } from "../../../../test/fixtures/files/fixtures.js";
 import { FakeClock } from "../../../../test/fakes/clock.js";
-import { FakeQueueProducer } from "../../../../test/fakes/queue-producer.js";
 import { insertFile, readyFields } from "../../../../test/factories/files.js";
 import { insertUser } from "../../../../test/factories/users.js";
 import {
@@ -23,7 +22,7 @@ import type { FileRejectionReason } from "../domain/file-status.js";
 import { FileProcessingService } from "../file-processing.service.js";
 import { fileUploaded } from "../files.events.js";
 import { FilesHandlers } from "../files.handlers.js";
-import { filesQueue, type FilesQueue } from "../files.queue.js";
+import { filesQueue } from "../files.queue.js";
 import { FilesRepository } from "../files.repository.js";
 import type { FileRow } from "../files.tables.js";
 
@@ -89,14 +88,7 @@ describe("FileProcessingService.process", () => {
     privateDisk = new InMemoryDisk();
     publicDisk = new InMemoryDisk();
     clock = new FakeClock();
-    service = new FileProcessingService(
-      db,
-      repository,
-      privateDisk,
-      publicDisk,
-      clock,
-      new FakeQueueProducer<FilesQueue>().asProducer(),
-    );
+    service = new FileProcessingService(db, repository, privateDisk, publicDisk, clock);
     owner = await insertUser(db);
   });
 

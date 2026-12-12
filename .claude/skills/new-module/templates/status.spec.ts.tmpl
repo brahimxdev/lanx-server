@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { AppException } from "@/core/errors/index.js";
+import {
+  assertTransition,
+  __ENTITY___STATUSES,
+  type __Entity__Action,
+  type __Entity__Status,
+} from "../domain/__entity__-status.js";
+
+const ACTIONS: readonly __Entity__Action[] = ["archive", "restore"];
+
+// Every allowed transition, and every other (status, action) pair rejected.
+const ALLOWED: ReadonlyArray<[__Entity__Status, __Entity__Action, __Entity__Status]> = [
+  ["active", "archive", "archived"],
+  ["archived", "restore", "active"],
+];
+
+const isAllowed = (from: __Entity__Status, action: __Entity__Action) =>
+  ALLOWED.some(([f, a]) => f === from && a === action);
+
+const DISALLOWED = __ENTITY___STATUSES.flatMap((from) =>
+  ACTIONS.filter((action) => !isAllowed(from, action)).map((action) => [from, action] as const),
+);
+
+describe("__entity__ status", () => {
+  it.each(ALLOWED)("%s --%s--> %s", (from, action, to) => {
+    expect(assertTransition(from, action)).toBe(to);
+  });
+
+  it.each(DISALLOWED)("rejects %s --%s-->", (from, action) => {
+    expect(() => assertTransition(from, action)).toThrow(AppException);
+  });
+});

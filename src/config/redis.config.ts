@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { parseEnv } from "./parse-env.js";
 import { registerAs, type ConfigType } from "@nestjs/config";
-import { CONFIRMATION_CODE_TTL_SECONDS } from "./constant.js";
 
 const redisEnvSchema = z.object({
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
@@ -15,15 +14,6 @@ export const redisConfig = registerAs("redis", () => {
   return {
     redisUrl: env.REDIS_URL,
     jobsRedisUrl: env.JOBS_REDIS_URL,
-    ttlSeconds: {
-      confirmationCode: CONFIRMATION_CODE_TTL_SECONDS,
-      issuanceWindow: 15 * 60,
-    },
-
-    limits: {
-      maxIssuancePerWindow: 3,
-    },
-
     cache: {
       // Key prefix ("cache:cats:v1:<id>"), so cache keys never collide with
       // other data on this instance and clearing the cache can't touch it.
@@ -39,6 +29,16 @@ export const redisConfig = registerAs("redis", () => {
       operationTimeoutMs: 150,
       breakerCooldownMs: 5_000,
       connectTimeoutMs: 1_000,
+    },
+    throttle: {
+      // Rate-limit counters ("lanx:throttle:<set>:<sha256>"). On the cache instance: an
+      // `allkeys-lru` eviction only loosens a limit, never tightens it.
+      keyPrefix: "lanx:throttle:",
+      connectTimeoutMs: 1_000,
+      // A slow or paused Redis must not hold requests up: fail open after this.
+      commandTimeoutMs: 150,
+      // One "failing open" warning per interval while Redis is unreachable.
+      warnIntervalMs: 30_000,
     },
   } as const;
 });

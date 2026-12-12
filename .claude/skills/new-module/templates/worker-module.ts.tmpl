@@ -1,0 +1,15 @@
+import { Module } from "@nestjs/common";
+import { QueueModule } from "@/core/queues/index.js";
+import { __Module__Handlers } from "./__module__.handlers.js";
+import { __Module__Module } from "./__module__.module.js";
+import { __Module__Processor } from "./__module__.processors.js";
+import { __module__Queue } from "./__module__.queue.js";
+import { __Module__Repository } from "./__module__.repository.js";
+
+// Worker-only: handlers, processors, schedulers. Shape copied from files-worker.module.ts.
+@Module({
+  imports: [__Module__Module, QueueModule.register(__module__Queue)],
+  providers: [__Module__Repository, __Module__Handlers, __Module__Processor],
+  exports: [__Module__Module],
+})
+export class __Module__WorkerModule {}

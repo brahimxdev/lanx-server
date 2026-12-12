@@ -4,30 +4,32 @@ REST over JSON. Every feature TRD defines its endpoints using these rules.
 
 ## Base
 
-- Base path: `/v1`. Breaking changes mean `/v2` for the affected routes (Nest URI versioning).
+- Base path: **`/api/v1`**: the global prefix `api/<API_VERSION>` set in `src/main.ts`, with `API_VERSION` defaulting to `v1`. The global prefix versions every route at once. Per-route versioning (Nest URI versioning) isn't enabled.
 - Content type: `application/json`. Errors are `application/problem+json`.
-- Authenticated routes: `Authorization: Bearer <access JWT>`.
-- Public-link routes: `/v1/public/<kind>/:token/...`, with no auth header.
-- Webhooks: `/v1/webhooks/<provider>`.
-- Version-neutral routes (health checks only) have no `/v1` prefix. A failed health check answers `503` with Terminus' body (`status`, `info`, `error`, `details`), not problem+json, because probes and load balancers read that format.
-- Every response carries `X-Request-Id` (a UUIDv7, also exposed to the web app through CORS). A well-formed UUID sent in `X-Request-Id` is reused, so a load balancer or the web app can correlate its own logs. Any other value is ignored and a new ID is generated.
+- Authenticated routes: **Planned — 02 Authentication:** `Authorization: Bearer <access JWT>`. Until then, in development only, the owner comes from `X-Dev-Owner-Id: <user uuid>` ([08](./08-security.md#owner-identity-until-authentication-lands)). In any other environment, owner routes answer `401 UNAUTHORIZED`.
+- Public-link routes (planned): `/api/v1/public/<kind>/:token/...`, with no auth header.
+- Webhooks (planned): `/api/v1/webhooks/<provider>`.
+- Health checks (planned) will be version-neutral, outside the prefix (`/health/live`, `/health/ready`). A failed health check answers `503` with Terminus' body, not problem+json, because probes and load balancers read that format.
+- Every response carries `X-Request-Id`. An incoming `X-Request-Id` that matches `^[\w.-]{1,128}$` is reused, so a load balancer or the web app can correlate its own logs. Any other value is replaced with a new random UUID (`crypto.randomUUID()`). The same id is the problem body's `requestId` (`core/http/request-id.ts`).
 
 ## Resources and actions
 
 | Operation | Method and path | Success |
 |---|---|---|
-| List | `GET /v1/invoices` | `200` `{ data: [...], nextCursor }` |
-| Get | `GET /v1/invoices/:id` | `200` resource |
-| Create | `POST /v1/invoices` | `201` resource |
-| Update (partial) | `PATCH /v1/invoices/:id` | `200` resource |
-| Delete / archive | `DELETE /v1/invoices/:id` | `204` |
-| **State transition** | `POST /v1/invoices/:id/send` | `200` resource |
+| List | `GET /api/v1/invoices` | `200` `{ data: [...], nextCursor }` |
+| Get | `GET /api/v1/invoices/:id` | `200` resource |
+| Create | `POST /api/v1/invoices` | `201` resource |
+| Update (partial) | `PATCH /api/v1/invoices/:id` | `200` resource |
+| Delete / archive | `DELETE /api/v1/invoices/:id` | `204` |
+| **State transition** | `POST /api/v1/invoices/:id/send` | `200` resource |
 
 **State changes are explicit actions, never `PATCH { status }`.** For example `POST /proposals/:id/send`, `POST /contracts/:id/sign`, `POST /milestones/:id/complete`, `POST /invoices/:id/void`. Each action checks the state machine in [07 — Domain workflows](./07-domain-workflows.md).
 
-Nested routes only for strict ownership: `GET /v1/projects/:id/milestones`.
+Nested routes only for strict ownership: `GET /api/v1/projects/:id/milestones`.
 
-**Milestone schedules are written whole.** Because milestones must add up exactly to `totalAmount`, a schedule is sent as one document (`{ billingType, totalAmount, milestones: [...] }`) on the parent's create or `PATCH` (proposal, contract draft, manual project), never one milestone at a time. See [07 — Domain workflows](./07-domain-workflows.md#milestone-schedule-rules).
+Actions that create something other than the resource itself (a signed URL, a completion) are `POST` with `@HttpCode(HttpStatus.OK)`: `POST /api/v1/files/:id/complete`, `POST /api/v1/files/:id/download-url`. The built endpoints are listed in the [Files TRD §6](../features/01-files/trd.md#6-api).
+
+**Milestone schedules are written whole.** Because milestones must add up exactly to `totalAmount`, a schedule is sent as one document (`{ billingType, totalAmount, milestones: [...] }`) on the parent's create or `PATCH` (proposal, contract draft, manual project), never one milestone at a time. See [ADR-0011](../decisions/0011-fixed-and-milestone-billing.md).
 
 ## Request and response shape
 
@@ -45,15 +47,18 @@ Nested routes only for strict ownership: `GET /v1/projects/:id/milestones`.
 
 ## Validation
 
-- Every body, query and param is validated with a **Zod** schema via `StandardSchemaValidationPipe`.
-- Schemas are strict: unknown fields are rejected (`.strict()`).
-- Shared primitives live in `core/http/schemas.ts`: `uuid`, `currencyCode`, `minorAmount` (non-negative safe integer), `isoDate`, `pagination`.
+- Every body, query and param is validated with a **Zod** schema through the global `StandardSchemaValidationPipe` (`core/http/validation.ts`): `@Body({ schema: createUploadRequestSchema })`, `@Param("id", { schema: uuid })`.
+- Body schemas are strict: unknown fields are rejected (`z.strictObject` / `.strict()`).
+- Request and response types are inferred from the schemas in `<module>.schemas.ts` (`z.infer` / `z.input`).
+- Shared primitives live in `core/http/schemas.ts`. Today: `uuid`. Planned with the features that need them: `currencyCode`, `minorAmount` (non-negative safe integer), `isoDate`, `pagination`.
 
 ## Pagination, filtering, sorting
 
+**Planned — 03 Client Management** (no list endpoint exists yet; `INVALID_CURSOR` is already defined):
+
 - Cursor-based: `?limit=25&cursor=<opaque>`. Default 25, max 100.
 - The cursor encodes `(sortKey, id)`. Clients treat it as opaque.
-- Filters are explicit query params defined per endpoint: `?status=open&clientId=...`.
+- Filters are explicit query params defined per endpoint: `?status=open&clientId=...`. Query strings are parsed with `qs`, so nested params work.
 - Sorting: `?sort=-createdAt`, limited to fields each endpoint allows.
 
 ## Errors (RFC 9457)
@@ -66,7 +71,7 @@ Nested routes only for strict ownership: `GET /v1/projects/:id/milestones`.
   "title": "Malformed request",
   "statusCode": 400,
   "detail": "The request body is not valid JSON.",
-  "instance": "/v1/invoices",
+  "instance": "/api/v1/invoices",
   "requestId": "a9f8eea7-eeec-4c42-9830-354656cae71e"
 }
 ```
@@ -89,30 +94,54 @@ Validation errors (`422 VALIDATION_FAILED`) add `errors`, one entry per invalid 
 | Status | When |
 |---|---|
 | 400 | Malformed request (bad JSON, bad cursor) |
-| 401 | Missing or invalid token |
+| 401 | Missing or invalid identity |
 | 403 | Authenticated but not allowed (e.g. email not verified, payments not set up) |
 | 404 | Not found **or not owned by the caller**. Never reveal that another user's record exists. |
 | 409 | State conflict (wrong status for this action, duplicate) |
-| 410 | Public link revoked or expired |
-| 413 | Request body larger than 1 MB (`PAYLOAD_TOO_LARGE`) |
-| 422 | Validation failed |
-| 429 | Rate limited |
+| 410 | Gone: an expired upload window (`FILE_UPLOAD_EXPIRED`); later, a revoked or expired public link |
+| 413 | Request body larger than the adapter limit, 1 MB (`PAYLOAD_TOO_LARGE`) |
+| 422 | Validation failed, or a business rule rejected the input (`FILE_TOO_LARGE`) |
+| 429 | Too many requests (`FILE_TOO_MANY_PENDING`; the throttler later) |
+| 503 | A dependency is unavailable (Postgres, storage, jobs Redis). Sent with `Retry-After: 5`. |
 | 5xx | Unexpected. Logged with stack trace; client sees `500 INTERNAL_ERROR` and a generic message. |
 
-`type` is always `https://docs.lanx.app/errors/<code in kebab-case>`, and the response is `Content-Type: application/problem+json`. The platform codes (no module prefix) are listed in [TRD 00 §6](../features/00-platform-setup/trd.md#error-codes) and defined in `core/errors/platform-errors.ts`. Module codes carry the module prefix and live in each module's `<module>.errors.ts` (see [04 — Code conventions](./04-code-conventions.md#errors)). A client error Nest raises that has no code of its own (405, 414, 415) keeps its status and gets a code from the status text (`URI_TOO_LONG`).
+`type` is always `https://docs.lanx.app/errors/<code in kebab-case>` (`errorTypeUri`), and the response is `Content-Type: application/problem+json`.
+
+**Where codes come from** (`core/errors`):
+
+| Source | Codes |
+|---|---|
+| `platform-errors.ts` (no prefix) | Request: `BAD_REQUEST`, `MALFORMED_REQUEST`, `INVALID_CURSOR`, `METHOD_NOT_ALLOWED`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `VALIDATION_FAILED`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`, `SERVICE_UNAVAILABLE`. Auth: `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `EXPIRED_TOKEN`, `EMAIL_NOT_VERIFIED`, `FORBIDDEN`. Idempotency: `IDEMPOTENCY_KEY_REQUIRED`, `IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_IN_USE`, `IDEMPOTENCY_KEY_REUSED`. Resources: `NOT_FOUND`, `ALREADY_EXISTS`, `CONFLICT`. |
+| `<module>.errors.ts` | Module codes with the module prefix (`FILE_*`; see [Files TRD §6](../features/01-files/trd.md#errors)). See [04 — Errors](./04-code-conventions.md#errors). |
+| `mappers/database.ts` | Postgres unavailable or query timeout → `503 SERVICE_UNAVAILABLE`; unique violation → `409 ALREADY_EXISTS`; foreign key violation → `409 CONFLICT`. |
+| `mappers/storage.ts` | `@nestjs/storage` service error → `503`; file not found → `404`; invalid key or body length → `400`; key conflict → `409`; signed URL error → `403`. |
+| `mappers/queue.ts` | `QueueUnavailableError` (jobs Redis down) → `503`. |
+| Nest `HttpException` with no code | Mapped by status (`errorForStatus`): 400, 401, 403, 404, 405, 409, 413, 415, 422, 429 and 503 each have a platform code; any other 4xx → `BAD_REQUEST`, anything else → `INTERNAL_ERROR`. Messages are kept only below 500. An unknown route is `404 NOT_FOUND`. |
+| Body parser | Invalid JSON → `MALFORMED_REQUEST`; too large → `PAYLOAD_TOO_LARGE`. |
 
 ## Idempotency
 
-Requests that create or move money, or send something to a client, **require** an `Idempotency-Key` header (handled by `@nestjs/idempotency`):
+**Built — 02 Authentication** (`core/idempotency/`, [02-03](../features/02-authentication/tickets/03-idempotency.md)). `@nestjs/idempotency` is global in the api; a route opts in with `@Idempotent()` (optional key) or `@Idempotent({ required: true })`.
 
-- `POST /v1/invoices` (including creating a milestone's invoice with `milestoneId`), `POST /v1/invoices/:id/send`
-- `POST /v1/milestones/:id/complete` (triggers the milestone's invoice)
-- `POST /v1/proposals/:id/send`, `POST /v1/contracts/:id/send`
-- `POST /v1/public/invoices/:token/checkout`
+- **Store:** `DrizzleIdempotencyStore` on Postgres (`idempotency_keys`, [06](./06-data-model.md)). Expired rows are pruned hourly by the `idempotency-prune` scheduler.
+- **Scope:** `req.user.id`, so a key from user A never replays for user B. Public routes pass their own `scope` (e.g. `(req) => req.params.token`).
+- **Replay:** a retry with the same key and body gets the stored response with `Idempotent-Replayed: true` (exposed by CORS). Records live 24 h (package default).
+- **Only 2xx responses are stored** (`storeIf: status < 400`). A 4xx `AppException` rolled back, so the key is released and a retry runs again and returns its own code. The package would otherwise store it as a generic `HttpException` and the replay would lose its code.
+- **Errors** (platform codes, mapped in `core/errors/mappers/idempotency.ts`): `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID` (keys are 1–255 printable ASCII characters), `409 IDEMPOTENCY_KEY_IN_USE` + `Retry-After` (the first request is still running), `422 IDEMPOTENCY_KEY_REUSED` (same key, different body). A store timeout answers `503 SERVICE_UNAVAILABLE`.
 
-Feature TRDs may add to this list.
+Requests that create or move money, or send something to a client, **require** an `Idempotency-Key` header:
+
+- `POST /api/v1/invoices` (including creating a milestone's invoice with `milestoneId`), `POST /api/v1/invoices/:id/send`
+- `POST /api/v1/milestones/:id/complete` (triggers the milestone's invoice)
+- `POST /api/v1/proposals/:id/send`, `POST /api/v1/contracts/:id/send`
+- `POST /api/v1/public/invoices/:token/checkout`
+- `POST /api/v1/files/uploads` (optional; built in 02-03)
+
+Feature TRDs may add to this list. Until then, endpoints are made safe to repeat by design: `POST /files/:id/complete` returns the current file when it's already `processing` or `ready`.
 
 ## Public endpoints
+
+**Planned — 04 Proposals.**
 
 - Return a **minimal public DTO**: what the client needs to see, never internal IDs of other records, owner email settings, notes or token hashes.
 - Rate-limited more strictly than authenticated routes.
@@ -121,5 +150,7 @@ Feature TRDs may add to this list.
 
 ## OpenAPI
 
+**Planned — 02 Authentication.**
+
 - Generated with `@nestjs/swagger` and served at `/docs` outside production.
-- The Auth feature ticket that sets up validation must confirm how Zod schemas feed into OpenAPI with the current Nest version, then record the approach here.
+- The Auth feature ticket must confirm how Zod schemas feed into OpenAPI with the current Nest version, then record the approach here.

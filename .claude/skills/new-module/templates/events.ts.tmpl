@@ -1,0 +1,9 @@
+import { z } from "zod";
+import { defineTopic, type TopicPayload } from "@/core/outbox/index.js";
+
+// Topics: <entity>.<past-tense-verb>, from TRD §7. Payloads carry ids, not whole rows.
+export const __entity__Created = defineTopic({
+  name: "__entity__.created",
+  payload: z.object({ __entity__Id: z.uuid(), ownerId: z.uuid() }),
+});
+export type __Entity__Created = TopicPayload<typeof __entity__Created>;

@@ -3,8 +3,9 @@ import { AppConfigModule } from "./config/config.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
 import { DatabaseModule } from "./core/database/database.module.js";
 import { ErrorsModule } from "./core/errors/index.js";
-import { HttpCoreModule } from "./core/http/index.js";
+import { HttpCoreModule, ThrottlingModule } from "./core/http/index.js";
 import { MailModule } from "./core/mail/index.js";
+import { IdempotencyCoreModule } from "./core/idempotency/index.js";
 import { OutboxCoreModule } from "./core/outbox/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
@@ -16,11 +17,14 @@ import { FilesModule } from "./modules/files/files.module.js";
     AppConfigModule,
     TimeModule,
     HttpCoreModule,
+    // After HttpCoreModule: the throttler's `user` set needs the owner its guard sets.
+    ThrottlingModule,
     ErrorsModule,
     DatabaseModule.forRoot("api"),
     AppCacheModule.forRoot("api"),
     QueueCoreModule.forRoot("api"),
     OutboxCoreModule.forRoot("api"),
+    IdempotencyCoreModule.forRoot("api"),
     AppStorageModule.forRoot("api"),
     MailModule,
     FilesModule,

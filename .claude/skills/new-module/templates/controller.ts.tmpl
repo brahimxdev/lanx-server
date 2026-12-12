@@ -1,0 +1,47 @@
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post } from "@nestjs/common";
+import { CurrentOwner, uuid } from "@/core/http/index.js";
+import { __Module__Mapper } from "./__module__.mapper.js";
+import {
+  type Create__Entity__Request,
+  create__Entity__RequestSchema,
+  type __Entity__Response,
+} from "./__module__.schemas.js";
+import { __Module__Service } from "./__module__.service.js";
+
+// Routing, validation, owner, one service call, map. Nothing else.
+@Controller("__module__")
+export class __Module__Controller {
+  constructor(
+    private readonly __entity__Service: __Module__Service,
+    private readonly __entity__Mapper: __Module__Mapper,
+  ) {}
+
+  @Post()
+  async create(
+    @CurrentOwner() ownerId: string,
+    @Body({ schema: create__Entity__RequestSchema }) body: Create__Entity__Request,
+  ): Promise<__Entity__Response> {
+    return this.__entity__Mapper.to__Entity__Response(
+      await this.__entity__Service.create(ownerId, body),
+    );
+  }
+
+  @Get(":id")
+  async get(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) id: string,
+  ): Promise<__Entity__Response> {
+    return this.__entity__Mapper.to__Entity__Response(await this.__entity__Service.get(ownerId, id));
+  }
+
+  @Post(":id/archive")
+  @HttpCode(HttpStatus.OK)
+  async archive(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) id: string,
+  ): Promise<__Entity__Response> {
+    return this.__entity__Mapper.to__Entity__Response(
+      await this.__entity__Service.archive(ownerId, id),
+    );
+  }
+}

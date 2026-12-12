@@ -6,47 +6,53 @@
 
 | Concern | Choice | Notes |
 |---|---|---|
-| Runtime | **Node.js 24 LTS** | Move to the next LTS when dependencies support it. |
-| Language | **TypeScript**, `strict: true` | No `any` without a comment explaining why. |
-| Module system | **ESM only** | Relative imports end in `.js`. Use `import.meta.dirname`, not `__dirname`. |
-| Framework | **NestJS** | |
-| HTTP adapter | **`NodeAdapter`** from `@nestjs/platform-node` | See the HTTP performance page in the Nest docs. |
+| Runtime | **Node.js 24 LTS** | `.nvmrc` pins `v24.15.0`. Docker images use `node:24-alpine`. |
+| Language | **TypeScript 6**, `strict: true` | No `any` without a comment explaining why. |
+| Module system | **ESM only** (`"type": "module"`) | Relative imports end in `.js`. Use `import.meta.dirname`, not `__dirname`. |
+| Framework | **NestJS 12** | |
+| HTTP adapter | **`NodeAdapter`** from `@nestjs/platform-node` | Query strings parsed with `qs`. See the HTTP performance page in the Nest docs. |
+| Build | `nest build` (tsc) | Copies migrations into `dist/` (`nest-cli.json` assets). |
 | Package manager | **npm** | `package-lock.json` committed. |
 
 ## Application packages
 
-| Concern | Package | Notes |
-|---|---|---|
-| Config | `@nestjs/config` | Env validated with a **Zod** schema at boot. The app refuses to start on invalid config. |
-| Validation | **Zod** + `StandardSchemaValidationPipe` | `@Body({ schema })`, `@Param('id', { schema })`. No `class-validator`. |
-| Database | **PostgreSQL 18** + **Drizzle ORM** via `@nestjs/drizzle` | `drizzle-kit` for migrations. Postgres 18 gives native `uuidv7()`. Drizzle v1 (`drizzle-orm` and `drizzle-kit` pinned to the same exact rc, no `^`, until v1 is GA). |
-| Auth | `@nestjs/authentication` | JWT access tokens, opaque rotating refresh tokens, Google/GitHub OIDC presets, email verification, password reset. Passwords hashed with scrypt. |
-| Authorization | `@nestjs/authorization` | Single-owner model; see [08 — Security](./08-security.md). |
-| Rate limiting | `@nestjs/throttler` | Redis storage so limits hold across instances. |
-| Queues | **BullMQ** via `@nestjs/bullmq` + **Redis** | Redis must run with `maxmemory-policy noeviction`. `ioredis` is the Redis client; it is an optional peer of BullMQ 6, so it is a direct dependency. |
-| Domain events | `@nestjs/outbox` (`PostgresOutboxStore`, Drizzle executor) | Transactional outbox, at-least-once delivery, per-consumer inbox for de-duplication. Pinned exactly. Its `nest_outbox` schema is created by a drizzle-kit custom migration, with `migrate: false` in every environment. See [09 — Events and jobs](./09-events-and-jobs.md). |
-| Scheduled jobs | `@nestjs/schedule` + `@nestjs/locks` | The lock ensures each scheduled job runs on one worker instance. Locks live in Postgres (`PostgresLockStore`, [ADR-0012](../decisions/0012-postgres-lock-store.md)). |
-| Idempotency | `@nestjs/idempotency` | `Idempotency-Key` header on money-affecting POSTs. |
-| Resilience | `@nestjs/resilience` | Retries, timeouts and circuit breakers around Bachs (reads only; the Bachs SDK must not retry writes), Resend and R2 calls. |
-| Webhooks (inbound) | `@nestjs/webhooks` + `@bachs/sdk` `constructEvent` signature check | Raw body required. |
-| Email | `@nestjs/mail` with `ResendTransport` | `LogMailTransport` or `FileMailTransport` in dev, `InMemoryMailTransport` in tests. |
-| File storage | `@nestjs/storage`, two `S3Disk` disks, `private` (default) and `public` | On any S3-compatible store via `STORAGE_*` env (R2 today). `InMemoryDisk` in tests. See [ADR-0013](../decisions/0013-two-buckets-quarantine-pipeline.md) and the [storage runbook](../runbooks/storage.md). |
-| File processing (worker) | `sharp`, `file-type`, `pdf-lib` | `file-type` sniffs the real type from magic bytes. `sharp` (libvips) decodes and re-encodes every uploaded image, applying EXIF orientation and dropping metadata, with a 50-megapixel input cap. `pdf-lib` checks that receipt PDFs parse and aren't encrypted. Loaded only in the worker (`core/storage/processing`). sharp ships prebuilt binaries; the `node:24-alpine` image needs the musl ones (`@img/sharp-linuxmusl-*`, kept in `package-lock.json`). See the Files TRD §7. |
-| Payments | **Bachs** via `@bachs/sdk` (Node 22+), **Bachs Connect** direct charges | See [ADR-0010](../decisions/0010-bachs-connect-direct-charges.md) and [10 — Integrations](./10-integrations.md#bachs-connect-payments). |
-| PDF | HTML templates → headless **Chromium** (Playwright) in the worker | See [ADR-0009](../decisions/0009-pdf-generation.md). |
-| API docs | `@nestjs/swagger` | OpenAPI at `/docs` in non-production environments. |
-| Health | `@nestjs/terminus` | `/health/live`, `/health/ready`. |
-| Observability | **NestJS Observe** (`@nestjs/observe`) | Traces, errors, logs, metrics. Set up via `npx @nestjs/observe link`. |
-| IDs | **UUIDv7** | Time-ordered, generated in Postgres by default. |
+**Built** = installed and used. **Planned** = decided, not installed yet; the named feature adds it.
+
+| Concern | Package | Status | Notes |
+|---|---|---|---|
+| Config | `@nestjs/config` | Built | One `registerAs` namespace per concern, each with its own Zod schema, validated at boot by `parseEnv`. The process exits on invalid config. See [04](./04-code-conventions.md#configuration). |
+| Validation | **Zod 4** + `StandardSchemaValidationPipe` | Built | `@Body({ schema })`, `@Param('id', { schema })`. No `class-validator`. |
+| Database | **PostgreSQL 18** + **Drizzle ORM v1** via `@nestjs/drizzle` | Built | `node-postgres` driver (`pg`). `drizzle-kit` for migrations. Postgres 18 gives native `uuidv7()`. `drizzle-orm` and `drizzle-kit` are `^1.0.0-rc.6`: keep them on the same version. |
+| Domain events | `@nestjs/outbox` `1.0.0` (exact pin) | Built | `PostgresOutboxStore` with the Drizzle executor, `migrate: false`. Its `nest_outbox` schema is a committed custom migration. See [09](./09-events-and-jobs.md). |
+| Queues | **BullMQ 6** via `@nestjs/bullmq` + `ioredis` | Built | A dedicated jobs Redis (`JOBS_REDIS_URL`) with `maxmemory-policy noeviction`. `ioredis` is an optional peer of BullMQ 6, so it is a direct dependency. Typed wrappers in `core/queues`. |
+| Scheduled jobs | BullMQ job schedulers | Built | `QueueProducer.schedule()`, upserted when the worker boots. One job per tick across instances, so no lock library ([ADR-0014](../decisions/0014-bullmq-job-schedulers.md)). |
+| Cache | `@nestjs/cache-manager` + `cache-manager` 7 + `@keyv/redis` | Built | `CacheService` (`core/cache`) adds Zod-validated reads, timeouts and a circuit breaker. |
+| Email | `@nestjs/mail` | Built | `ResendTransport` or `LogMailTransport`, chosen by `MAIL_TRANSPORT`. Templates are `Mailable` classes. Sent only from the worker's `mail` queue. |
+| File storage | `@nestjs/storage`, two `S3Disk` disks, `private` (default) and `public` | Built | On any S3-compatible store via `STORAGE_*` env (R2 today). See [ADR-0013](../decisions/0013-two-buckets-quarantine-pipeline.md) and the [storage runbook](../runbooks/storage.md). |
+| File processing (worker) | `sharp`, `file-type`, `pdf-lib` | Built | `file-type` sniffs the real type from magic bytes. `sharp` (libvips) decodes and re-encodes every uploaded image, applying EXIF orientation and dropping metadata, with a 50-megapixel input cap. `pdf-lib` checks that receipt PDFs parse and aren't encrypted. Loaded only in the worker (`core/storage/processing`). The `node:24-alpine` image needs sharp's musl binaries (`@img/sharp-linuxmusl-*`, kept in `package-lock.json`). See the [Files TRD §7](../features/01-files/trd.md#7-events-and-jobs). |
+| IDs | **UUIDv7** | Built | Generated in Postgres (`default uuidv7()`). When the id is needed before the insert (to build a storage key), the repository asks Postgres for one (`FilesRepository.newId`). |
+| Auth | `@nestjs/authentication` | Planned — 02 | JWT access tokens, opaque rotating refresh tokens, Google/GitHub OIDC presets, email verification, password reset. Passwords use the package default, scrypt; see [08](./08-security.md#authentication-planned--02-authentication). |
+| Authorization | `@nestjs/authorization` | Planned — 02/03 | Single-owner model; see [08 — Security](./08-security.md). |
+| Rate limiting | `@nestjs/throttler` 6 | Built | `ThrottlingModule` in `core/http`: a global guard and `RedisThrottlerStorage` on the cache Redis (`REDIS_URL`), so limits hold across instances. Fails open when Redis is down. Sets in `core/http/throttling.ts`. |
+| Idempotency | `@nestjs/idempotency` 1 | Built | `IdempotencyCoreModule` in `core/idempotency`: `DrizzleIdempotencyStore` on Postgres (`idempotency_keys`), scoped to `req.user.id`, pruned hourly. `Idempotency-Key` on money-affecting and sending POSTs; see [05 — Idempotency](./05-api-design.md#idempotency). |
+| Resilience | `@nestjs/resilience` | Planned — 08 | Retries, timeouts and circuit breakers around Bachs reads. Today, timeouts are set per client (storage 30 s, queue producer 2 s, cache 150 ms) and retries are BullMQ's. |
+| Webhooks (inbound) | `@nestjs/webhooks` + `@bachs/sdk` `constructEvent` | Planned — 08 | Raw body required. |
+| Payments | **Bachs** via `@bachs/sdk`, **Bachs Connect** direct charges | Planned — 08 | See [ADR-0010](../decisions/0010-bachs-connect-direct-charges.md) and [10 — Integrations](./10-integrations.md#bachs-connect-payments). |
+| PDF | HTML templates → headless **Chromium** (Playwright) in the worker | Planned — 05 | See [ADR-0009](../decisions/0009-pdf-generation.md). |
+| API docs | `@nestjs/swagger` | Planned — 02 | OpenAPI at `/docs` outside production. |
+| Health | `@nestjs/terminus` | Planned — 00 remainder | `/health/live`, `/health/ready`. |
+| Observability | **NestJS Observe** (`@nestjs/observe`) | Planned — 00 remainder | Traces, errors, logs, metrics. Set up with `npx @nestjs/observe link`. |
 
 ## Tooling
 
-| Concern | Choice |
-|---|---|
-| Tests | **Vitest** (`vi.fn()`, not `jest.fn()`) + **Testcontainers** for Postgres and Redis |
-| Lint and format | oxlint (type-aware) + Prettier |
-| Containers | Docker, Docker Compose for local dev |
-| CI | GitHub Actions (`.github/workflows/ci.yml`: lint → typecheck → env check → unit + coverage → integration + e2e → build image → `npm audit`) |
+| Concern | Choice | Status |
+|---|---|---|
+| Tests | **Vitest 4** (`vi.fn()`, not `jest.fn()`) + **Testcontainers** (`@testcontainers/postgresql`) | Built. Three configs: unit, integration, e2e ([11](./11-testing-strategy.md)). |
+| Lint | oxlint, type-aware (`npm run lint`) | Built |
+| Format | Prettier (`npm run format`) | Built |
+| Scripts | `tsx` for TypeScript scripts (`db:migrate`, `smoke:storage`) | Built |
+| Containers | Docker, Docker Compose for local development | Built |
+| CI | GitHub Actions: lint → typecheck → unit + coverage → integration + e2e → build image → `npm audit` | Planned — 00 remainder (no `.github/` yet) |
 
 ## Adding a dependency
 

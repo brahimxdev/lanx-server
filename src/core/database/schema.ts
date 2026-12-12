@@ -1,3 +1,4 @@
 // Every module's tables, for drizzle-kit and the relational query builder.
 export * from "@/modules/files/files.tables.js";
 export * from "@/modules/users/users.tables.js";
+export * from "@/core/idempotency/idempotency.tables.js";

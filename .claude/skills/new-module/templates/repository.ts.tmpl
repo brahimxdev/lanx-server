@@ -1,0 +1,55 @@
+import { Injectable } from "@nestjs/common";
+import { InjectDrizzle } from "@nestjs/drizzle";
+import { and, eq, inArray } from "drizzle-orm";
+import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import type { __Entity__Status } from "./domain/__entity__-status.js";
+import { type __Entity__Row, __table__, type New__Entity__Row } from "./__module__.tables.js";
+
+// All Drizzle queries for this module. Rows or null, never business errors.
+// Writes: executor first and required. Reads: executor last, defaulting to this.db.
+// Owner-scoped methods take ownerId and say so in the name; worker-only ones are marked `// system`.
+@Injectable()
+export class __Module__Repository {
+  constructor(@InjectDrizzle() private readonly db: Database) {}
+
+  async insert(tx: DbExecutor, data: New__Entity__Row): Promise<__Entity__Row> {
+    const [row] = await tx.insert(__table__).values(data).returning();
+    if (!row) throw new Error("insert returned no row");
+    return row;
+  }
+
+  async findByIdForOwner(
+    ownerId: string,
+    id: string,
+    tx: DbExecutor = this.db,
+  ): Promise<__Entity__Row | null> {
+    const [row] = await tx
+      .select()
+      .from(__table__)
+      .where(and(eq(__table__.id, id), eq(__table__.ownerId, ownerId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  /** Conditional update: returns null when the row isn't in one of `from`, so the caller reloads and picks the error. */
+  async updateStatusForOwner(
+    tx: DbExecutor,
+    ownerId: string,
+    id: string,
+    from: readonly __Entity__Status[],
+    patch: Partial<New__Entity__Row> & { status: __Entity__Status },
+  ): Promise<__Entity__Row | null> {
+    const [row] = await tx
+      .update(__table__)
+      .set(patch)
+      .where(
+        and(
+          eq(__table__.id, id),
+          eq(__table__.ownerId, ownerId),
+          inArray(__table__.status, [...from]),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  }
+}

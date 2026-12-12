@@ -6,7 +6,6 @@ import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
 import { privateKey, type SystemPurpose } from "@/core/storage/index.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { FakeClock } from "../../../../test/fakes/clock.js";
-import { FakeQueueProducer } from "../../../../test/fakes/queue-producer.js";
 import { TEST_STORAGE_CONFIG } from "../../../../test/fakes/storage-config.js";
 import { insertUser } from "../../../../test/factories/users.js";
 import { fileFixture } from "../../../../test/fixtures/files/fixtures.js";
@@ -17,8 +16,7 @@ import {
   testDatabaseModule,
   truncateAllTables,
 } from "../../../../test/setup/database.js";
-import { FileProcessingService, type StoreSystemFileArgs } from "../file-processing.service.js";
-import type { FilesQueue } from "../files.queue.js";
+import { type StoreSystemFileArgs, SystemFilesService } from "../system-files.service.js";
 import { FilesRepository } from "../files.repository.js";
 import { FilesService } from "../files.service.js";
 import { type FileRow, files } from "../files.tables.js";
@@ -30,19 +28,19 @@ const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 const storageOutage = () =>
   new StorageServiceError({ operation: "put", code: "Timeout", message: "R2 unreachable" });
 
-describe("FileProcessingService.storeSystemFile", () => {
+describe("SystemFilesService.storeSystemFile", () => {
   let db: TestDatabase;
   let moduleRef: TestingModule;
   let repository: FilesRepository;
   let privateDisk: InMemoryDisk;
   let clock: FakeClock;
-  let processing: FileProcessingService;
+  let systemFiles: SystemFilesService;
   let service: FilesService;
   let owner: UserRow;
   let pdf: Buffer;
 
   const store = (overrides: Partial<StoreSystemFileArgs> = {}) =>
-    processing.storeSystemFile({
+    systemFiles.storeSystemFile({
       ownerId: owner.id,
       purpose: "invoice_pdf",
       body: pdf,
@@ -78,14 +76,7 @@ describe("FileProcessingService.storeSystemFile", () => {
       signedUrls: { baseUrl: "https://api.example.test/storage", keys: ["k".repeat(32)] },
     });
     clock = new FakeClock();
-    processing = new FileProcessingService(
-      db,
-      repository,
-      privateDisk,
-      new InMemoryDisk(),
-      clock,
-      new FakeQueueProducer<FilesQueue>().asProducer(),
-    );
+    systemFiles = new SystemFilesService(db, repository, privateDisk, new InMemoryDisk(), clock);
     service = new FilesService(
       db,
       repository,

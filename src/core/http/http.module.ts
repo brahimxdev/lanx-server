@@ -19,6 +19,6 @@ import { createValidationPipe } from "./validation.js";
 })
 export class HttpCoreModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(requestIdMiddleware).forRoutes("*");
+    consumer.apply(requestIdMiddleware).forRoutes("{*path}");
   }
 }

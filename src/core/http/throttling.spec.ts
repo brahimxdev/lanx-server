@@ -1,0 +1,109 @@
+import type { ExecutionContext } from "@nestjs/common";
+import type { ThrottlerOptions, ThrottlerStorage } from "@nestjs/throttler";
+import { describe, expect, it, vi } from "vitest";
+import {
+  THROTTLE_SETS,
+  type ThrottledRequest,
+  accountEmail,
+  accountTracker,
+  clientIp,
+  throttlerOptions,
+  userTracker,
+} from "./throttling.js";
+
+const contextFor = (req: ThrottledRequest) =>
+  ({ switchToHttp: () => ({ getRequest: () => req }) }) as unknown as ExecutionContext;
+
+const storage: ThrottlerStorage = { increment: vi.fn() };
+
+const setNamed = (name: string): ThrottlerOptions => {
+  const options = throttlerOptions(storage);
+  if (Array.isArray(options)) throw new Error("expected the options object");
+  const set = options.throttlers.find((throttler) => throttler.name === name);
+  if (!set) throw new Error(`no ${name} set`);
+  return set;
+};
+
+describe("clientIp", () => {
+  it.each([
+    ["203.0.113.7", "203.0.113.7"],
+    ["::ffff:203.0.113.7", "203.0.113.7"],
+    ["2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:db8:1:2::/64"],
+    ["2001:db8:1:2::1", "2001:db8:1:2::/64"],
+  ])("normalises %s to %s", (ip, expected) => {
+    expect(clientIp({ ip })).toBe(expected);
+  });
+
+  it("groups addresses of one IPv6 /64 into one tracker", () => {
+    expect(clientIp({ ip: "2001:db8:1:2::1" })).toBe(clientIp({ ip: "2001:db8:1:2::ffff" }));
+  });
+
+  it("falls back to one shared bucket without an IP", () => {
+    expect(clientIp({})).toBe("unknown");
+    expect(clientIp({ ip: "" })).toBe("unknown");
+  });
+});
+
+describe("accountEmail", () => {
+  it("trims, NFC-normalises and lowercases the body email", () => {
+    // "é" as e + combining acute (NFD) must match the precomposed form.
+    expect(accountEmail({ body: { email: "  René@Example.COM " } })).toBe("rené@example.com");
+  });
+
+  it.each([
+    ["no body", undefined],
+    ["a non-object body", "email=a@b.c"],
+    ["no email", { name: "x" }],
+    ["a non-string email", { email: 42 }],
+    ["a blank email", { email: "   " }],
+  ])("is empty for %s", (_, body) => {
+    expect(accountEmail({ body })).toBe("");
+  });
+});
+
+describe("trackers", () => {
+  it("account: <email>|<ip>", () => {
+    expect(accountTracker({ ip: "203.0.113.7", body: { email: "A@b.co" } })).toBe(
+      "a@b.co|203.0.113.7",
+    );
+  });
+
+  it("user: the user id", () => {
+    expect(userTracker({ user: { id: "u-1" } })).toBe("u-1");
+  });
+});
+
+describe("throttlerOptions", () => {
+  it("defines the three sets with the TRD §10 limits and no rate-limit headers", () => {
+    const options = throttlerOptions(storage);
+    expect(Array.isArray(options)).toBe(false);
+    if (Array.isArray(options)) return;
+    expect(options.storage).toBe(storage);
+    expect(options.setHeaders).toBe(false);
+    expect(options.throttlers.map(({ name, limit, ttl }) => ({ name, limit, ttl }))).toEqual([
+      { name: "default", limit: 100, ttl: 60_000 },
+      { name: "account", limit: 5, ttl: 15 * 60_000 },
+      { name: "user", limit: 300, ttl: 60_000 },
+    ]);
+    expect(options.throttlers.map(({ name }) => name)).toEqual([...THROTTLE_SETS]);
+  });
+
+  it("default: tracks the normalised client IP and never skips", () => {
+    const set = setNamed("default");
+    expect(set.skipIf).toBeUndefined();
+    expect(set.getTracker?.({ ip: "::ffff:198.51.100.1" }, contextFor({}))).toBe("198.51.100.1");
+  });
+
+  it("account: skipped without an email", async () => {
+    const set = setNamed("account");
+    expect(await set.skipIf?.(contextFor({ body: {} }))).toBe(true);
+    expect(await set.skipIf?.(contextFor({ body: { email: "a@b.co" } }))).toBe(false);
+  });
+
+  it("user: skipped without an authenticated user", async () => {
+    const set = setNamed("user");
+    expect(await set.skipIf?.(contextFor({}))).toBe(true);
+    expect(await set.skipIf?.(contextFor({ user: { id: "u-1" } }))).toBe(false);
+    expect(set.getTracker?.({ user: { id: "u-1" } }, contextFor({}))).toBe("u-1");
+  });
+});

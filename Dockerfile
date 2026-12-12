@@ -30,8 +30,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 # Copy compiled output from builder stage.
-# Includes dist/database/migrations (copied as assets by nest build), which
-# dist/database/migrate.js applies at release time.
+# Includes dist/core/database/migrations (copied as assets by nest build), which
+# dist/core/database/migrate.js applies at release time.
 COPY --from=builder /app/dist ./dist
 
 # Own the files as the non-root user
@@ -40,10 +40,6 @@ USER lanx
 
 # Expose port
 EXPOSE 3000
-
-# Health check - Railway uses this
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-  CMD wget -qO- http://localhost:3000/health || exit 1
 
 # Start compiled API (the worker overrides this with dist/worker.js)
 CMD ["node", "dist/main.js"]

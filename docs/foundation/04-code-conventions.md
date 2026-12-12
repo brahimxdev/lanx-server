@@ -2,102 +2,137 @@
 
 ## Repository layout
 
+As built (planned folders are marked):
+
 ```
 lanx/
 ├── AGENTS.md
 ├── docs/
-├── Dockerfile                     # production image
+├── Dockerfile                     # production image (builder → runner)
 ├── Dockerfile.dev                 # Compose development image
-├── docker/                        # Postgres and Redis config for Compose
-├── docker-compose.yml
+├── docker/                        # postgres/init.sql, redis/redis.conf, redis/redis-jobs.conf
+├── docker-compose.yml             # local development
+├── docker-compose.prod.yml        # app + worker from the production image
 ├── drizzle.config.ts
+├── nest-cli.json                  # copies migrations into dist/
 ├── vitest.config.ts               # unit (+ vitest.config.int.ts, vitest.config.e2e.ts)
 ├── package.json
+├── scripts/
+│   └── smoke/presigned-put.ts     # npm run smoke:storage
 ├── src/
 │   ├── main.ts                    # api entrypoint
 │   ├── worker.ts                  # worker entrypoint
 │   ├── app.module.ts              # api root module
 │   ├── worker.module.ts           # worker root module
-│   ├── config/                    # one *.config.ts per concern, Zod-validated env
-│   │   └── config.module.ts
+│   ├── config/                    # one <name>.config.ts per namespace (registerAs + Zod), parse-env.ts,
+│   │                              #   duration.ts, config.module.ts, index.ts barrel
 │   ├── core/                      # cross-cutting infrastructure, no business rules
-│   │   ├── database/              # Drizzle provider, pg error helpers, migrate script
+│   │   ├── database/              # DatabaseModule, Database/Transaction/DbExecutor types, pg error helpers,
+│   │   │   │                      #   migrate.ts, migrations/
 │   │   │   ├── schema.ts          # re-exports every module's tables (for drizzle-kit)
 │   │   │   └── relations.ts       # defineRelations() over schema.ts (Drizzle relational queries)
 │   │   ├── errors/                # AppException, defineErrors/defineModuleErrors, PlatformErrors,
 │   │   │                          #   problem+json filter, infrastructure error mappers
-│   │   ├── http/                  # request ID, validation pipe, pagination, common Zod schemas
-│   │   ├── cache/                 # Redis-backed cache, never a source of truth
-│   │   ├── money/                 # minor-unit arithmetic, currency table
-│   │   ├── time/                  # clock abstraction, timezone helpers
-│   │   ├── public-links/          # token generation, hashing, encryption, guard
-│   │   ├── storage/               # @nestjs/storage setup, disks
-│   │   ├── mail/                  # @nestjs/mail setup, mail queue, processor, layouts
-│   │   ├── queues/                # BullMQ connection, typed queue definitions, producer/processor bases
-│   │   ├── observability/         # Observe module per process, AppLogger, throttled logging
-│   │   ├── outbox/                # outbox module setup, topic registry
-│   │   └── pdf/                   # Chromium renderer
+│   │   ├── http/                  # configureHttp (CORS, headers, CSRF), request ID, validation pipe, @CurrentOwner,
+│   │   │                      #   DevOwnerGuard, shared Zod schemas
+│   │   ├── cache/                 # Redis-backed CacheService, never a source of truth
+│   │   ├── time/                  # Clock abstraction (SystemClock), TimeModule
+│   │   ├── storage/               # @nestjs/storage disks, purpose registry, storage keys, processing/ (worker)
+│   │   ├── mail/                  # @nestjs/mail setup, mail queue, processor, templates
+│   │   ├── queues/                # BullMQ connection, defineQueue, QueueProducer/QueueProcessor, CompletedJobs
+│   │   ├── outbox/                # OutboxCoreModule, DomainEvents, defineTopic, outbox maintenance
+│   │   ├── idempotency/           # IdempotencyCoreModule, DrizzleIdempotencyStore, idempotency_keys table, prune job
+│   │   ├── observability/         # throttled-log.ts (Observe planned)
+│   │   ├── money/                 # planned — 04 Proposals
+│   │   ├── public-links/          # planned — 04 Proposals
+│   │   ├── pdf/                   # planned — 05 Contracts
+│   │   └── health/                # planned — 00 remainder
 │   └── modules/
-│       ├── auth/
-│       ├── users/
-│       ├── clients/
-│       ├── proposals/
-│       ├── contracts/
-│       ├── projects/              # projects + milestones
-│       ├── invoices/
-│       ├── payments/
-│       ├── expenses/
-│       ├── files/
-│       ├── reports/
-│       └── notifications/
+│       ├── files/                 # built: the reference module
+│       ├── users/                 # users.tables.ts only, module arrives with 02
+│       └── …                      # auth, clients, proposals, contracts, projects, invoices, payments,
+│                                  #   expenses, reports, notifications (planned)
 └── test/
-    ├── setup/                     # global setup: containers, migrations
-    ├── factories/                 # test data builders per entity
-    ├── fakes/                     # payments gateway fake, clock fake
-    └── e2e/                       # full-app HTTP tests, one file per feature flow
+    ├── setup/                     # postgres.global.ts (Testcontainers), database.ts, migrations.ts
+    ├── factories/                 # insert/build helpers per entity (users, files)
+    ├── fakes/                     # FakeClock, FakeQueueProducer, TEST_STORAGE_CONFIG
+    ├── fixtures/                  # binary fixtures (images, PDFs) and their generator
+    ├── e2e/                       # full-app HTTP tests, one file per feature flow
+    ├── app.e2e-spec.ts            # platform behaviour over HTTP (validation, errors)
+    └── error-catalog.spec.ts      # every module error code is well-formed and unique
 ```
 
 ## Inside a module
 
-Every module has the same shape. Leave out files the module doesn't need, but don't invent new kinds of file.
+Every module has the same shape. Leave out files the module doesn't need, but don't invent new kinds of file. `src/modules/files/` is the reference: when in doubt, copy what it does.
 
 ```
-src/modules/invoices/
-├── invoices.module.ts
-├── invoices.controller.ts         # authenticated routes
-├── invoices.public.controller.ts  # public-link routes (if any)
-├── invoices.service.ts            # use cases; owns transactions
-├── invoices.repository.ts         # all Drizzle queries for this module's tables
-├── invoices.tables.ts             # Drizzle table definitions
-├── invoices.schemas.ts            # Zod request/response schemas + inferred types
-├── invoices.mapper.ts             # row → response DTO
-├── invoices.events.ts             # outbox topics and payload types this module emits
-├── invoices.handlers.ts           # @OnOutboxMessage handlers this module consumes
-├── invoices.processors.ts         # BullMQ processors (worker only)
-├── invoices.queue.ts              # queue definitions (defineQueue) and their types
-├── invoices.scheduler.ts          # BullMQ job schedulers, upserted at boot (worker only)
-├── invoices-worker.module.ts      # worker-only module: imports InvoicesModule, adds handlers,
-│                                  #   processors, schedulers and worker-only services
-├── invoice-pdf.service.ts         # worker-only service, when it needs what the api can't load
-├── invoices.errors.ts             # module error codes (defineModuleErrors("INVOICE", ...))
-├── domain/                        # pure logic: no Nest, no DB, no I/O
-│   ├── invoice-status.ts          # state machine
-│   └── invoice-totals.ts          # calculations
-├── templates/                     # email / PDF templates for this module
+src/modules/files/
+├── files.module.ts                # api module: controller + api-side providers, exports the service
+├── files-worker.module.ts         # worker-only module: imports FilesModule and QueueModule.register(...),
+│                                  #   adds handlers, processors, schedulers and worker-only services
+├── files.controller.ts            # authenticated routes
+├── files.public.controller.ts     # public-link routes (none yet in files)
+├── files.service.ts               # use cases; owns transactions; exported to other modules
+├── file-processing.service.ts     # worker only: the processing pipeline (needs the public disk, sharp)
+├── files-maintenance.service.ts   # worker only: the scheduled maintenance jobs
+├── system-files.service.ts        # worker only: generated files and reads; exported to other workers
+├── files.repository.ts            # all Drizzle queries for this module's tables
+├── files.tables.ts                # Drizzle table + pg enum definitions, row types
+├── files.schemas.ts               # Zod request/response schemas + inferred types
+├── files.mapper.ts                # row → response DTO
+├── files.errors.ts                # module error codes (defineModuleErrors("FILE", ...))
+├── files.events.ts                # outbox topics this module emits (defineTopic)
+├── files.handlers.ts              # @OnOutboxMessage handlers this module consumes (worker only)
+├── files.queue.ts                 # queue definitions (defineQueue) and their types
+├── files.processors.ts            # QueueProcessor subclasses, one per queue (worker only)
+├── files.scheduler.ts             # BullMQ job schedulers, upserted at worker boot
+├── domain/                        # pure logic: no DI, no DB, no I/O
+│   ├── file-status.ts             # state machine: statuses, transitions, assertTransition()
+│   ├── upload-completion.ts       # rules with their constants (UPLOAD_GRACE_MS)
+│   └── …                          # quota.ts, type-check.ts, file-names.ts, maintenance.ts, ...
+├── templates/                     # email / PDF templates for this module (when it has any)
 └── __tests__/
-    ├── invoice-totals.spec.ts     # unit
-    └── invoices.service.int.spec.ts  # integration
+    ├── file-status.spec.ts        # unit, one per domain file
+    └── files.complete.int.spec.ts # integration, one per use case (files.<use-case>.int.spec.ts)
 ```
 
 ### Layer responsibilities
 
 | Layer | Does | Must not |
 |---|---|---|
-| **Controller** | Routing, validation (Zod), auth decorators, calling one service method, mapping to DTO. | Contain business logic, touch the DB, start transactions. |
-| **Service** | Use cases. Opens transactions, enforces ownership and state transitions, emits outbox events. | Build SQL, know about HTTP (`Request`, status codes). |
-| **Repository** | Drizzle queries. **Every method takes `ownerId`** for owned tables. Accepts an optional `tx`. | Contain business rules or call other modules. |
-| **Domain** | Pure functions and state machines: totals, rounding, allowed transitions. | Import Nest, Drizzle or anything with I/O. |
-| **Handlers / Processors** | React to events and jobs. Idempotent. Delegate to the service. | Assume they run exactly once. |
+| **Controller** | Routing, validation (`@Body({ schema })`, `@Param("id", { schema: uuid })`), `@CurrentOwner()`, calling one service method, mapping to a DTO with the mapper. Sets `@HttpCode` for non-201 POSTs and 204 deletes. | Contain business logic, touch the DB, start transactions. |
+| **Service** | Use cases. Opens transactions (`this.db.transaction`), enforces ownership and state transitions (domain functions), emits outbox events, enqueues jobs, calls disks. Throws `AppException`s. | Build SQL, know about HTTP (`Request`, status codes). |
+| **Repository** | Drizzle queries. Owner-scoped methods take `ownerId` and say so in the name (`findByIdForOwner`, `claimForOwner`). System methods used only by the worker or maintenance (`findById`, `findStuckProcessing`) are marked `// system`. Every method accepts a `DbExecutor`. Returns rows or `null`, never throws business errors. | Contain business rules or call other modules. |
+| **Domain** | Pure functions and state machines: transitions, limits, calculations, with the constants they use. May throw the module's `AppException`s (`assertTransition` throws `FILE_INVALID_STATE`). | Use Nest DI, Drizzle, or anything with I/O. |
+| **Mapper** | Row → response DTO (`toFileResponse`). Dates as ISO strings. Builds derived fields (public URL). | Return a row or leak internal columns (`staging_key`, `storage_key`). |
+| **Handlers / Processors** | React to events and jobs. Idempotent. Delegate to a service. | Assume they run exactly once. |
+
+### Repository signatures
+
+```ts
+// write: the executor comes first and is required, so a write never escapes the caller's transaction by accident
+async insertPending(tx: DbExecutor, data: NewPendingFile): Promise<FileRow>
+async updateStatus(tx: DbExecutor, id: string, from: readonly FileStatus[], patch: FileStatusPatch): Promise<FileRow | null>
+
+// read: the executor comes last and defaults to the injected database
+async findByIdForOwner(ownerId: string, id: string, tx: DbExecutor = this.db): Promise<FileRow | null>
+```
+
+Conditional updates take the allowed `from` statuses (`allowedFrom("complete")`) and return `null` when nothing matched. The service then reloads the row to pick the right error. This makes races safe without explicit row locks. When a check-then-insert must be serialised per owner (quota), take a transaction-scoped advisory lock first (`lockOwnerUploads`, `pg_advisory_xact_lock`).
+
+### Core module pattern
+
+Infrastructure modules in `core/` that both processes use expose `forRoot(role: "api" | "worker")` and register only what that process needs (see [02 — What each process loads](./02-architecture.md#what-each-process-loads)). They are global, so feature modules don't import them. Feature modules import only `QueueModule.register(...queues)` for the queues they produce to or process.
+
+### Configuration
+
+- Each concern has one file, `src/config/<name>.config.ts`, containing a Zod schema over `process.env` and a `registerAs("<name>", ...)` factory that calls `parseEnv(schema, "<name>")` and returns a camelCase, `as const` object. Derived values (seconds from durations, `isDev`, bucket objects) are computed there.
+- Export the type: `export type StorageConfig = ConfigType<typeof storageConfig>`. Add the namespace to `load` in `config.module.ts` and to the `index.ts` barrel.
+- Inject it with `@Inject(storageConfig.KEY) private readonly storageConfig: StorageConfig`, or with `inject: [storageConfig.KEY]` in factories. Don't read `process.env` outside `src/config/` (the migrate script and the test setup are the exceptions).
+- Durations are env strings parsed with `duration("15m")` (`config/duration.ts`, the `ms` format).
+- Constants that aren't environment-specific stay next to the code that uses them (`UPLOAD_GRACE_MS` in `domain/upload-completion.ts`, `MAX_IMAGE_PIXELS` in `core/storage`). A fixed limit that services read with the config may live in the config file as a constant (`MAX_PENDING_UPLOADS` in `files.config.ts`), not in env.
+- Every variable goes in `.env.example`.
 
 ## Naming
 
@@ -111,7 +146,10 @@ src/modules/invoices/
 | JSON fields | camelCase | `"amountDue": 125000` |
 | Enums (DB) | Postgres enums, snake_case values | `invoice_status: 'draft' \| 'open' \| 'paid' \| 'void'` |
 | Outbox topics | `<entity>.<past-tense-verb>` | `contract.signed`, `invoice.sent` |
-| Queues | kebab-case nouns | `email`, `pdf`, `payments-sync` |
+| Queues | kebab-case nouns | `mail`, `files`, `files-maintenance` |
+| Jobs | kebab-case verb phrases | `send-welcome`, `process-file`, `expire-pending` |
+| Outbox consumers | `<module>.<what-it-does>` | `files.enqueue-processing` |
+| Job schedulers | `<queue-or-module>-<job>` | `files-purge-deleted`, `outbox-prune` |
 | Error codes | `SCREAMING_SNAKE`, module-prefixed | `INVOICE_NOT_EDITABLE` |
 | Money fields | suffix-free integer in minor units + document `currency` | `total`, `amountDue` |
 | Date-only fields | suffix `On` | `dueOn`, `incurredOn` |
@@ -119,14 +157,16 @@ src/modules/invoices/
 
 ## TypeScript rules
 
-- `strict: true`, `noUncheckedIndexedAccess: true`.
+- `strict: true`, `noUncheckedIndexedAccess: true`, `noUncheckedSideEffectImports: true`.
 - Types for requests and responses are **inferred from Zod schemas** (`z.infer`), not written twice.
 - Row types are **inferred from Drizzle tables** (`typeof invoices.$inferSelect`).
 - No default exports.
 - Relative imports end in `.js` (ESM).
 - Import across top-level folders of `src/` with the `@/` alias (`@/core/errors/index.js`), keeping the `.js` extension. Use relative paths within the same folder or module.
 - Use the injected `Clock` (`core/time`) rather than `new Date()` in services, so tests can control time.
-- Never use `number` arithmetic on money directly. Use `core/money`.
+- Never use `number` arithmetic on money directly. Use `core/money` (planned with 04 Proposals; until it exists, no module stores money).
+- Enumerations are `as const` arrays in `domain/` (`FILE_STATUSES`), with the type derived from them. The Drizzle `pgEnum` is built from the same array.
+- Barrels: each `core/` folder exposes an `index.ts`. Import from it (`@/core/queues/index.js`), not from its inner files. Worker-only code (`core/storage/processing`) is deliberately left out of the barrel.
 
 ## Errors
 
@@ -151,14 +191,19 @@ throw new AppException(PlatformErrors.NOT_FOUND, { detail: "Invoice not found." 
 
 ## Logging
 
-- Use Nest's `Logger`. Logs are structured, and NestJS Observe collects them.
-- Every log line carries `requestId`, plus `ownerId` when authenticated. `AppLogger` (`core/observability`), the logger of both processes, adds `requestId` from the request context to each line's params, so a plain `new Logger(Name)` is enough.
-- **Never log** passwords, tokens (JWT, refresh, public link), Bachs API keys and webhook secrets, full card data (we never see it anyway), or email bodies.
+- Use Nest's `Logger` (`private readonly logger = new Logger(FilesService.name)`). Log ids (`fileId`, `ownerId`, job id) and state changes, not payloads.
+- For errors that can repeat many times a second (a Redis outage seen by every job), use `core/observability/throttled-log.ts` so one line per interval is logged.
+- **Planned (00 remainder):** structured logs collected by NestJS Observe, and `requestId` added to every line from the request context. Neither exists yet.
+- **Never log** passwords, tokens (JWT, refresh, public link), signed URLs, API keys and webhook secrets, full card data (we never see it anyway), file contents, or email bodies.
 
-## Commits and PRs
+## Branches, commits and PRs
 
+- One branch per ticket, cut from an up-to-date `main`. Name it `<type>/<feature>-<ticket>-<slug>`, using the folder and file numbers: `feat/02-07-auth-guard`, `fix/01-04-upload-completion`.
+- Keep branches short-lived: rebase on `main` while you work (no merge commits from `main`), and merge within a day or two.
+- When a ticket depends on another one, wait for that one to merge and branch from `main` afterwards. Branching off an unmerged ticket branch (stacking) is only for when you're blocked, and it is rebased onto `main` as soon as its parent merges.
+- Never commit straight to `main`.
 - Conventional Commits: `feat(invoices): create invoice from completed milestone`.
-- One ticket per PR. The PR description links the ticket file.
+- One ticket per PR. The PR description links the ticket file. Squash-merge, so each ticket becomes one Conventional Commit on `main`, and delete the branch afterwards.
 - Docs that the change makes outdated are updated **in the same PR**.
 
 ## TypeScript & Code Style

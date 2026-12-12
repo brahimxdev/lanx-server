@@ -9,7 +9,7 @@ export const dbEnvSchema = z.object({
   DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
   DB_NAME: z.string().default("lanx_db"),
   DB_USERNAME: z.string().default("root"),
-  DB_PASSWORD: z.string().default("314112!!!"),
+  DB_PASSWORD: z.string().optional(),
   DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 });
 
