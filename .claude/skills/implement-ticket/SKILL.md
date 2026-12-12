@@ -10,6 +10,16 @@ Target: **$ARGUMENTS**. If it's an id like `02-03`, the file is `docs/features/0
 
 One ticket = one PR. The ticket's **Acceptance criteria** and **Tests required** define done.
 
+## 0. Branch first
+
+Before editing anything, put the work on its own branch (04-code-conventions "Branches, commits and PRs"):
+
+1. `git status`: the tree must be clean. If it holds uncommitted work from something else, stop and ask what to do with it. Don't carry it into the ticket's branch.
+2. Switch to `main` and bring it up to date (`git pull --ff-only` when a remote exists).
+3. `git switch -c <type>/<feature>-<ticket>-<slug>`, e.g. `feat/02-07-auth-guard`. Never work on `main`.
+
+If the ticket's branch already exists, switch to it instead of making a new one.
+
 ## 1. Load context, in this order
 
 1. `AGENTS.md`: ESM (`.js` imports, `import.meta.dirname`), Vitest (`vi.fn()`), a newer NestJS than your training data, first-party `@nestjs/*` packages before any other library.
@@ -89,12 +99,23 @@ If a command can't run here (no Docker, no `.env`), say so plainly. Don't claim 
 - When the last ticket of a feature lands, update the TRD **Status**, `docs/roadmap.md` and the "Current state" table in `docs/README.md`.
 - Deferred items go in a `## Deferred` section of the ticket, saying what they wait on (see `01-files/tickets/03-upload-intent.md`).
 
-## 6. Hand back
+## 6. Commit only when asked
+
+Don't commit unless the user asks. The work stays on the ticket's branch, uncommitted, for them to review.
+
+When asked to commit:
+- Commit on the ticket's branch, never on `main`.
+- Stage only this ticket's changes, and never secrets (`.env`, credentials).
+- One Conventional Commit: `feat(<module>): <what>`. The body names the ticket, any flagged conventions, and the migration's reversibility and deploy safety.
+- If a check is still failing, say so before committing.
+
+Don't push or open a PR unless asked. If asked, push the branch and write a PR description that links the ticket file and lists any flagged conventions.
+
+## 7. Hand back
 
 Report:
 - what changed, with file links
 - each acceptance criterion and the test that proves it
 - the commands you ran and their results
 - anything deferred or flagged
-
-Don't commit or open a PR unless asked. If asked: branch off an up-to-date `main` as `<type>/<feature>-<ticket>-<slug>` (e.g. `feat/02-07-auth-guard`, see 04-code-conventions "Branches, commits and PRs"), use Conventional Commits (`feat(<module>): <what>`), and write a PR description that links the ticket file and lists any flagged conventions.
+- the branch the work is on, and the commit if you were asked to make one
