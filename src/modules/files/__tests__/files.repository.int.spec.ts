@@ -234,7 +234,7 @@ describe("FilesRepository", () => {
   });
 
   describe("maintenance finders", () => {
-    it("finds processing rows not updated since the cut-off, oldest first", async () => {
+    it("finds processing rows not updated since the cut-off, in id order", async () => {
       const older = await insertFile(db, ownerA.id, {
         status: "processing",
         updatedAt: minutesAgo(90),
@@ -247,8 +247,26 @@ describe("FilesRepository", () => {
       await insertFile(db, ownerA.id, { status: "pending", updatedAt: minutesAgo(90) });
 
       const rows = await repository.findStuckProcessing(minutesAgo(30), 10);
-      expect(rows.map((row) => row.id)).toEqual([older.id, old.id]);
+      expect(rows.map((row) => row.id)).toEqual([older.id, old.id].sort());
       expect(await repository.findStuckProcessing(minutesAgo(30), 1)).toHaveLength(1);
+    });
+
+    it("pages stuck processing rows after the last id seen", async () => {
+      const ids = await Promise.all(
+        [0, 1, 2].map(async () => {
+          const file = await insertFile(db, ownerA.id, {
+            status: "processing",
+            updatedAt: minutesAgo(45),
+          });
+          return file.id;
+        }),
+      );
+      const [first, second, third] = ids.sort();
+
+      const page = await repository.findStuckProcessing(minutesAgo(30), 2);
+      expect(page.map((row) => row.id)).toEqual([first, second]);
+      const next = await repository.findStuckProcessing(minutesAgo(30), 2, second);
+      expect(next.map((row) => row.id)).toEqual([third]);
     });
 
     it("finds pending rows whose upload window closed before the cut-off", async () => {
@@ -260,7 +278,7 @@ describe("FilesRepository", () => {
       expect(rows.map((row) => row.id)).toEqual([expired.id]);
     });
 
-    it("finds unattached uploads ready before the cut-off, never attached or system files", async () => {
+    it("finds unattached files ready before the cut-off, uploads and system files alike", async () => {
       const readyAt = minutesAgo(25 * 60);
       const make = async (overrides: Parameters<typeof insertFile>[2]) => {
         const file = await insertFile(db, ownerA.id, { status: "processing", ...overrides });
@@ -273,10 +291,10 @@ describe("FilesRepository", () => {
 
       const orphan = await make({});
       await make({ attachedToType: "expense", attachedToId: ownerA.id, attachedAt: new Date() });
-      await make({ source: "system", purpose: "invoice_pdf" });
+      const systemOrphan = await make({ source: "system", purpose: "invoice_pdf" });
 
       const rows = await repository.findOrphans(minutesAgo(24 * 60), 10);
-      expect(rows.map((row) => row.id)).toEqual([orphan.id]);
+      expect(rows.map((row) => row.id).sort()).toEqual([orphan.id, systemOrphan.id].sort());
       expect(await repository.findOrphans(minutesAgo(26 * 60), 10)).toEqual([]);
     });
 

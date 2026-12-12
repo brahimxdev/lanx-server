@@ -1,5 +1,5 @@
 import { Logger } from "@nestjs/common";
-import type { Job, JobsOptions, Queue } from "bullmq";
+import type { Job, JobsOptions, Queue, RepeatOptions } from "bullmq";
 import { throttledWarn } from "@/core/observability/throttled-log.js";
 import { isConnectionError } from "./connection-errors.js";
 import { JobAlreadyFailedError } from "./job-already-failed-error.js";
@@ -12,6 +12,8 @@ const IDEMPOTENCY_KEY = /^[\w.@-]{1,200}$/;
 export interface EnqueueOptions extends Omit<JobsOptions, "jobId"> {
   readonly idempotencyKey: string;
 }
+
+export type ScheduleRepeat = Omit<RepeatOptions, "key">;
 
 export type BulkJob<Q extends QueueDefinition> = {
   [N in JobName<Q>]: { name: N; data: JobInput<Q, N>; options: EnqueueOptions };
@@ -49,14 +51,30 @@ export class QueueProducer<Q extends QueueDefinition> {
     });
   }
 
+  /** Creates or updates a repeating job. Safe to call on every boot: the scheduler id is the identity. */
+  schedule<N extends JobName<Q>>(
+    schedulerId: string,
+    repeat: ScheduleRepeat,
+    job: { name: N; data: JobInput<Q, N> },
+  ): Promise<Job> {
+    const data = this.parse(job.name, job.data);
+    return this.guard(() =>
+      this.queue.upsertJobScheduler(schedulerId, repeat, { name: job.name, data }),
+    );
+  }
+
   private async rejectFailed(job: Job): Promise<Job> {
     if ((await job.getState()) === "failed") throw new JobAlreadyFailedError(job);
     return job;
   }
 
-  private prepare(name: JobName<Q>, data: unknown, { idempotencyKey, ...opts }: EnqueueOptions) {
+  private parse(name: JobName<Q>, data: unknown): unknown {
     const schema = this.definition.jobs[name];
     if (!schema) throw new Error(`Job "${name}" is not defined on queue "${this.definition.name}"`);
+    return schema.parse(data);
+  }
+
+  private prepare(name: JobName<Q>, data: unknown, { idempotencyKey, ...opts }: EnqueueOptions) {
     if (!IDEMPOTENCY_KEY.test(idempotencyKey)) {
       throw new Error(
         `Invalid idempotencyKey "${idempotencyKey}": use letters, digits, ".", "@", "_" or "-"`,
@@ -65,7 +83,7 @@ export class QueueProducer<Q extends QueueDefinition> {
 
     return {
       name,
-      data: schema.parse(data),
+      data: this.parse(name, data),
       opts: { ...opts, jobId: `${name}-${idempotencyKey}` },
     };
   }

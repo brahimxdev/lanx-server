@@ -3,8 +3,6 @@ import { filePurposeSchema } from "@/core/storage/index.js";
 import { FILE_REJECTION_REASONS, FILE_STATUSES } from "./domain/file-status.js";
 import { MAX_ORIGINAL_NAME_LENGTH } from "./domain/file-names.js";
 
-// Any known purpose passes validation, so a system-only one gets FILE_PURPOSE_NOT_UPLOADABLE
-// from the service rather than a generic VALIDATION_FAILED.
 export const createUploadRequestSchema = z.strictObject({
   purpose: filePurposeSchema,
   fileName: z.string().min(1).max(MAX_ORIGINAL_NAME_LENGTH),
@@ -41,3 +39,17 @@ export const createUploadResponseSchema = z.object({
   upload: signedUploadResponseSchema,
 });
 export type CreateUploadResponse = z.infer<typeof createUploadResponseSchema>;
+
+export const downloadDispositionSchema = z.enum(["inline", "attachment"]);
+export type DownloadDisposition = z.infer<typeof downloadDispositionSchema>;
+
+export const downloadUrlRequestSchema = z.strictObject({
+  disposition: downloadDispositionSchema.default("inline"),
+});
+export type DownloadUrlRequest = z.infer<typeof downloadUrlRequestSchema>;
+
+export const downloadUrlResponseSchema = z.object({
+  url: z.url(),
+  expiresAt: z.iso.datetime(),
+});
+export type DownloadUrlResponse = z.infer<typeof downloadUrlResponseSchema>;

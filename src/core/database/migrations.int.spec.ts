@@ -24,13 +24,15 @@ const withDatabase = async <T>(
   }
 };
 
-const tableNames = (url: string) =>
+const tableNames = (url: string, schema = "public") =>
   withDatabase(url, async (db) => {
     const { rows } = await db.execute<{ tablename: string }>(
-      sql`select tablename from pg_tables where schemaname = 'public' order by tablename`,
+      sql`select tablename from pg_tables where schemaname = ${schema} order by tablename`,
     );
     return rows.map((row) => row.tablename);
   });
+
+const OUTBOX_TABLES = ["dead_letters", "inbox", "messages", "migrations"];
 
 /** Each test migrates its own fresh database, so it never sees the shared test schema. */
 describe("migrations", () => {
@@ -63,6 +65,7 @@ describe("migrations", () => {
     await applyMigrations(url);
 
     expect(await tableNames(url)).toEqual(["files", "users"]);
+    expect(await tableNames(url, "nest_outbox")).toEqual(OUTBOX_TABLES);
   });
 
   it("roll forward from the earlier migrations without touching existing data", async () => {
@@ -79,6 +82,7 @@ describe("migrations", () => {
       await applyMigrations(url);
 
       expect(await tableNames(url)).toEqual(["files", "users"]);
+      expect(await tableNames(url, "nest_outbox")).toEqual(OUTBOX_TABLES);
       const { rows } = await withDatabase(url, (db) =>
         db.execute<{ email: string }>(sql`select email from users`),
       );

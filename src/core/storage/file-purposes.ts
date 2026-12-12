@@ -21,6 +21,7 @@ export type FileVisibility = (typeof FILE_VISIBILITIES)[number];
 export const FILE_SOURCES = ["upload", "system"] as const;
 export type FileSource = (typeof FILE_SOURCES)[number];
 export type FileProcessing = "image-avatar" | "image-logo" | "image-receipt" | "pdf-check" | "none";
+export type ImageProcessing = Extract<FileProcessing, `image-${string}`>;
 
 export interface PurposePolicy {
   visibility: FileVisibility;
@@ -84,6 +85,7 @@ type PurposesWhere<K extends keyof PurposePolicy, V> = {
 export type PublicPurpose = PurposesWhere<"visibility", "public">;
 export type PrivatePurpose = PurposesWhere<"visibility", "private">;
 export type UploadPurpose = PurposesWhere<"source", "upload">;
+export type SystemPurpose = PurposesWhere<"source", "system">;
 
 export const uploadPurposeSchema = filePurposeSchema.extract([
   "avatar",
@@ -96,6 +98,12 @@ export const getPurpose = <P extends FilePurpose>(purpose: P): Registry[P] =>
 
 export const isUploadable = (purpose: FilePurpose): purpose is UploadPurpose =>
   FILE_PURPOSES[purpose].source === "upload";
+
+export const isPublicPurpose = (purpose: FilePurpose): purpose is PublicPurpose =>
+  FILE_PURPOSES[purpose].visibility === "public";
+
+export const isPrivatePurpose = (purpose: FilePurpose): purpose is PrivatePurpose =>
+  FILE_PURPOSES[purpose].visibility === "private";
 
 /** `"image/PNG; x=y"` → `"image/png"`. */
 export const normalizeContentType = (contentType: string): string =>

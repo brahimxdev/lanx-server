@@ -1,16 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { InMemoryDisk } from "@nestjs/storage";
+import { Test, type TestingModule } from "@nestjs/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { FilesConfig, StorageConfig } from "@/config/index.js";
+import type { FilesConfig } from "@/config/index.js";
 import { AppException } from "@/core/errors/index.js";
+import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { FakeClock } from "../../../../test/fakes/clock.js";
+import { TEST_STORAGE_CONFIG } from "../../../../test/fakes/storage-config.js";
 import { insertFile, readyFields } from "../../../../test/factories/files.js";
 import { insertUser } from "../../../../test/factories/users.js";
 import {
   closeTestDatabase,
   connectTestDatabase,
   type TestDatabase,
+  testDatabaseModule,
   truncateAllTables,
 } from "../../../../test/setup/database.js";
 import { FilesMapper } from "../files.mapper.js";
@@ -20,20 +24,6 @@ import { FilesService } from "../files.service.js";
 
 const MiB = 1024 * 1024;
 const UPLOAD_TTL_MS = 10 * 60 * 1000;
-
-const STORAGE = {
-  region: "auto",
-  forcePathStyle: false,
-  credentials: { accessKeyId: "test", secretAccessKey: "test" },
-  buckets: {
-    private: { name: "lanx-test-private" },
-    public: { name: "lanx-test-public", baseUrl: "https://assets.example.test" },
-  },
-  stagingPrefix: "staging",
-  uploadUrlExpiresIn: "600s",
-  uploadUrlTtlSeconds: 600,
-  downloadUrlExpiresIn: "5m",
-} as const satisfies StorageConfig;
 
 const receipt = (overrides: Partial<CreateUploadRequest> = {}): CreateUploadRequest => ({
   purpose: "receipt",
@@ -55,6 +45,8 @@ const errorCodeOf = async (promise: Promise<unknown>): Promise<string> => {
 
 describe("FilesService.createUpload", () => {
   let db: TestDatabase;
+  let moduleRef: TestingModule;
+  let events: DomainEvents;
   let repository: FilesRepository;
   let disk: InMemoryDisk;
   let clock: FakeClock;
@@ -62,18 +54,27 @@ describe("FilesService.createUpload", () => {
   let ownerB: UserRow;
 
   const createService = (files: Partial<FilesConfig> = {}) =>
-    new FilesService(db, repository, disk, clock, STORAGE, {
-      ownerQuotaBytes: 1024 * MiB,
-      maxPendingUploads: 20,
-      ...files,
-    });
+    new FilesService(
+      db,
+      repository,
+      disk,
+      clock,
+      TEST_STORAGE_CONFIG,
+      { ownerQuotaBytes: 1024 * MiB, maxPendingUploads: 20, ...files },
+      events,
+    );
 
-  beforeAll(() => {
+  beforeAll(async () => {
     db = connectTestDatabase();
     repository = new FilesRepository(db);
+    moduleRef = await Test.createTestingModule({
+      imports: [testDatabaseModule(db), OutboxCoreModule.forRoot("api")],
+    }).compile();
+    events = moduleRef.get(DomainEvents);
   });
 
   afterAll(async () => {
+    await moduleRef.close();
     await closeTestDatabase(db);
   });
 
@@ -137,7 +138,7 @@ describe("FilesService.createUpload", () => {
 
     it("maps to the documented response shape", async () => {
       const created = await createService().createUpload(ownerA.id, receipt());
-      const response = new FilesMapper(STORAGE).toCreateUploadResponse(created);
+      const response = new FilesMapper(TEST_STORAGE_CONFIG).toCreateUploadResponse(created);
 
       expect(response).toEqual({
         file: {

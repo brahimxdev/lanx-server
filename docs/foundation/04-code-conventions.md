@@ -6,11 +6,12 @@
 lanx/
 ├── AGENTS.md
 ├── docs/
-├── docker/
-│   └── Dockerfile
+├── Dockerfile                     # production image
+├── Dockerfile.dev                 # Compose development image
+├── docker/                        # Postgres and Redis config for Compose
 ├── docker-compose.yml
 ├── drizzle.config.ts
-├── vitest.config.ts               # Vitest projects: unit, integration, e2e
+├── vitest.config.ts               # unit (+ vitest.config.int.ts, vitest.config.e2e.ts)
 ├── package.json
 ├── src/
 │   ├── main.ts                    # api entrypoint
@@ -73,6 +74,11 @@ src/modules/invoices/
 ├── invoices.events.ts             # outbox topics and payload types this module emits
 ├── invoices.handlers.ts           # @OnOutboxMessage handlers this module consumes
 ├── invoices.processors.ts         # BullMQ processors (worker only)
+├── invoices.queue.ts              # queue definitions (defineQueue) and their types
+├── invoices.scheduler.ts          # BullMQ job schedulers, upserted at boot (worker only)
+├── invoices-worker.module.ts      # worker-only module: imports InvoicesModule, adds handlers,
+│                                  #   processors, schedulers and worker-only services
+├── invoice-pdf.service.ts         # worker-only service, when it needs what the api can't load
 ├── invoices.errors.ts             # module error codes (defineModuleErrors("INVOICE", ...))
 ├── domain/                        # pure logic: no Nest, no DB, no I/O
 │   ├── invoice-status.ts          # state machine

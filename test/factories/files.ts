@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DbExecutor } from "@/core/database/database.types.js";
-import { privateKey, stagingKey } from "@/core/storage/storage-keys.js";
+import { type FilePurpose, getPurpose, isPublicPurpose } from "@/core/storage/file-purposes.js";
+import { privateKey, publicKey, stagingKey } from "@/core/storage/storage-keys.js";
 import { type FileRow, files, type NewFileRow } from "@/modules/files/files.tables.js";
 import type { NewPendingFile } from "@/modules/files/files.repository.js";
 
@@ -50,3 +51,26 @@ export const readyFields = (ownerId: string, id: string) => ({
   readyAt: new Date(),
   stagingKey: null,
 });
+
+/**
+ * Inserts a `ready` file of `purpose`, keyed and typed as the worker would leave it: public
+ * purposes as WebP in the public bucket, private ones as PDFs under the owner's prefix.
+ */
+export const insertReadyFile = async (
+  db: DbExecutor,
+  ownerId: string,
+  purpose: FilePurpose = "receipt",
+  overrides: Partial<NewFileRow> = {},
+): Promise<FileRow> => {
+  const id = overrides.id ?? randomUUID();
+  const isPublic = isPublicPurpose(purpose);
+  return insertFile(db, ownerId, {
+    ...readyFields(ownerId, id),
+    id,
+    purpose,
+    visibility: getPurpose(purpose).visibility,
+    storageKey: isPublic ? publicKey(purpose, id) : privateKey(ownerId, purpose, id),
+    contentType: isPublic ? "image/webp" : "application/pdf",
+    ...overrides,
+  });
+};

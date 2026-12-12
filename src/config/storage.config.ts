@@ -23,7 +23,9 @@ const storageEnvSchema = z.object({
 /** The presigned PUT's lifetime, also the `upload_expires_at` of the pending row. */
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const UPLOAD_URL_EXPIRES_IN: Duration = `${UPLOAD_URL_TTL_SECONDS}s`;
-const DOWNLOAD_URL_EXPIRES_IN: Duration = "5m";
+/** The signed GET's lifetime, also the `expiresAt` returned with it. */
+const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
+const DOWNLOAD_URL_EXPIRES_IN: Duration = `${DOWNLOAD_URL_TTL_SECONDS}s`;
 
 export const storageConfig = registerAs("storage", () => {
   const env = parseEnv(storageEnvSchema, "storage");
@@ -44,6 +46,7 @@ export const storageConfig = registerAs("storage", () => {
     uploadUrlExpiresIn: UPLOAD_URL_EXPIRES_IN,
     uploadUrlTtlSeconds: UPLOAD_URL_TTL_SECONDS,
     downloadUrlExpiresIn: DOWNLOAD_URL_EXPIRES_IN,
+    downloadUrlTtlSeconds: DOWNLOAD_URL_TTL_SECONDS,
   } as const;
 });
 

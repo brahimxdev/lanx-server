@@ -2,11 +2,12 @@ import { Module } from "@nestjs/common";
 import { AppConfigModule } from "./config/config.module.js";
 import { DatabaseModule } from "./core/database/database.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
+import { OutboxCoreModule } from "./core/outbox/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
-import { FilesModule } from "./modules/files/files.module.js";
+import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
 
 @Module({
   imports: [
@@ -15,9 +16,10 @@ import { FilesModule } from "./modules/files/files.module.js";
     DatabaseModule.forRoot("worker"),
     AppCacheModule.forRoot("worker"),
     QueueCoreModule.forRoot("worker"),
+    OutboxCoreModule.forRoot("worker"),
     AppStorageModule.forRoot("worker"),
     MailWorkerModule,
-    FilesModule,
+    FilesWorkerModule,
   ],
 })
 export class WorkerModule {}

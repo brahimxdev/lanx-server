@@ -82,6 +82,7 @@ Cross-cutting infrastructure lives in `src/core/` (database, errors, http, cache
 3. **Reactions to something that happened** ("when a contract is signed, create a project") go through **domain events** via the outbox, not direct calls. This keeps the chain `proposal → contract → project → milestone → invoice → payment` loosely coupled and retryable. See [09 — Events and jobs](./09-events-and-jobs.md).
 4. **Read-only reporting queries** may join across tables, but only inside the `reports` module and only via SQL views or query functions it owns. This is the single exception to rule 1.
 5. **No circular module imports.** If two modules need each other, one of them should react to an event instead.
+6. **Files belong to the record that points at them.** A module that stores a `*_file_id` links the file with `files.claim()` in the transaction that writes the column. Replacing the file, or deleting the record, calls `files.release()` on the old file **in the same transaction**, so no file stays attached to a record that's gone. See the [Files TRD §14](../Trd/files-system/features/NN-files/trd.md#14-consumer-guide-for-other-modules).
 
 ## Request lifecycle (api)
 
@@ -93,7 +94,7 @@ HTTP request
  → authentication guard (global; public routes opt out explicitly)
  → validation pipe (Zod schemas via StandardSchemaValidationPipe)
  → controller → service → repository (Drizzle) → PostgreSQL
-                         ↘ outbox.add(tx, event)  (same transaction)
+                         ↘ events.add(tx, topic, event)  (same transaction)
  → response serialisation (DTO, never raw rows)
  → exception filter → RFC 9457 problem+json on error
 ```
@@ -105,12 +106,12 @@ Any write that should trigger side effects (email, PDF, another module's work) f
 ```ts
 await db.transaction(async (tx) => {
   const contract = await contractsRepo.markSigned(tx, ...);
-  await outbox.add(tx, { topic: 'contract.signed', key: contract.id, payload: {...} });
+  await events.add(tx, contractSigned, { key: contract.id, payload: {...} });
 });
 // Return to the client. The worker handles everything else.
 ```
 
-The business change and the event commit together or not at all. Handlers in the worker run **at least once** and must be idempotent.
+The business change and the event commit together or not at all. Handlers in the worker run **at least once** and must be idempotent. Topics, handlers, retries and retention are described in [09 — Events and jobs](./09-events-and-jobs.md).
 
 ## Public links
 

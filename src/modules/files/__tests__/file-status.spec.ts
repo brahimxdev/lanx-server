@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import { AppException } from "@/core/errors/index.js";
 import {
   allowedFrom,
+  assertReady,
   assertTransition,
   canTransition,
   FILE_STATUSES,
   type FileAction,
   type FileStatus,
+  readyStorageKey,
 } from "../domain/file-status.js";
 
 const ACTIONS: readonly FileAction[] = [
@@ -76,5 +78,77 @@ describe("file status state machine", () => {
   it("exposes the from-statuses for conditional updates", () => {
     expect(allowedFrom("reject")).toEqual(["pending", "processing"]);
     expect(allowedFrom("complete")).toEqual(["pending"]);
+  });
+});
+
+describe("assertReady", () => {
+  it("accepts a ready file", () => {
+    expect(() => assertReady("ready", "attached")).not.toThrow();
+  });
+
+  it.each(["pending", "processing"] as const)(
+    "throws FILE_NOT_READY with the default detail for a %s file",
+    (status) => {
+      expect(() => assertReady(status, "attached")).toThrow(
+        expect.objectContaining({
+          code: "FILE_NOT_READY",
+          detail: "The file is still being processed.",
+        }),
+      );
+    },
+  );
+
+  it.each(["rejected", "expired", "deleted"] as const)(
+    "names the %s status and what was attempted",
+    (status) => {
+      expect(() => assertReady(status, "attached")).toThrow(
+        expect.objectContaining({
+          code: "FILE_NOT_READY",
+          detail: `A ${status} file can't be attached.`,
+        }),
+      );
+    },
+  );
+});
+
+describe("readyStorageKey", () => {
+  const file = (status: FileStatus, storageKey: string | null = "owners/o/receipt/f") => ({
+    id: "f",
+    status,
+    storageKey,
+  });
+
+  it("returns the key of a ready file", () => {
+    expect(readyStorageKey(file("ready"))).toBe("owners/o/receipt/f");
+  });
+
+  it.each(["pending", "processing"] as const)(
+    "throws FILE_NOT_READY (409) for a %s file, which is still on its way",
+    (status) => {
+      expect(() => readyStorageKey(file(status, null))).toThrow(
+        expect.objectContaining({
+          code: "FILE_NOT_READY",
+          status: 409,
+          detail: "The file is still being processed.",
+        }),
+      );
+    },
+  );
+
+  it.each(["rejected", "expired", "deleted"] as const)(
+    "throws FILE_NOT_READY naming the %s status, which will never be ready",
+    (status) => {
+      expect(() => readyStorageKey(file(status))).toThrow(
+        expect.objectContaining({
+          code: "FILE_NOT_READY",
+          detail: `A ${status} file can't be served.`,
+        }),
+      );
+    },
+  );
+
+  it("treats a ready file without a key as a bug, not a client error", () => {
+    expect(() => readyStorageKey(file("ready", null))).toThrow("Ready file f has no storage key");
+    expect(() => readyStorageKey(file("ready", null))).not.toThrow(AppException);
   });
 });

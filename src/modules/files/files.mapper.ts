@@ -1,8 +1,8 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { storageConfig, type StorageConfig } from "@/config/index.js";
-import { publicUrl } from "@/core/storage/index.js";
-import type { CreatedUpload } from "./files.service.js";
-import type { CreateUploadResponse, FileResponse } from "./files.schemas.js";
+import { publicUrlOf } from "./domain/public-url.js";
+import type { CreatedUpload, SignedDownload } from "./files.service.js";
+import type { CreateUploadResponse, DownloadUrlResponse, FileResponse } from "./files.schemas.js";
 import type { FileRow } from "./files.tables.js";
 
 @Injectable()
@@ -19,7 +19,7 @@ export class FilesMapper {
       sizeBytes: row.sizeBytes,
       width: row.width,
       height: row.height,
-      url: this.publicUrlFor(row),
+      url: publicUrlOf(row, this.storage.buckets.public.baseUrl),
       rejectionReason: row.rejectionReason,
       createdAt: row.createdAt.toISOString(),
       readyAt: row.readyAt?.toISOString() ?? null,
@@ -38,8 +38,7 @@ export class FilesMapper {
     };
   }
 
-  private publicUrlFor(row: FileRow): string | null {
-    if (row.visibility !== "public" || row.status !== "ready" || !row.storageKey) return null;
-    return publicUrl(this.storage.buckets.public.baseUrl, row.storageKey);
+  toDownloadUrlResponse({ url, expiresAt }: SignedDownload): DownloadUrlResponse {
+    return { url, expiresAt: expiresAt.toISOString() };
   }
 }

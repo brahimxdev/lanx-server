@@ -19,6 +19,7 @@ const setup = () => {
   const queue = {
     add: vi.fn().mockResolvedValue(fakeJob()),
     addBulk: vi.fn().mockResolvedValue([fakeJob()]),
+    upsertJobScheduler: vi.fn().mockResolvedValue(fakeJob("delayed")),
     on: vi.fn(),
   };
   const producer = new QueueProducer(testQueue, queue as unknown as Queue);
@@ -127,6 +128,31 @@ describe("QueueProducer", () => {
     await expect(
       producer.enqueue("greet", { name: "Ada", at }, { idempotencyKey: "k" }),
     ).resolves.toBe(existing);
+  });
+
+  it("upserts a job scheduler with parsed template data", async () => {
+    const { producer, queue } = setup();
+
+    await producer.schedule(
+      "nightly",
+      { pattern: "0 3 * * *" },
+      { name: "greet", data: { name: "Ada", at } },
+    );
+
+    expect(queue.upsertJobScheduler).toHaveBeenCalledWith(
+      "nightly",
+      { pattern: "0 3 * * *" },
+      { name: "greet", data: { name: "Ada", at: new Date(at) } },
+    );
+  });
+
+  it("rejects invalid scheduler data without touching the queue", () => {
+    const { producer, queue } = setup();
+
+    expect(() =>
+      producer.schedule("nightly", { every: 1000 }, { name: "greet", data: { name: 1 } as never }),
+    ).toThrow(ZodError);
+    expect(queue.upsertJobScheduler).not.toHaveBeenCalled();
   });
 
   it("listens for queue errors so they are logged, not thrown", () => {

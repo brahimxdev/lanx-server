@@ -53,7 +53,8 @@ describe("storageConfig", () => {
       stagingPrefix: "staging",
       uploadUrlExpiresIn: "600s",
       uploadUrlTtlSeconds: 600,
-      downloadUrlExpiresIn: "5m",
+      downloadUrlExpiresIn: "300s",
+      downloadUrlTtlSeconds: 300,
     });
   });
 

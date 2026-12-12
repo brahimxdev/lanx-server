@@ -22,9 +22,12 @@ export const FILE_REJECTION_REASONS = [
 ] as const;
 export type FileRejectionReason = (typeof FILE_REJECTION_REASONS)[number];
 
+/** Whether the upload was already completed, so completing it again returns it unchanged. */
+export const isUploadCompleted = (status: FileStatus): boolean =>
+  status === "processing" || status === "ready";
+
 export type FileAction =
   "complete" | "expire" | "reject" | "mark_ready" | "claim" | "delete" | "purge";
-
 
 // Creating an upload intent and storing a system file insert a row; they're not transitions.
 
@@ -53,6 +56,35 @@ export const allowedFrom = (action: FileAction): readonly FileStatus[] => TRANSI
 
 export const canTransition = (from: FileStatus, action: FileAction): boolean =>
   TRANSITIONS[action].from.includes(from);
+
+/** Still on its way to `ready`, so the client can wait for it. */
+const IN_FLIGHT_STATUSES: readonly FileStatus[] = ["pending", "processing"];
+
+/** The parts of a file row that say whether its object can be served. */
+export interface ServableFile {
+  id: string;
+  status: FileStatus;
+  storageKey: string | null;
+}
+
+/**
+ * Throws `FILE_NOT_READY` unless the file is `ready`. Nothing is served, attached or embedded
+ * before the worker has verified it.
+ */
+export const assertReady = (status: FileStatus, use: "served" | "attached"): void => {
+  if (status === "ready") return;
+  throw new AppException(
+    FilesErrors.FILE_NOT_READY,
+    IN_FLIGHT_STATUSES.includes(status) ? {} : { detail: `A ${status} file can't be ${use}.` },
+  );
+};
+
+/** The key of a `ready` file's object, or throws `FILE_NOT_READY`. */
+export const readyStorageKey = (file: ServableFile): string => {
+  assertReady(file.status, "served");
+  if (!file.storageKey) throw new Error(`Ready file ${file.id} has no storage key`);
+  return file.storageKey;
+};
 
 /** Returns the status `action` leads to, or throws `FILE_INVALID_STATE`. */
 export const assertTransition = (from: FileStatus, action: FileAction): FileStatus => {

@@ -1,3 +1,5 @@
+import { type DynamicModule, Module } from "@nestjs/common";
+import { getDrizzleToken } from "@nestjs/drizzle";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { inject } from "vitest";
@@ -14,11 +16,28 @@ export const closeTestDatabase = async (db: TestDatabase): Promise<void> => {
   await db.$client.end();
 };
 
-/** Empties every application table, keeping the schema and drizzle's migration journal. */
+/**
+ * Empties every application table and the outbox's messages, dead letters and inbox, keeping
+ * the schema, drizzle's migration journal and the outbox's schema version.
+ */
 export const truncateAllTables = async (db: TestDatabase): Promise<void> => {
   const { rows } = await db.execute<{ name: string }>(
-    sql`select quote_ident(tablename) as name from pg_tables where schemaname = 'public'`,
+    sql`select quote_ident(schemaname) || '.' || quote_ident(tablename) as name from pg_tables
+        where schemaname = 'public'
+           or (schemaname = 'nest_outbox' and tablename <> 'migrations')`,
   );
   if (rows.length === 0) return;
   await db.execute(sql.raw(`truncate table ${rows.map((row) => row.name).join(", ")} cascade`));
+};
+
+/** Stands in for `DatabaseModule` in a testing module: the app's Drizzle token, bound to `db`. */
+export const testDatabaseModule = (db: TestDatabase): DynamicModule => {
+  @Module({})
+  class TestDatabaseModule {}
+  return {
+    module: TestDatabaseModule,
+    global: true,
+    providers: [{ provide: getDrizzleToken(), useValue: db }],
+    exports: [getDrizzleToken()],
+  };
 };
