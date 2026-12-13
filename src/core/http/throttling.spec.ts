@@ -69,7 +69,7 @@ describe("trackers", () => {
   });
 
   it("user: the user id", () => {
-    expect(userTracker({ user: { id: "u-1" } })).toBe("u-1");
+    expect(userTracker({ user: { id: "u-1", emailVerified: true } })).toBe("u-1");
   });
 });
 
@@ -103,7 +103,11 @@ describe("throttlerOptions", () => {
   it("user: skipped without an authenticated user", async () => {
     const set = setNamed("user");
     expect(await set.skipIf?.(contextFor({}))).toBe(true);
-    expect(await set.skipIf?.(contextFor({ user: { id: "u-1" } }))).toBe(false);
-    expect(set.getTracker?.({ user: { id: "u-1" } }, contextFor({}))).toBe("u-1");
+    expect(await set.skipIf?.(contextFor({ user: { id: "u-1", emailVerified: true } }))).toBe(
+      false,
+    );
+    expect(set.getTracker?.({ user: { id: "u-1", emailVerified: true } }, contextFor({}))).toBe(
+      "u-1",
+    );
   });
 });

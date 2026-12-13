@@ -33,7 +33,7 @@ class TestOwnerGuard implements CanActivate {
       user?: AuthenticatedUser;
     }>();
     const ownerId = req.headers[TEST_OWNER_HEADER];
-    if (typeof ownerId === "string") req.user = { id: ownerId };
+    if (typeof ownerId === "string") req.user = { id: ownerId, emailVerified: true };
     return true;
   }
 }

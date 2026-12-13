@@ -1,11 +1,4 @@
-import { randomUUID } from "node:crypto";
-import {
-  type CanActivate,
-  type ExecutionContext,
-  type INestApplication,
-  Injectable,
-} from "@nestjs/common";
-import { APP_GUARD } from "@nestjs/core";
+import type { INestApplication } from "@nestjs/common";
 import { getDrizzleToken } from "@nestjs/drizzle";
 import { NodeAdapter } from "@nestjs/platform-node";
 import { getDiskToken, type StorageDisk } from "@nestjs/storage";
@@ -19,7 +12,6 @@ import { AppConfigModule } from "@/config/config.module.js";
 import { storageConfig, type StorageConfig } from "@/config/index.js";
 import { DatabaseModule } from "@/core/database/database.module.js";
 import type { Database } from "@/core/database/database.types.js";
-import type { AuthenticatedUser } from "@/core/http/index.js";
 import { AppStorageModule, DISKS, type UploadPurpose, publicUrl } from "@/core/storage/index.js";
 import { TimeModule } from "@/core/time/index.js";
 import { FileProcessingService } from "@/modules/files/file-processing.service.js";
@@ -33,8 +25,7 @@ import type {
 import { users } from "@/modules/users/users.tables.js";
 import { insertUser } from "../factories/users.js";
 import { fileFixture } from "../fixtures/files/fixtures.js";
-
-const TEST_OWNER_HEADER = "x-test-owner-id";
+import { authHeader, issueAccessToken } from "../helpers/auth.js";
 
 /** Upload, process and serve: several round trips to real storage and its CDN. */
 const PROCESSING_TIMEOUT_MS = 30_000;
@@ -43,20 +34,6 @@ const PROCESSING_TIMEOUT_MS = 30_000;
 const EXPIRED_URL_WAIT_MS = 4_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Stands in for the auth guard until it exists: the owner comes from a test-only header. */
-@Injectable()
-class TestOwnerGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
-    const req = context.switchToHttp().getRequest<{
-      headers: Record<string, string | string[] | undefined>;
-      user?: AuthenticatedUser;
-    }>();
-    const ownerId = req.headers[TEST_OWNER_HEADER];
-    if (typeof ownerId === "string") req.user = { id: ownerId };
-    return true;
-  }
-}
 
 /**
  * Runs against the storage configured by `STORAGE_*` (the R2 dev buckets today) and the
@@ -72,6 +49,8 @@ describe("Files uploads (e2e)", () => {
   let processing: FileProcessingService;
   let publicBaseUrl: string;
   let ownerId: string;
+  let ownerToken: string;
+  let otherOwnerId: string | undefined;
   const stagingKeys: string[] = [];
   const publicKeys: string[] = [];
   const privateKeys: string[] = [];
@@ -96,7 +75,7 @@ describe("Files uploads (e2e)", () => {
   const createUpload = async (spec: UploadSpec = receipt): Promise<CreateUploadResponse> => {
     const res = await request(app.getHttpServer())
       .post("/files/uploads")
-      .set(TEST_OWNER_HEADER, ownerId)
+      .set(authHeader(ownerToken))
       .send({
         purpose: spec.purpose,
         fileName: spec.fileName,
@@ -122,7 +101,7 @@ describe("Files uploads (e2e)", () => {
 
     const completed = await request(app.getHttpServer())
       .post(`/files/${file.id}/complete`)
-      .set(TEST_OWNER_HEADER, ownerId);
+      .set(authHeader(ownerToken));
     expect(completed.status).toBe(200);
 
     await processing.process(file.id, { isLastAttempt: false });
@@ -138,7 +117,6 @@ describe("Files uploads (e2e)", () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-      providers: [{ provide: APP_GUARD, useClass: TestOwnerGuard }],
     }).compile();
     app = moduleRef.createNestApplication(new NodeAdapter());
     await app.init();
@@ -147,6 +125,7 @@ describe("Files uploads (e2e)", () => {
     privateDisk = app.get<StorageDisk>(getDiskToken(DISKS.private));
     publicBaseUrl = app.get<StorageConfig>(storageConfig.KEY).buckets.public.baseUrl;
     ownerId = (await insertUser(db)).id;
+    ownerToken = await issueAccessToken(app, ownerId);
 
     // The worker's side, without Redis or the outbox relay: the test calls process() itself.
     worker = await Test.createTestingModule({
@@ -172,6 +151,9 @@ describe("Files uploads (e2e)", () => {
       }
       await db.delete(files).where(eq(files.ownerId, ownerId));
       await db.delete(users).where(eq(users.id, ownerId));
+    }
+    if (otherOwnerId) {
+      await db.delete(users).where(eq(users.id, otherOwnerId));
     }
     await worker?.close();
     await app?.close();
@@ -206,50 +188,58 @@ describe("Files uploads (e2e)", () => {
 
     const res = await request(app.getHttpServer())
       .post(`/files/${file.id}/complete`)
-      .set(TEST_OWNER_HEADER, ownerId);
+      .set(authHeader(ownerToken));
 
     expect(res.status).toBe(200);
     expect(res.body as FileResponse).toMatchObject({ id: file.id, status: "processing" });
   });
 
-  it("processes an uploaded avatar into a public WebP", async () => {
-    const file = await uploadAndProcess({
-      purpose: "avatar",
-      fileName: "me.jpg",
-      contentType: "image/jpeg",
-      bytes: fileFixture("photo.jpg"),
-    });
+  it(
+    "processes an uploaded avatar into a public WebP",
+    async () => {
+      const file = await uploadAndProcess({
+        purpose: "avatar",
+        fileName: "me.jpg",
+        contentType: "image/jpeg",
+        bytes: fileFixture("photo.jpg"),
+      });
 
-    expect(file).toMatchObject({
-      status: "ready",
-      storageKey: `avatar/${file.id}.webp`,
-      contentType: "image/webp",
-      width: 512,
-      height: 512,
-      stagingKey: null,
-    });
+      expect(file).toMatchObject({
+        status: "ready",
+        storageKey: `avatar/${file.id}.webp`,
+        contentType: "image/webp",
+        width: 512,
+        height: 512,
+        stagingKey: null,
+      });
 
-    const served = await fetch(publicUrl(publicBaseUrl, `avatar/${file.id}.webp`));
-    expect(served.status).toBe(200);
-    expect(served.headers.get("content-type")).toBe("image/webp");
-    await served.arrayBuffer();
-  }, PROCESSING_TIMEOUT_MS);
+      const served = await fetch(publicUrl(publicBaseUrl, `avatar/${file.id}.webp`));
+      expect(served.status).toBe(200);
+      expect(served.headers.get("content-type")).toBe("image/webp");
+      await served.arrayBuffer();
+    },
+    PROCESSING_TIMEOUT_MS,
+  );
 
-  it("rejects an EXE renamed to .png as type_not_allowed", async () => {
-    const file = await uploadAndProcess({
-      purpose: "avatar",
-      fileName: "me.png",
-      contentType: "image/png",
-      bytes: fileFixture("renamed-exe.png"),
-    });
+  it(
+    "rejects an EXE renamed to .png as type_not_allowed",
+    async () => {
+      const file = await uploadAndProcess({
+        purpose: "avatar",
+        fileName: "me.png",
+        contentType: "image/png",
+        bytes: fileFixture("renamed-exe.png"),
+      });
 
-    expect(file).toMatchObject({
-      status: "rejected",
-      rejectionReason: "type_not_allowed",
-      stagingKey: null,
-      storageKey: null,
-    });
-  }, PROCESSING_TIMEOUT_MS);
+      expect(file).toMatchObject({
+        status: "rejected",
+        rejectionReason: "type_not_allowed",
+        stagingKey: null,
+        storageKey: null,
+      });
+    },
+    PROCESSING_TIMEOUT_MS,
+  );
 
   const processedReceipt = () =>
     uploadAndProcess({
@@ -259,57 +249,66 @@ describe("Files uploads (e2e)", () => {
       bytes: fileFixture("receipt.pdf"),
     });
 
-  it("polls a processed receipt as ready and downloads it through a signed URL", async () => {
-    const file = await processedReceipt();
+  it(
+    "polls a processed receipt as ready and downloads it through a signed URL",
+    async () => {
+      const file = await processedReceipt();
 
-    const polled = await request(app.getHttpServer())
-      .get(`/files/${file.id}`)
-      .set(TEST_OWNER_HEADER, ownerId);
-    expect(polled.status).toBe(200);
-    expect(polled.body as FileResponse).toMatchObject({
-      id: file.id,
-      status: "ready",
-      contentType: "application/pdf",
-      sizeBytes: fileFixture("receipt.pdf").length,
-      url: null,
-    });
+      const polled = await request(app.getHttpServer())
+        .get(`/files/${file.id}`)
+        .set(authHeader(ownerToken));
+      expect(polled.status).toBe(200);
+      expect(polled.body as FileResponse).toMatchObject({
+        id: file.id,
+        status: "ready",
+        contentType: "application/pdf",
+        sizeBytes: fileFixture("receipt.pdf").length,
+        url: null,
+      });
 
-    const res = await request(app.getHttpServer())
-      .post(`/files/${file.id}/download-url`)
-      .set(TEST_OWNER_HEADER, ownerId)
-      .send({ disposition: "attachment" });
-    expect(res.status).toBe(200);
-    const { url, expiresAt } = res.body as DownloadUrlResponse;
-    expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
+      const res = await request(app.getHttpServer())
+        .post(`/files/${file.id}/download-url`)
+        .set(authHeader(ownerToken))
+        .send({ disposition: "attachment" });
+      expect(res.status).toBe(200);
+      const { url, expiresAt } = res.body as DownloadUrlResponse;
+      expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
 
-    const download = await fetch(url);
-    expect(download.status).toBe(200);
-    expect(download.headers.get("content-disposition")).toMatch(/^attachment;.*fuel\.pdf/);
-    expect(Buffer.from(await download.arrayBuffer())).toEqual(fileFixture("receipt.pdf"));
-  }, PROCESSING_TIMEOUT_MS);
+      const download = await fetch(url);
+      expect(download.status).toBe(200);
+      expect(download.headers.get("content-disposition")).toMatch(/^attachment;.*fuel\.pdf/);
+      expect(Buffer.from(await download.arrayBuffer())).toEqual(fileFixture("receipt.pdf"));
+    },
+    PROCESSING_TIMEOUT_MS,
+  );
 
-  it("refuses a signed download URL once it has expired", async () => {
-    const file = await processedReceipt();
-    if (!file.storageKey) throw new Error(`File ${file.id} has no storage key`);
-    const url = await privateDisk.signedUrl(file.storageKey, { expiresIn: "1s" });
+  it(
+    "refuses a signed download URL once it has expired",
+    async () => {
+      const file = await processedReceipt();
+      if (!file.storageKey) throw new Error(`File ${file.id} has no storage key`);
+      const url = await privateDisk.signedUrl(file.storageKey, { expiresIn: "1s" });
 
-    await wait(EXPIRED_URL_WAIT_MS);
+      await wait(EXPIRED_URL_WAIT_MS);
 
-    const download = await fetch(url);
-    expect(download.status).toBe(403);
-    await download.arrayBuffer();
-  }, PROCESSING_TIMEOUT_MS + EXPIRED_URL_WAIT_MS);
+      const download = await fetch(url);
+      expect(download.status).toBe(403);
+      await download.arrayBuffer();
+    },
+    PROCESSING_TIMEOUT_MS + EXPIRED_URL_WAIT_MS,
+  );
 
   it("answers 404 NOT_FOUND on both read routes for another owner's file", async () => {
     const { file } = await createUpload();
-    const otherOwnerId = randomUUID();
+    otherOwnerId = (await insertUser(db)).id;
+    const otherToken = await issueAccessToken(app, otherOwnerId);
 
     const read = await request(app.getHttpServer())
       .get(`/files/${file.id}`)
-      .set(TEST_OWNER_HEADER, otherOwnerId);
+      .set(authHeader(otherToken));
     const download = await request(app.getHttpServer())
       .post(`/files/${file.id}/download-url`)
-      .set(TEST_OWNER_HEADER, otherOwnerId)
+      .set(authHeader(otherToken))
       .send({});
 
     for (const res of [read, download]) {
@@ -323,7 +322,7 @@ describe("Files uploads (e2e)", () => {
 
     const res = await request(app.getHttpServer())
       .post(`/files/${file.id}/download-url`)
-      .set(TEST_OWNER_HEADER, ownerId)
+      .set(authHeader(ownerToken))
       .send({});
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ errorCode: "FILE_NOT_READY" });
@@ -332,12 +331,12 @@ describe("Files uploads (e2e)", () => {
   it("answers 422 VALIDATION_FAILED for a file id that isn't a UUID", async () => {
     const res = await request(app.getHttpServer())
       .post("/files/not-a-uuid/complete")
-      .set(TEST_OWNER_HEADER, ownerId);
+      .set(authHeader(ownerToken));
     expect(res.status).toBe(422);
     expect(res.body).toMatchObject({ errorCode: "VALIDATION_FAILED" });
   });
 
-  it("answers 401 without an authenticated owner", async () => {
+  it("answers 401 UNAUTHORIZED with a Bearer challenge without a token", async () => {
     const res = await request(app.getHttpServer()).post("/files/uploads").send({
       purpose: "receipt",
       fileName: "fuel.pdf",
@@ -345,13 +344,14 @@ describe("Files uploads (e2e)", () => {
       sizeBytes: 10,
     });
     expect(res.status).toBe(401);
+    expect(res.headers["www-authenticate"]).toMatch(/^Bearer realm=/);
     expect(res.body).toMatchObject({ errorCode: "UNAUTHORIZED" });
   });
 
   it("answers 422 VALIDATION_FAILED for an unknown field", async () => {
     const res = await request(app.getHttpServer())
       .post("/files/uploads")
-      .set(TEST_OWNER_HEADER, ownerId)
+      .set(authHeader(ownerToken))
       .send({
         purpose: "receipt",
         fileName: "a.pdf",
@@ -366,7 +366,7 @@ describe("Files uploads (e2e)", () => {
   it("answers 422 FILE_PURPOSE_NOT_UPLOADABLE for a system purpose", async () => {
     const res = await request(app.getHttpServer())
       .post("/files/uploads")
-      .set(TEST_OWNER_HEADER, ownerId)
+      .set(authHeader(ownerToken))
       .send({
         purpose: "invoice_pdf",
         fileName: "a.pdf",

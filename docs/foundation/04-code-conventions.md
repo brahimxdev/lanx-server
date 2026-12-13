@@ -34,7 +34,7 @@ lanx/
 │   │   ├── errors/                # AppException, defineErrors/defineModuleErrors, PlatformErrors,
 │   │   │                          #   problem+json filter, infrastructure error mappers
 │   │   ├── http/                  # configureHttp (CORS, headers, CSRF), request ID, validation pipe, @CurrentOwner,
-│   │   │                      #   DevOwnerGuard, shared Zod schemas
+│   │   │                      #   shared Zod schemas
 │   │   ├── cache/                 # Redis-backed CacheService, never a source of truth
 │   │   ├── time/                  # Clock abstraction (SystemClock), TimeModule
 │   │   ├── storage/               # @nestjs/storage disks, purpose registry, storage keys, processing/ (worker)

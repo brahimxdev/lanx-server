@@ -1,4 +1,5 @@
 import { Test } from "@nestjs/testing";
+import { Public } from "@nestjs/authentication";
 import { Body, Controller, Get, type INestApplication, Param, Post } from "@nestjs/common";
 import { NodeAdapter } from "@nestjs/platform-node";
 import { minutes, Throttle } from "@nestjs/throttler";
@@ -19,6 +20,7 @@ const createWidgetSchema = z.strictObject({
 const widgetParamsSchema = z.object({ widgetId: z.uuid() });
 
 /** Test-only routes that exercise validation and AppException mapping. */
+@Public()
 @Controller("widgets")
 class WidgetsProbeController {
   @Post()
@@ -33,10 +35,20 @@ class WidgetsProbeController {
 }
 
 /** A test-only route with a low limit, to see a 429 end to end. */
+@Public()
 @Controller("throttle-probe")
 class ThrottleProbeController {
   @Get()
   @Throttle({ default: { limit: 2, ttl: minutes(1) } })
+  probe() {
+    return { ok: true };
+  }
+}
+
+/** A test-only route behind the authentication guard, like every owner route. */
+@Controller("protected-probe")
+class ProtectedProbeController {
+  @Get()
   probe() {
     return { ok: true };
   }
@@ -58,7 +70,7 @@ describe("Platform HTTP behaviour (e2e)", () => {
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-      controllers: [WidgetsProbeController, ThrottleProbeController],
+      controllers: [WidgetsProbeController, ThrottleProbeController, ProtectedProbeController],
     }).compile();
     // As main.ts: the loopback test client is a trusted proxy, so X-Forwarded-For is the client.
     app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }));
@@ -134,6 +146,12 @@ describe("Platform HTTP behaviour (e2e)", () => {
       .send({ name: "Bolt", size: 3, color: "red" });
     expect(res.status).toBe(201);
     expect(res.headers["x-request-id"]).toBeTruthy();
+  });
+
+  it("answers 401 UNAUTHORIZED with a Bearer challenge on a protected route without a token", async () => {
+    const res = await request(app.getHttpServer()).get("/protected-probe");
+    expectProblem(res, "UNAUTHORIZED", 401);
+    expect(res.headers["www-authenticate"]).toMatch(/^Bearer realm=/);
   });
 
   it("answers a client over its limit with problem+json 429 TOO_MANY_REQUESTS and Retry-After", async () => {
@@ -284,7 +302,7 @@ describe("OpenAPI document (e2e)", () => {
     it("lists every Files route as bearer-secured", async () => {
       const res = await request(app.getHttpServer()).get("/docs-json");
 
-      expect(res.body.components.securitySchemes.bearer).toMatchObject({
+      expect(res.body.components.securitySchemes["access-token"]).toMatchObject({
         type: "http",
         scheme: "bearer",
       });
@@ -294,7 +312,7 @@ describe("OpenAPI document (e2e)", () => {
       expect(filesPaths.length).toBeGreaterThanOrEqual(4);
       for (const [, operations] of filesPaths) {
         for (const operation of Object.values(operations) as { security?: unknown }[]) {
-          expect(operation.security).toEqual([{ bearer: [] }]);
+          expect(operation.security).toEqual([{ "access-token": [] }]);
         }
       }
     });

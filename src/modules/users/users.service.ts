@@ -32,6 +32,11 @@ export class UsersService {
     private readonly filesService: FilesService,
   ) {}
 
+  /** The user, or `null`: for the authentication guard, which treats a missing user as a bad token. */
+  async findById(id: string): Promise<UserRow | null> {
+    return this.usersRepository.findById(id);
+  }
+
   async getById(id: string): Promise<UserRow> {
     const user = await this.usersRepository.findById(id);
     if (!user) throw notFound();

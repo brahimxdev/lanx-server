@@ -10,6 +10,7 @@ import { OutboxCoreModule } from "./core/outbox/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
+import { AuthModule } from "./modules/auth/auth.module.js";
 import { FilesModule } from "./modules/files/files.module.js";
 import { UsersModule } from "./modules/users/users.module.js";
 
@@ -18,7 +19,9 @@ import { UsersModule } from "./modules/users/users.module.js";
     AppConfigModule,
     TimeModule,
     HttpCoreModule,
-    // After HttpCoreModule: the throttler's `user` set needs the owner its guard sets.
+    // The authentication guard must run before the throttler's: its `user` set reads
+    // `request.user`. Global guards run in import order (TRD §9 row 28).
+    AuthModule,
     ThrottlingModule,
     ErrorsModule,
     DatabaseModule.forRoot("api"),

@@ -40,7 +40,7 @@ class ThrottlerStorageModule {}
  * Rate limits for the api (not the worker): the sets in `throttling.ts`, counted in Redis.
  *
  * Guard order: the `user` set reads `request.user`, so import this module after the module
- * whose global guard authenticates (today `HttpCoreModule`'s `DevOwnerGuard`).
+ * whose global guard authenticates (`AuthModule`).
  */
 @Module({
   imports: [

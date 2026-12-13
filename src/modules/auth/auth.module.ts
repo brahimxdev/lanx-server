@@ -1,0 +1,56 @@
+import { Module } from "@nestjs/common";
+import { AuthenticationModule, type AuthenticationModuleOptions } from "@nestjs/authentication";
+import { type AppConfig, appConfig, type AuthConfig, authConfig } from "@/config/index.js";
+import { toMs } from "@/config/duration.js";
+import { UsersModule } from "@/modules/users/users.module.js";
+import { DrizzleAuthenticationStore } from "./drizzle-authentication.store.js";
+import { LanxJwtProvider } from "./lanx-jwt.provider.js";
+
+/** A refresh family lives at most this long, however often it is refreshed. */
+const REFRESH_FAMILY_ABSOLUTE_TTL = "90d";
+/** Sessions only carry the OIDC hand-over (02-12), so they are short. */
+const SESSION_TTL = "10m";
+
+export const authenticationOptions = (
+  auth: AuthConfig,
+  app: AppConfig,
+): AuthenticationModuleOptions => ({
+  accessToken: {
+    key: auth.jwtSecret,
+    alg: auth.jwtAlg,
+    issuer: auth.jwtIssuer,
+    audience: auth.jwtAudience,
+    ttl: toMs(auth.jwtExpiresIn),
+  },
+  refreshToken: {
+    ttl: toMs(auth.refreshExpiresIn),
+    absoluteTtl: REFRESH_FAMILY_ABSOLUTE_TTL,
+  },
+  session: {
+    cookie: { secure: app.isHttps, sameSite: "lax" },
+    absoluteTtl: SESSION_TTL,
+    idleTtl: SESSION_TTL,
+    trustedOrigins: [new URL(app.frontEndDomain).origin],
+  },
+  // emailVerification: added by 02-10, with its EmailVerificationHandler.
+  // passwordReset: added by 02-11, with its PasswordResetHandler.
+  // oidc: added by 02-12, with its OidcAccountResolver.
+});
+
+/**
+ * `@nestjs/authentication` with its global guard: every route needs a bearer token unless it is
+ * `@Public()`. Import it before `ThrottlingModule`, so the throttler's `user` set sees
+ * `request.user`.
+ */
+@Module({
+  imports: [
+    AuthenticationModule.forRootAsync({
+      globalGuard: true,
+      inject: [authConfig.KEY, appConfig.KEY],
+      useFactory: authenticationOptions,
+    }),
+    UsersModule,
+  ],
+  providers: [DrizzleAuthenticationStore, LanxJwtProvider],
+})
+export class AuthModule {}

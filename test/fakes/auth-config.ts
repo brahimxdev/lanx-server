@@ -1,0 +1,47 @@
+import { type DynamicModule, Module } from "@nestjs/common";
+import { type AppConfig, appConfig, type AuthConfig, authConfig } from "@/config/index.js";
+
+/** `appConfig` as a local api sees it. */
+export const TEST_APP_CONFIG = {
+  port: 3000,
+  frontEndDomain: "http://localhost:3001",
+  apiDomain: "http://localhost:3000",
+  apiVersion: "v1",
+  nodeEnv: "test",
+  environment: "test",
+  isDev: false,
+  isStaging: false,
+  isProd: false,
+  isHttps: false,
+} as const satisfies AppConfig;
+
+/**
+ * The parts of `authConfig` `AuthModule` reads, with a test-only secret. Cast like
+ * `testRedisConfigModule`: the rest (OIDC, cookie and front-end settings) arrives with the
+ * tickets that read it.
+ */
+export const TEST_AUTH_CONFIG = {
+  jwtSecret: "test-only-jwt-secret-of-at-least-32-chars",
+  jwtAlg: "HS256",
+  jwtIssuer: "http://localhost:3000",
+  jwtAudience: "lanx-api",
+  jwtExpiresIn: "15m",
+  accessTokenTtlSeconds: 900,
+  refreshExpiresIn: "30d",
+  refreshTokenTtlSeconds: 2_592_000,
+} as unknown as AuthConfig;
+
+/** Stands in for `AppConfigModule` where only the auth and app settings are needed. */
+export const testAuthConfigModule = (): DynamicModule => {
+  @Module({})
+  class TestAuthConfigModule {}
+  return {
+    module: TestAuthConfigModule,
+    global: true,
+    providers: [
+      { provide: authConfig.KEY, useValue: TEST_AUTH_CONFIG },
+      { provide: appConfig.KEY, useValue: TEST_APP_CONFIG },
+    ],
+    exports: [authConfig.KEY, appConfig.KEY],
+  };
+};

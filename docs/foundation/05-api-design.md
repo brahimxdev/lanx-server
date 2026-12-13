@@ -6,7 +6,7 @@ REST over JSON. Every feature TRD defines its endpoints using these rules.
 
 - Base path: **`/api/v1`**: the global prefix `api/<API_VERSION>` set in `src/main.ts`, with `API_VERSION` defaulting to `v1`. The global prefix versions every route at once. Per-route versioning (Nest URI versioning) isn't enabled.
 - Content type: `application/json`. Errors are `application/problem+json`.
-- Authenticated routes: **Planned — 02 Authentication:** `Authorization: Bearer <access JWT>`. Until then, in development only, the owner comes from `X-Dev-Owner-Id: <user uuid>` ([08](./08-security.md#owner-identity-until-authentication-lands)). In any other environment, owner routes answer `401 UNAUTHORIZED`.
+- Authenticated routes: **Built (02-07):** `Authorization: Bearer <access JWT>` on every route unless it is `@Public()`. A missing token → `401 UNAUTHORIZED`, an expired one → `401 EXPIRED_TOKEN`, any other bad token → `401 INVALID_TOKEN`, all with `WWW-Authenticate: Bearer …` ([08](./08-security.md#owner-identity)).
 - Public-link routes (planned): `/api/v1/public/<kind>/:token/...`, with no auth header.
 - Webhooks (planned): `/api/v1/webhooks/<provider>`.
 - Health checks (planned) will be version-neutral, outside the prefix (`/health/live`, `/health/ready`). A failed health check answers `503` with Terminus' body, not problem+json, because probes and load balancers read that format.

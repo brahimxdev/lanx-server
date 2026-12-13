@@ -24,7 +24,7 @@ import {
 import { FilesService } from "./files.service.js";
 
 @Controller("files")
-@ApiBearerAuth()
+@ApiBearerAuth("access-token")
 export class FilesController {
   constructor(
     private readonly filesService: FilesService,

@@ -140,8 +140,9 @@ HTTP request
  → CORS (FRONTEND_DOMAIN only, credentials; other origins get no CORS headers)
  → global prefix /api/v1
  → requestIdMiddleware: X-Request-Id reused if well-formed, else a new UUID; echoed in the response
- → DevOwnerGuard (APP_GUARD; development only): X-Dev-Owner-Id → request.user
- → AppThrottlerGuard (APP_GUARD, after the owner guard): sets default / account / user counted
+ → AuthenticationGuard (@nestjs/authentication, global; AuthModule): Bearer JWT → LanxJwtProvider
+   loads the user → request.user; @Public() routes skip it; no/bad token → 401 + WWW-Authenticate
+ → AppThrottlerGuard (APP_GUARD, after the authentication guard): sets default / account / user counted
    in the cache Redis; over a limit → 429 TOO_MANY_REQUESTS + Retry-After; Redis down → pass
  → StandardSchemaValidationPipe (APP_PIPE): Zod schemas from @Body({ schema }) / @Param(..., { schema })
  → controller (@CurrentOwner() → ownerId) → service → repository (Drizzle) → PostgreSQL
@@ -150,8 +151,6 @@ HTTP request
  → AppExceptionFilter (APP_FILTER) → RFC 9457 problem+json on error
 ```
 
-Planned additions:
-- global authentication guard, before the throttler guard replacing `DevOwnerGuard`; public routes opt out explicitly (02 Authentication)
 
 ## Write path with side effects
 
