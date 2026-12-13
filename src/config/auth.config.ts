@@ -25,6 +25,9 @@ const authEnvSchema = z.object({
 export const PASSWORD_MIN_LENGTH = 10;
 export const PASSWORD_MAX_LENGTH = 128;
 
+/** A constant, not only config: `@Cookies()` needs the name when the decorator runs. */
+export const REFRESH_COOKIE_NAME = "refreshToken";
+
 const JWT_AUDIENCE = "lanx-api";
 const EMAIL_VERIFICATION_TTL = "24h";
 const PASSWORD_RESET_TTL = "30m";
@@ -70,7 +73,7 @@ export const authConfig = registerAs("auth", () => {
 
     refreshExpiresIn: env.REFRESH_TOKEN_EXPIRES_IN,
     refreshTokenTtlSeconds: toSeconds(env.REFRESH_TOKEN_EXPIRES_IN),
-    refreshCookieName: "refreshToken",
+    refreshCookieName: REFRESH_COOKIE_NAME,
     refreshCookiePath: `/api/${app.apiVersion}/auth`,
     refreshCookieMaxAgeMs: toMs(env.REFRESH_TOKEN_EXPIRES_IN),
     refreshCookieSecure: app.isHttps,

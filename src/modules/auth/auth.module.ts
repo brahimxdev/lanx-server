@@ -4,6 +4,7 @@ import { type AppConfig, appConfig, type AuthConfig, authConfig } from "@/config
 import { toMs } from "@/config/duration.js";
 import { MailModule } from "@/core/mail/index.js";
 import { UsersModule } from "@/modules/users/users.module.js";
+import { AuthEventsLogger } from "./auth-events.logger.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
 import { DrizzleAuthenticationStore } from "./drizzle-authentication.store.js";
@@ -57,6 +58,12 @@ export const authenticationOptions = (
     MailModule,
   ],
   controllers: [AuthController],
-  providers: [DrizzleAuthenticationStore, LanxJwtProvider, CredentialsService, AuthService],
+  providers: [
+    DrizzleAuthenticationStore,
+    LanxJwtProvider,
+    CredentialsService,
+    AuthService,
+    AuthEventsLogger,
+  ],
 })
 export class AuthModule {}

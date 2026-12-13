@@ -30,6 +30,10 @@ export const setRefreshCookie = (
   });
 };
 
+/**
+ * Same name, path and attributes, empty and `Max-Age=0`. Not `res.clearCookie()`: that sends only
+ * an `Expires` in 1970, and the TRD asks for `Max-Age=0`.
+ */
 export const clearRefreshCookie = (res: NodeResponse, auth: RefreshCookieConfig): void => {
-  res.clearCookie(auth.refreshCookieName, attributes(auth));
+  res.cookie(auth.refreshCookieName, "", { ...attributes(auth), maxAge: 0 });
 };

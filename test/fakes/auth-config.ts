@@ -34,6 +34,7 @@ export const TEST_AUTH_CONFIG = {
   // As behind https in production, so tests see the full TRD §6 attribute set.
   refreshCookieSecure: true,
   refreshCookieSameSite: "lax",
+  refreshCsrfHeader: { name: "x-requested-with", value: "lanx" },
   frontEndUrls: {
     signIn: "http://localhost:3001/sign-in",
     forgotPassword: "http://localhost:3001/forgot-password",
