@@ -32,7 +32,17 @@ const tableNames = (url: string, schema = "public") =>
     return rows.map((row) => row.tablename);
   });
 
-const APP_TABLES = ["business_profiles", "files", "idempotency_keys", "user_identities", "users"];
+const APP_TABLES = [
+  "business_profiles",
+  "email_tokens",
+  "files",
+  "idempotency_keys",
+  "oidc_logins",
+  "refresh_tokens",
+  "sessions",
+  "user_identities",
+  "users",
+];
 const OUTBOX_TABLES = ["dead_letters", "inbox", "messages", "migrations"];
 
 /** Each test migrates its own fresh database, so it never sees the shared test schema. */

@@ -2,3 +2,4 @@
 export * from "@/modules/files/files.tables.js";
 export * from "@/modules/users/users.tables.js";
 export * from "@/core/idempotency/idempotency.tables.js";
+export * from "@/modules/auth/auth.tables.js";

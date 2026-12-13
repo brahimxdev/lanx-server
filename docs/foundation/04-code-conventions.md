@@ -50,7 +50,9 @@ lanx/
 │   └── modules/
 │       ├── files/                 # built: the reference module
 │       ├── users/                 # built: tables, repository, service, templates/ (02-05)
-│       └── …                      # auth, clients, proposals, contracts, projects, invoices, payments,
+│       ├── auth/                  # built so far: tables, DrizzleAuthenticationStore, prune queue,
+│       │                          #   processor, scheduler, worker module (02-06)
+│       └── …                      # clients, proposals, contracts, projects, invoices, payments,
 │                                  #   expenses, reports, notifications (planned)
 └── test/
     ├── setup/                     # postgres.global.ts (Testcontainers), database.ts, migrations.ts

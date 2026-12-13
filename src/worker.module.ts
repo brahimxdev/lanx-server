@@ -8,6 +8,7 @@ import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
+import { AuthWorkerModule } from "./modules/auth/auth-worker.module.js";
 import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
 import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
 
@@ -23,6 +24,7 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
     AppStorageModule.forRoot("worker"),
     MailWorkerModule.forRoot({ templates: { "send-welcome": WelcomeMail } }),
     FilesWorkerModule,
+    AuthWorkerModule,
   ],
 })
 export class WorkerModule {}
