@@ -10,6 +10,7 @@ import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
 import { AuthWorkerModule } from "./modules/auth/auth-worker.module.js";
 import { AccountExistsMail } from "./modules/auth/templates/account-exists.mail.js";
+import { PasswordResetMail } from "./modules/auth/templates/password-reset.mail.js";
 import { VerifyEmailMail } from "./modules/auth/templates/verify-email.mail.js";
 import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
 import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
@@ -29,6 +30,7 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
         "send-welcome": WelcomeMail,
         "send-account-exists": AccountExistsMail,
         "send-verify-email": VerifyEmailMail,
+        "send-password-reset": PasswordResetMail,
       },
     }),
     FilesWorkerModule,

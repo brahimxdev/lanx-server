@@ -3,6 +3,7 @@ export { MailWorkerModule } from "./mail-worker.module.js";
 export {
   type AccountExistsMailRequest,
   MailService,
+  type PasswordResetMailRequest,
   type VerifyEmailMailRequest,
   type WelcomeMailRequest,
 } from "./mail.service.js";

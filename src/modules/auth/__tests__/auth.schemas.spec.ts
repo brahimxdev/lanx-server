@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/config/index.js";
-import { signInRequestSchema, signUpRequestSchema } from "../auth.schemas.js";
+import {
+  changePasswordRequestSchema,
+  passwordResetConfirmSchema,
+  passwordResetRequestSchema,
+  signInRequestSchema,
+  signUpRequestSchema,
+} from "../auth.schemas.js";
 
 const validSignUp = {
   email: "ada@example.com",
@@ -41,6 +47,20 @@ describe("signUpRequestSchema", () => {
     }
   });
 
+  it("counts an emoji password in characters, not UTF-16 units", () => {
+    const tenEmoji = "🔑".repeat(PASSWORD_MIN_LENGTH);
+    const sixtyFourEmoji = "🔑".repeat(64);
+    expect(signUpRequestSchema.safeParse({ ...validSignUp, password: tenEmoji }).success).toBe(
+      true,
+    );
+    expect(
+      signUpRequestSchema.safeParse({ ...validSignUp, password: "🔑".repeat(9) }).success,
+    ).toBe(false);
+    expect(
+      signUpRequestSchema.safeParse({ ...validSignUp, password: sixtyFourEmoji.repeat(2) }).success,
+    ).toBe(true);
+  });
+
   it("trims the name and refuses an empty one", () => {
     expect(signUpRequestSchema.parse({ ...validSignUp, name: "  Ada " }).name).toBe("Ada");
     expect(signUpRequestSchema.safeParse({ ...validSignUp, name: "   " }).success).toBe(false);
@@ -78,5 +98,56 @@ describe("signInRequestSchema", () => {
   it("normalises the email as sign-up does", () => {
     const parsed = signInRequestSchema.parse({ email: " ADA@example.com", password: "x" });
     expect(parsed.email).toBe("ada@example.com");
+  });
+});
+
+describe("passwordResetRequestSchema", () => {
+  it("normalises the email and refuses unknown fields", () => {
+    expect(passwordResetRequestSchema.parse({ email: " ADA@example.com" })).toEqual({
+      email: "ada@example.com",
+    });
+    expect(
+      passwordResetRequestSchema.safeParse({ email: "ada@example.com", extra: 1 }).success,
+    ).toBe(false);
+  });
+});
+
+describe("passwordResetConfirmSchema", () => {
+  const valid = { token: "t".repeat(43), password: "correct horse battery" };
+
+  it("accepts a token and a new password that meets the policy", () => {
+    expect(passwordResetConfirmSchema.safeParse(valid).success).toBe(true);
+  });
+
+  it("refuses a short password, an empty or overlong token, and unknown fields", () => {
+    for (const body of [
+      { ...valid, password: "p".repeat(PASSWORD_MIN_LENGTH - 1) },
+      { ...valid, token: "" },
+      { ...valid, token: "t".repeat(201) },
+      { ...valid, extra: 1 },
+    ]) {
+      expect(passwordResetConfirmSchema.safeParse(body).success).toBe(false);
+    }
+  });
+});
+
+describe("changePasswordRequestSchema", () => {
+  it("checks the current password like sign-in and the new one against the policy", () => {
+    expect(
+      changePasswordRequestSchema.safeParse({
+        currentPassword: "short",
+        newPassword: "correct horse battery",
+      }).success,
+    ).toBe(true);
+    expect(
+      changePasswordRequestSchema.safeParse({ currentPassword: "short", newPassword: "short" })
+        .success,
+    ).toBe(false);
+    expect(
+      changePasswordRequestSchema.safeParse({
+        currentPassword: "",
+        newPassword: "correct horse battery",
+      }).success,
+    ).toBe(false);
   });
 });

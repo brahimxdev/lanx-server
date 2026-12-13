@@ -1,6 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import {
   EmailVerificationService,
+  PasswordHasher,
+  PasswordResetService,
   RefreshTokenError,
   SessionService,
   type TokenPair,
@@ -14,7 +16,7 @@ import { canRequestVerification } from "@/modules/users/domain/email-verificatio
 import { UsersService } from "@/modules/users/users.service.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { AuthErrors } from "./auth.errors.js";
-import type { SignInRequest, SignUpRequest } from "./auth.schemas.js";
+import type { ChangePasswordRequest, SignInRequest, SignUpRequest } from "./auth.schemas.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
 /** The `sub` of an access token this service just minted, so it needs no verifying. */
@@ -47,6 +49,8 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly mail: MailService,
     private readonly emailVerification: EmailVerificationService,
+    private readonly passwordReset: PasswordResetService,
+    private readonly passwordHasher: PasswordHasher,
     private readonly clock: Clock,
   ) {}
 
@@ -147,5 +151,61 @@ export class AuthService {
       throw new AppException(AuthErrors.AUTH_EMAIL_ALREADY_VERIFIED);
     }
     await this.emailVerification.send(user);
+  }
+
+  /**
+   * Starts a reset (TRD §6). The package answers at once and does the lookup, the token and the
+   * mail after the response, so neither the answer nor its timing reveals the account (§9 row 3).
+   * It logs its own failures, a jobs Redis outage included (§9 row 23).
+   */
+  requestPasswordReset(email: string): void {
+    this.passwordReset.request(email);
+  }
+
+  /**
+   * Sets the new password from the link (TRD §6). The package spends the token, revokes every
+   * session and refresh family, and marks the email verified (§9 rows 10, 11).
+   */
+  async confirmPasswordReset(token: string, password: string): Promise<void> {
+    const reset = await this.passwordReset.reset(token, password, { signIn: false });
+    if (!reset) throw new AppException(AuthErrors.AUTH_LINK_INVALID);
+  }
+
+  /**
+   * Changes the password with the current one and signs out every other device (TRD §6, §9 row
+   * 12). The hash is stored first: if revoking then fails, the new password already works, the
+   * error is logged, and the owner can sign out everywhere.
+   */
+  async changePassword(
+    ownerId: string,
+    { currentPassword, newPassword }: ChangePasswordRequest,
+  ): Promise<SignedIn> {
+    const user = await this.usersService.getById(ownerId);
+    if (!user.passwordHash) throw new AppException(AuthErrors.AUTH_PASSWORD_NOT_SET);
+    if (!(await this.passwordHasher.verify(currentPassword, user.passwordHash))) {
+      throw new AppException(PlatformErrors.INVALID_CREDENTIALS);
+    }
+
+    await this.usersService.updatePasswordHash(
+      ownerId,
+      await this.passwordHasher.hash(newPassword),
+    );
+
+    try {
+      await this.tokens.revokeAll(ownerId);
+      await this.sessions.revokeAll(ownerId);
+    } catch (err) {
+      this.logger.error(
+        `Password changed for user ${ownerId}, but revoking its other sign-ins failed`,
+        err instanceof Error ? err.stack : undefined,
+      );
+    }
+
+    const tokens = await this.tokens.issue(ownerId, {
+      method: "password",
+      claims: { amr: ["pwd"] },
+    });
+    const updated = await this.usersService.getById(ownerId);
+    return { tokens, user: updated, avatarUrl: await this.usersService.avatarUrlFor(updated) };
   }
 }

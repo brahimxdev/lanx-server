@@ -33,6 +33,14 @@ export class MailProcessor extends QueueProcessor<MailQueue> {
           ...delivery(context),
         }),
       ),
+    "send-password-reset": async ({ to, url }, context) =>
+      toResult(
+        await this.mailer.send(this.templates["send-password-reset"], {
+          to,
+          data: { url },
+          ...delivery(context),
+        }),
+      ),
   };
 
   constructor(

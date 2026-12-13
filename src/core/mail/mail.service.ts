@@ -23,6 +23,12 @@ export interface VerifyEmailMailRequest {
   url: string;
 }
 
+export interface PasswordResetMailRequest {
+  to: string;
+  /** The reset link, token included. Never logged. */
+  url: string;
+}
+
 /**
  * Jobs whose data a stranger can trigger: removed once done, and kept briefly on failure
  * (TRD §7). `CompletedJobs` still blocks a rerun by jobId.
@@ -70,6 +76,15 @@ export class MailService {
     await this.producer.enqueue(
       "send-verify-email",
       { to, name, url },
+      { idempotencyKey: linkKey(url), ...SHORT_LIVED_JOB },
+    );
+  }
+
+  /** The password reset link. One job per link, keyed without the token (TRD §7). */
+  async sendPasswordReset({ to, url }: PasswordResetMailRequest): Promise<void> {
+    await this.producer.enqueue(
+      "send-password-reset",
+      { to, url },
       { idempotencyKey: linkKey(url), ...SHORT_LIVED_JOB },
     );
   }

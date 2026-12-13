@@ -25,6 +25,15 @@ import { toUserResponse } from "@/modules/users/users.mapper.js";
 import { type UserResponse, userResponseSchema } from "@/modules/users/users.schemas.js";
 import { toTokenResponse } from "./auth.mapper.js";
 import {
+  type ChangePasswordRequest,
+  changePasswordRequestSchema,
+  PASSWORD_RESET_SENT,
+  type PasswordResetConfirmRequest,
+  passwordResetConfirmSchema,
+  type PasswordResetRequest,
+  passwordResetRequestSchema,
+  type PasswordResetSentResponse,
+  passwordResetSentResponseSchema,
   SIGN_UP_ACCEPTED,
   type SignInRequest,
   signInRequestSchema,
@@ -80,7 +89,6 @@ export class AuthController {
     setRefreshCookie(res, signedIn.tokens.refreshToken, this.auth);
     return toTokenResponse(signedIn);
   }
-
 
   @Public()
   @Post("refresh")
@@ -151,5 +159,54 @@ export class AuthController {
   async resendVerification(@CurrentOwner() ownerId: string): Promise<VerificationSentResponse> {
     await this.authService.resendVerification(ownerId);
     return VERIFICATION_SENT;
+  }
+
+  /**
+   * Mails a reset link if the email has an account with a password. The same `202` either way, at
+   * once: the package finds the account after the response (TRD §9 row 3).
+   */
+  @Public()
+  @Post("password-reset/request")
+  @Throttle({
+    default: { limit: 10, ttl: minutes(15) },
+    account: { limit: 3, ttl: minutes(15) },
+  })
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiAcceptedResponse({ standardSchema: passwordResetSentResponseSchema })
+  requestPasswordReset(
+    @Body({ schema: passwordResetRequestSchema }) { email }: PasswordResetRequest,
+  ): PasswordResetSentResponse {
+    this.authService.requestPasswordReset(email);
+    return PASSWORD_RESET_SENT;
+  }
+
+  /**
+   * Sets the new password with the token from the link; the web app's page POSTs both. No throttle
+   * of its own: the 256-bit token makes guessing pointless, and the `default` set still applies.
+   */
+  @Public()
+  @Post("password-reset/confirm")
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse()
+  async confirmPasswordReset(
+    @Body({ schema: passwordResetConfirmSchema }) { token, password }: PasswordResetConfirmRequest,
+  ): Promise<void> {
+    await this.authService.confirmPasswordReset(token, password);
+  }
+
+  /** Changes the password and signs out every other device; this browser gets new tokens. */
+  @Post("password")
+  @ApiBearerAuth("access-token")
+  @Throttle({ user: { limit: 10, ttl: minutes(15) } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: tokenResponseSchema })
+  async changePassword(
+    @CurrentOwner() ownerId: string,
+    @Body({ schema: changePasswordRequestSchema }) body: ChangePasswordRequest,
+    @Res({ passthrough: true }) res: NodeResponse,
+  ): Promise<TokenResponse> {
+    const changed = await this.authService.changePassword(ownerId, body);
+    setRefreshCookie(res, changed.tokens.refreshToken, this.auth);
+    return toTokenResponse(changed);
   }
 }

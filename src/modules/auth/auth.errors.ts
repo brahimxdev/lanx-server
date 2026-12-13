@@ -16,4 +16,9 @@ export const AuthErrors = defineModuleErrors("AUTH", {
     title: "Email already verified",
     detail: "Your email address is already verified.",
   },
+  AUTH_PASSWORD_NOT_SET: {
+    status: 409,
+    title: "Password not set",
+    detail: "Your account has no password. Use password reset to set one.",
+  },
 });

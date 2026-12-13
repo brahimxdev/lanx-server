@@ -4,6 +4,7 @@ import { type Job, UnrecoverableError } from "bullmq";
 import { CompletedJobs } from "@/core/queues/completed-jobs.js";
 import { authConfig } from "@/config/index.js";
 import { AccountExistsMail } from "@/modules/auth/templates/account-exists.mail.js";
+import { PasswordResetMail } from "@/modules/auth/templates/password-reset.mail.js";
 import { VerifyEmailMail } from "@/modules/auth/templates/verify-email.mail.js";
 import { WelcomeMail } from "@/modules/users/templates/welcome.mail.js";
 import { MAIL_TEMPLATES, type MailTemplates } from "./mail-templates.js";
@@ -25,6 +26,7 @@ const setup = async () => {
       WelcomeMail,
       AccountExistsMail,
       VerifyEmailMail,
+      PasswordResetMail,
       {
         provide: authConfig.KEY,
         useValue: {
@@ -40,6 +42,7 @@ const setup = async () => {
           "send-welcome": WelcomeMail,
           "send-account-exists": AccountExistsMail,
           "send-verify-email": VerifyEmailMail,
+          "send-password-reset": PasswordResetMail,
         } satisfies MailTemplates,
       },
       {
@@ -102,6 +105,21 @@ describe("MailProcessor", () => {
     await processor.process(job as unknown as Job);
 
     const sent = mailbox.assertSent({ to: "ada@example.com", mail: VerifyEmailMail });
+    expect(sent.links).toEqual([url]);
+  });
+
+  it("sends the password-reset mail with the link", async () => {
+    const { processor, mailbox } = await setup();
+    const url = "https://lanx.example/reset-password?token=abc";
+    const job = {
+      id: "send-password-reset-0123456789abcdef0123456789abcdef",
+      name: "send-password-reset",
+      data: { to: "Ada@Example.com", url },
+    };
+
+    await processor.process(job as unknown as Job);
+
+    const sent = mailbox.assertSent({ to: "ada@example.com", mail: PasswordResetMail });
     expect(sent.links).toEqual([url]);
   });
 

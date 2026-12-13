@@ -20,6 +20,10 @@ export const mailQueue = defineQueue({
       name: z.string().trim().min(1).max(100),
       url: z.url(),
     }),
+    "send-password-reset": z.object({
+      to: recipient,
+      url: z.url(),
+    }),
   },
   timeoutMs: 30_000,
   defaultJobOptions: {

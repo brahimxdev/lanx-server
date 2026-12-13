@@ -11,6 +11,7 @@ import { AuthService } from "./auth.service.js";
 import { DrizzleAuthenticationStore } from "./drizzle-authentication.store.js";
 import { LanxEmailVerificationHandler } from "./email-verification.handler.js";
 import { LanxJwtProvider } from "./lanx-jwt.provider.js";
+import { LanxPasswordResetHandler } from "./password-reset.handler.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
 /** A refresh family lives at most this long, however often it is refreshed. */
@@ -46,7 +47,12 @@ export const authenticationOptions = (
     ttl: auth.emailVerificationTtl,
     now: () => clock.now().getTime(),
   },
-  // passwordReset: added by 02-11, with its PasswordResetHandler.
+  // With `LanxPasswordResetHandler`. The link is `resetPassword?token=…`.
+  passwordReset: {
+    url: auth.frontEndUrls.resetPassword,
+    ttl: auth.passwordResetTtl,
+    now: () => clock.now().getTime(),
+  },
   // oidc: added by 02-12, with its OidcAccountResolver.
 });
 
@@ -71,6 +77,7 @@ export const authenticationOptions = (
     LanxJwtProvider,
     CredentialsService,
     LanxEmailVerificationHandler,
+    LanxPasswordResetHandler,
     AuthService,
     AuthEventsLogger,
   ],

@@ -1,6 +1,10 @@
 import { Logger } from "@nestjs/common";
 import { registerAs, type ConfigType } from "@nestjs/config";
 import { z } from "zod";
+import {
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+} from "@/modules/auth/domain/password-policy.js";
 import { duration, toMs, toSeconds } from "./duration.js";
 import { parseEnv } from "./parse-env.js";
 import { appConfig } from "./app.config.js";
@@ -22,8 +26,8 @@ const authEnvSchema = z.object({
   GITHUB_CLIENT_SECRET: optionalString,
 });
 
-export const PASSWORD_MIN_LENGTH = 10;
-export const PASSWORD_MAX_LENGTH = 128;
+/** The policy lives with the auth domain (TRD §5.3); config re-exports its bounds. */
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH };
 
 /** A constant, not only config: `@Cookies()` needs the name when the decorator runs. */
 export const REFRESH_COOKIE_NAME = "refreshToken";
