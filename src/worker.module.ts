@@ -9,6 +9,7 @@ import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
 import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
+import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
 
 @Module({
   imports: [
@@ -20,7 +21,7 @@ import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
     OutboxCoreModule.forRoot("worker"),
     IdempotencyCoreModule.forRoot("worker"),
     AppStorageModule.forRoot("worker"),
-    MailWorkerModule,
+    MailWorkerModule.forRoot({ templates: { "send-welcome": WelcomeMail } }),
     FilesWorkerModule,
   ],
 })

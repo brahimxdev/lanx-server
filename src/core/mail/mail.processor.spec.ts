@@ -2,7 +2,8 @@ import { Test } from "@nestjs/testing";
 import { InMemoryMailTransport, MailModule, MailSmtpError, MailTransport } from "@nestjs/mail";
 import { type Job, UnrecoverableError } from "bullmq";
 import { CompletedJobs } from "@/core/queues/completed-jobs.js";
-import { WelcomeMail } from "./templates/welcome.mail.js";
+import { WelcomeMail } from "@/modules/users/templates/welcome.mail.js";
+import { MAIL_TEMPLATES, type MailTemplates } from "./mail-templates.js";
 import { MailProcessor } from "./mail.processor.js";
 import { vi, describe, it, expect } from "vitest";
 
@@ -19,6 +20,10 @@ const setup = async () => {
     providers: [
       MailProcessor,
       WelcomeMail,
+      {
+        provide: MAIL_TEMPLATES,
+        useValue: { "send-welcome": WelcomeMail } satisfies MailTemplates,
+      },
       {
         provide: CompletedJobs,
         useValue: {

@@ -5,7 +5,6 @@ export interface WelcomeMailData {
   name: string;
 }
 
-// Parked here until the users module exists: templates belong to the feature that sends them.
 @Injectable()
 export class WelcomeMail implements Mailable<WelcomeMailData> {
   render({ name }: WelcomeMailData): MailContent {

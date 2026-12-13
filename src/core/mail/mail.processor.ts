@@ -1,7 +1,7 @@
 import { Processor } from "@nestjs/bullmq";
 import { MailError, Mailer, type MailSendResult } from "@nestjs/mail";
 import { type JobContext, type JobHandlers, QueueProcessor } from "@/core/queues/index.js";
-import { WelcomeMail } from "./templates/welcome.mail.js";
+import { InjectMailTemplates, type MailTemplates } from "./mail-templates.js";
 import { mailQueue, type MailJobResult, type MailQueue } from "./mail.queue.js";
 
 @Processor(mailQueue.name, { concurrency: 5 })
@@ -9,11 +9,20 @@ export class MailProcessor extends QueueProcessor<MailQueue> {
   protected readonly definition = mailQueue;
 
   protected readonly handlers: JobHandlers<MailQueue> = {
-   "send-welcome": async ({ to, name }, context) =>
-      toResult(await this.mailer.send(WelcomeMail, { to, data: { name }, ...delivery(context) })),
+    "send-welcome": async ({ to, name }, context) =>
+      toResult(
+        await this.mailer.send(this.templates["send-welcome"], {
+          to,
+          data: { name },
+          ...delivery(context),
+        }),
+      ),
   };
 
-  constructor(private readonly mailer: Mailer) {
+  constructor(
+    private readonly mailer: Mailer,
+    @InjectMailTemplates() private readonly templates: MailTemplates,
+  ) {
     super();
   }
 

@@ -38,7 +38,7 @@ lanx/
 │   │   ├── cache/                 # Redis-backed CacheService, never a source of truth
 │   │   ├── time/                  # Clock abstraction (SystemClock), TimeModule
 │   │   ├── storage/               # @nestjs/storage disks, purpose registry, storage keys, processing/ (worker)
-│   │   ├── mail/                  # @nestjs/mail setup, mail queue, processor, templates
+│   │   ├── mail/                  # @nestjs/mail setup, mail queue, processor (templates come from modules)
 │   │   ├── queues/                # BullMQ connection, defineQueue, QueueProducer/QueueProcessor, CompletedJobs
 │   │   ├── outbox/                # OutboxCoreModule, DomainEvents, defineTopic, outbox maintenance
 │   │   ├── idempotency/           # IdempotencyCoreModule, DrizzleIdempotencyStore, idempotency_keys table, prune job
@@ -49,7 +49,7 @@ lanx/
 │   │   └── health/                # planned — 00 remainder
 │   └── modules/
 │       ├── files/                 # built: the reference module
-│       ├── users/                 # users.tables.ts only, module arrives with 02
+│       ├── users/                 # built: tables, repository, service, templates/ (02-05)
 │       └── …                      # auth, clients, proposals, contracts, projects, invoices, payments,
 │                                  #   expenses, reports, notifications (planned)
 └── test/

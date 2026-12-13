@@ -32,6 +32,7 @@ const tableNames = (url: string, schema = "public") =>
     return rows.map((row) => row.tablename);
   });
 
+const APP_TABLES = ["business_profiles", "files", "idempotency_keys", "user_identities", "users"];
 const OUTBOX_TABLES = ["dead_letters", "inbox", "messages", "migrations"];
 
 /** Each test migrates its own fresh database, so it never sees the shared test schema. */
@@ -64,7 +65,7 @@ describe("migrations", () => {
     await applyMigrations(url);
     await applyMigrations(url);
 
-    expect(await tableNames(url)).toEqual(["files", "idempotency_keys", "users"]);
+    expect(await tableNames(url)).toEqual(APP_TABLES);
     expect(await tableNames(url, "nest_outbox")).toEqual(OUTBOX_TABLES);
   });
 
@@ -81,12 +82,19 @@ describe("migrations", () => {
 
       await applyMigrations(url);
 
-      expect(await tableNames(url)).toEqual(["files", "idempotency_keys", "users"]);
+      expect(await tableNames(url)).toEqual(APP_TABLES);
       expect(await tableNames(url, "nest_outbox")).toEqual(OUTBOX_TABLES);
       const { rows } = await withDatabase(url, (db) =>
         db.execute<{ email: string }>(sql`select email from users`),
       );
       expect(rows).toEqual([{ email: "early@example.test" }]);
+      // The existing email became citext: found whatever its case.
+      const { rows: found } = await withDatabase(url, (db) =>
+        db.execute<{ name: string }>(
+          sql`select name from users where email = 'EARLY@Example.test'`,
+        ),
+      );
+      expect(found).toEqual([{ name: "Early" }]);
     } finally {
       rmSync(earlierFolder, { recursive: true, force: true });
     }

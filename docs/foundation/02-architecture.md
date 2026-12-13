@@ -101,7 +101,7 @@ flowchart TD
 | Module | Status |
 |---|---|
 | `files` | **Built.** The reference implementation for module shape. |
-| `users` | Table only (`users.tables.ts`). The module arrives with 02 Authentication. |
+| `users` | **Built** (02-05): `users`, `business_profiles`, `user_identities`; `UsersService` (`getById`, `getTimezone`, `getSenderProfile`) exported from `UsersModule`, which imports `FilesModule`. Templates in `templates/` (`WelcomeMail`). |
 | All others | Planned (see [roadmap](../roadmap.md)). |
 
 The `projects` module owns both `projects` and `milestones`: a project and its milestone schedule are created and checked together ([ADR-0011](../decisions/0011-fixed-and-milestone-billing.md)). `invoices` links and unlinks milestones through `ProjectsService`; `projects` tells `invoices` about completed milestones through the `milestone.completed` event.
