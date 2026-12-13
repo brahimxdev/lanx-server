@@ -7,6 +7,8 @@
 *.tsbuildinfo
 
 /docs
+.claude
+.agent
 
 # Logs
 logs
