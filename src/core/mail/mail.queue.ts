@@ -15,6 +15,11 @@ export const mailQueue = defineQueue({
     "send-account-exists": z.object({
       to: recipient,
     }),
+    "send-verify-email": z.object({
+      to: recipient,
+      name: z.string().trim().min(1).max(100),
+      url: z.url(),
+    }),
   },
   timeoutMs: 30_000,
   defaultJobOptions: {

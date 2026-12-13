@@ -4,6 +4,7 @@ import type { Database } from "@/core/database/database.types.js";
 import { isUniqueViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
+import { isEmailVerified } from "./domain/email-verification.js";
 import { UsersRepository } from "./users.repository.js";
 import type { UserRow } from "./users.tables.js";
 
@@ -74,6 +75,17 @@ export class UsersService {
     await this.usersRepository.updatePasswordHash(this.db, id, hash);
   }
 
+  /**
+   * Records `email` as verified for the user, if it is still their address (TRD §5.1). `true` also
+   * when it already was verified, so a retried link answers the same (§9 row 9). `false` when the
+   * address changed since the link was sent, or the user is gone.
+   */
+  async markEmailVerified(id: string, email: string, at: Date): Promise<boolean> {
+    if (await this.usersRepository.markEmailVerified(this.db, id, email, at)) return true;
+    const user = await this.usersRepository.findById(id);
+    return user !== null && sameEmail(user.email, email) && isEmailVerified(user);
+  }
+
   /** The avatar's public URL, or `null` without one. */
   async avatarUrlFor(user: Pick<UserRow, "id" | "avatarFileId">): Promise<string | null> {
     if (!user.avatarFileId) return null;
@@ -116,5 +128,8 @@ export class UsersService {
     };
   }
 }
+
+/** `users.email` is citext: compare as Postgres does. */
+const sameEmail = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 const notFound = () => new AppException(PlatformErrors.NOT_FOUND, { detail: "User not found." });

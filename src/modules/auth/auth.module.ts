@@ -3,11 +3,13 @@ import { AuthenticationModule, type AuthenticationModuleOptions } from "@nestjs/
 import { type AppConfig, appConfig, type AuthConfig, authConfig } from "@/config/index.js";
 import { toMs } from "@/config/duration.js";
 import { MailModule } from "@/core/mail/index.js";
+import { Clock } from "@/core/time/index.js";
 import { UsersModule } from "@/modules/users/users.module.js";
 import { AuthEventsLogger } from "./auth-events.logger.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
 import { DrizzleAuthenticationStore } from "./drizzle-authentication.store.js";
+import { LanxEmailVerificationHandler } from "./email-verification.handler.js";
 import { LanxJwtProvider } from "./lanx-jwt.provider.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
@@ -19,6 +21,7 @@ const SESSION_TTL = "10m";
 export const authenticationOptions = (
   auth: AuthConfig,
   app: AppConfig,
+  clock: Clock,
 ): AuthenticationModuleOptions => ({
   accessToken: {
     key: auth.jwtSecret,
@@ -37,7 +40,12 @@ export const authenticationOptions = (
     idleTtl: SESSION_TTL,
     trustedOrigins: [new URL(app.frontEndDomain).origin],
   },
-  // emailVerification: added by 02-10, with its EmailVerificationHandler.
+  // With `LanxEmailVerificationHandler`. The link is `verifyEmail?token=…`.
+  emailVerification: {
+    url: auth.frontEndUrls.verifyEmail,
+    ttl: auth.emailVerificationTtl,
+    now: () => clock.now().getTime(),
+  },
   // passwordReset: added by 02-11, with its PasswordResetHandler.
   // oidc: added by 02-12, with its OidcAccountResolver.
 });
@@ -51,7 +59,7 @@ export const authenticationOptions = (
   imports: [
     AuthenticationModule.forRootAsync({
       globalGuard: true,
-      inject: [authConfig.KEY, appConfig.KEY],
+      inject: [authConfig.KEY, appConfig.KEY, Clock],
       useFactory: authenticationOptions,
     }),
     UsersModule,
@@ -62,6 +70,7 @@ export const authenticationOptions = (
     DrizzleAuthenticationStore,
     LanxJwtProvider,
     CredentialsService,
+    LanxEmailVerificationHandler,
     AuthService,
     AuthEventsLogger,
   ],

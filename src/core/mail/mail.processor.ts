@@ -25,6 +25,14 @@ export class MailProcessor extends QueueProcessor<MailQueue> {
           ...delivery(context),
         }),
       ),
+    "send-verify-email": async ({ to, name, url }, context) =>
+      toResult(
+        await this.mailer.send(this.templates["send-verify-email"], {
+          to,
+          data: { name, url },
+          ...delivery(context),
+        }),
+      ),
   };
 
   constructor(

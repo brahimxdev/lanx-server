@@ -4,6 +4,7 @@ import { type Job, UnrecoverableError } from "bullmq";
 import { CompletedJobs } from "@/core/queues/completed-jobs.js";
 import { authConfig } from "@/config/index.js";
 import { AccountExistsMail } from "@/modules/auth/templates/account-exists.mail.js";
+import { VerifyEmailMail } from "@/modules/auth/templates/verify-email.mail.js";
 import { WelcomeMail } from "@/modules/users/templates/welcome.mail.js";
 import { MAIL_TEMPLATES, type MailTemplates } from "./mail-templates.js";
 import { MailProcessor } from "./mail.processor.js";
@@ -23,6 +24,7 @@ const setup = async () => {
       MailProcessor,
       WelcomeMail,
       AccountExistsMail,
+      VerifyEmailMail,
       {
         provide: authConfig.KEY,
         useValue: {
@@ -37,6 +39,7 @@ const setup = async () => {
         useValue: {
           "send-welcome": WelcomeMail,
           "send-account-exists": AccountExistsMail,
+          "send-verify-email": VerifyEmailMail,
         } satisfies MailTemplates,
       },
       {
@@ -85,6 +88,21 @@ describe("MailProcessor", () => {
       "https://lanx.example/sign-in",
       "https://lanx.example/forgot-password",
     ]);
+  });
+
+  it("sends the verify-email mail with the link", async () => {
+    const { processor, mailbox } = await setup();
+    const url = "https://lanx.example/verify-email?token=abc";
+    const job = {
+      id: "send-verify-email-0123456789abcdef0123456789abcdef",
+      name: "send-verify-email",
+      data: { to: "Ada@Example.com", name: "Ada", url },
+    };
+
+    await processor.process(job as unknown as Job);
+
+    const sent = mailbox.assertSent({ to: "ada@example.com", mail: VerifyEmailMail });
+    expect(sent.links).toEqual([url]);
   });
 
   it("derives the message id from the job id, so a redelivery is the same message to the provider", async () => {

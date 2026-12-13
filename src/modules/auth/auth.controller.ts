@@ -21,6 +21,8 @@ import { hours, minutes, SkipThrottle, Throttle } from "@nestjs/throttler";
 import { authConfig, type AuthConfig, REFRESH_COOKIE_NAME } from "@/config/index.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { CurrentOwner } from "@/core/http/index.js";
+import { toUserResponse } from "@/modules/users/users.mapper.js";
+import { type UserResponse, userResponseSchema } from "@/modules/users/users.schemas.js";
 import { toTokenResponse } from "./auth.mapper.js";
 import {
   SIGN_UP_ACCEPTED,
@@ -32,6 +34,11 @@ import {
   signUpResponseSchema,
   type TokenResponse,
   tokenResponseSchema,
+  VERIFICATION_SENT,
+  type VerificationSentResponse,
+  verificationSentResponseSchema,
+  type VerifyEmailRequest,
+  verifyEmailRequestSchema,
 } from "./auth.schemas.js";
 import { AuthService } from "./auth.service.js";
 import { clearRefreshCookie, setRefreshCookie } from "./refresh-cookie.js";
@@ -44,7 +51,6 @@ export class AuthController {
     @Inject(authConfig.KEY) private readonly auth: AuthConfig,
   ) {}
 
-  /** Always `202` with the same body, whether the email was new or taken (TRD §6). */
   @Public()
   @Post("sign-up")
   @Throttle({ default: { limit: 10, ttl: hours(1) } })
@@ -75,10 +81,7 @@ export class AuthController {
     return toTokenResponse(signedIn);
   }
 
-  /**
-   * Rotates the refresh cookie for a new access token (TRD §6). A refused token clears the
-   * cookie, so the browser stops sending it.
-   */
+
   @Public()
   @Post("refresh")
   @UseGuards(RefreshCsrfGuard)
@@ -125,5 +128,28 @@ export class AuthController {
   ): Promise<void> {
     await this.authService.signOutEverywhere(ownerId);
     clearRefreshCookie(res, this.auth);
+  }
+
+  /** Spends the token from the verification link; the web app's page POSTs it (TRD §6). */
+  @Public()
+  @Post("email/verify")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: userResponseSchema })
+  async verifyEmail(
+    @Body({ schema: verifyEmailRequestSchema }) { token }: VerifyEmailRequest,
+  ): Promise<UserResponse> {
+    const { user, avatarUrl } = await this.authService.verifyEmail(token);
+    return toUserResponse(user, avatarUrl);
+  }
+
+  /** Mails a new verification link. `409` once verified. */
+  @Post("email/verification")
+  @ApiBearerAuth("access-token")
+  @Throttle({ user: { limit: 3, ttl: minutes(15) } })
+  @HttpCode(HttpStatus.ACCEPTED)
+  @ApiAcceptedResponse({ standardSchema: verificationSentResponseSchema })
+  async resendVerification(@CurrentOwner() ownerId: string): Promise<VerificationSentResponse> {
+    await this.authService.resendVerification(ownerId);
+    return VERIFICATION_SENT;
   }
 }

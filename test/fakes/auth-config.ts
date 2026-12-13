@@ -35,6 +35,7 @@ export const TEST_AUTH_CONFIG = {
   refreshCookieSecure: true,
   refreshCookieSameSite: "lax",
   refreshCsrfHeader: { name: "x-requested-with", value: "lanx" },
+  emailVerificationTtl: "24h",
   frontEndUrls: {
     signIn: "http://localhost:3001/sign-in",
     forgotPassword: "http://localhost:3001/forgot-password",

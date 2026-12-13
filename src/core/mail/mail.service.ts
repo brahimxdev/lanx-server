@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectProducer, JobAlreadyFailedError, type QueueProducer } from "@/core/queues/index.js";
 import { mailQueue, type MailQueue } from "./mail.queue.js";
@@ -15,11 +16,22 @@ export interface AccountExistsMailRequest {
   now: Date;
 }
 
+export interface VerifyEmailMailRequest {
+  to: string;
+  name: string;
+  /** The verification link, token included. Never logged. */
+  url: string;
+}
+
 /**
  * Jobs whose data a stranger can trigger: removed once done, and kept briefly on failure
  * (TRD §7). `CompletedJobs` still blocks a rerun by jobId.
  */
 const SHORT_LIVED_JOB = { removeOnComplete: true, removeOnFail: { age: 60 * 60 } } as const;
+
+/** Keys a link's mail without putting the token in the job id: one job per link (TRD §7). */
+const linkKey = (url: string): string =>
+  createHash("sha256").update(url).digest("hex").slice(0, 32);
 
 /** `yyyyMMddHH` in UTC. */
 const utcHourKey = (at: Date): string => at.toISOString().slice(0, 13).replace(/[-T]/g, "");
@@ -51,5 +63,14 @@ export class MailService {
       if (!(err instanceof JobAlreadyFailedError)) throw err;
       this.logger.warn(`Account-exists mail for user ${userId} failed before; not sending again`);
     }
+  }
+
+  /** The email verification link. Each link is its own job, so a resend always sends. */
+  async sendVerifyEmail({ to, name, url }: VerifyEmailMailRequest): Promise<void> {
+    await this.producer.enqueue(
+      "send-verify-email",
+      { to, name, url },
+      { idempotencyKey: linkKey(url), ...SHORT_LIVED_JOB },
+    );
   }
 }

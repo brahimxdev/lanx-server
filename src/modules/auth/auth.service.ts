@@ -1,7 +1,5 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import {
-  AUTHENTICATION_MODULE_OPTIONS,
-  type AuthenticationModuleOptions,
   EmailVerificationService,
   RefreshTokenError,
   SessionService,
@@ -12,8 +10,10 @@ import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { MailService } from "@/core/mail/index.js";
 import { QueueUnavailableError } from "@/core/queues/index.js";
 import { Clock } from "@/core/time/index.js";
+import { canRequestVerification } from "@/modules/users/domain/email-verification.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
+import { AuthErrors } from "./auth.errors.js";
 import type { SignInRequest, SignUpRequest } from "./auth.schemas.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
@@ -24,6 +24,11 @@ const subjectOf = (accessToken: string): string | undefined => {
   const sub = (claims as { sub?: unknown }).sub;
   return typeof sub === "string" ? sub : undefined;
 };
+
+export interface UserWithAvatar {
+  user: UserRow;
+  avatarUrl: string | null;
+}
 
 export interface SignedIn {
   tokens: TokenPair;
@@ -42,8 +47,6 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly mail: MailService,
     private readonly emailVerification: EmailVerificationService,
-    @Inject(AUTHENTICATION_MODULE_OPTIONS)
-    private readonly authOptions: AuthenticationModuleOptions,
     private readonly clock: Clock,
   ) {}
 
@@ -61,8 +64,7 @@ export class AuthService {
     try {
       if (created) {
         await this.mail.sendWelcome({ userId: user.id, to: user.email, name: user.name });
-        // 02-10 configures email verification and makes this unconditional.
-        if (this.authOptions.emailVerification) await this.emailVerification.send(user);
+        await this.emailVerification.send(user);
       } else {
         await this.mail.sendAccountExists({
           userId: user.id,
@@ -121,5 +123,29 @@ export class AuthService {
   async signOutEverywhere(ownerId: string): Promise<void> {
     await this.tokens.revokeAll(ownerId);
     await this.sessions.revokeAll(ownerId);
+  }
+
+  /**
+   * Spends a verification link (TRD §6). Unknown, used, expired, or issued for an address the
+   * user no longer has → `AUTH_LINK_INVALID` (§9 row 10). A still-valid link on a verified
+   * account answers `200` (§9 row 9).
+   */
+  async verifyEmail(token: string): Promise<UserWithAvatar> {
+    const verified = await this.emailVerification.verify(token);
+    if (!verified) throw new AppException(AuthErrors.AUTH_LINK_INVALID);
+    const user = await this.usersService.getById(verified.userId);
+    return { user, avatarUrl: await this.usersService.avatarUrlFor(user) };
+  }
+
+  /**
+   * Mails a new link (TRD §6). Unlike sign-up, a jobs Redis outage is the caller's `503` (§9 row
+   * 23): nothing else happened that the answer would hide.
+   */
+  async resendVerification(ownerId: string): Promise<void> {
+    const user = await this.usersService.getById(ownerId);
+    if (!canRequestVerification(user)) {
+      throw new AppException(AuthErrors.AUTH_EMAIL_ALREADY_VERIFIED);
+    }
+    await this.emailVerification.send(user);
   }
 }

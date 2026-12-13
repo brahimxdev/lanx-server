@@ -40,3 +40,21 @@ export const tokenResponseSchema = z.object({
   user: userResponseSchema,
 });
 export type TokenResponse = z.infer<typeof tokenResponseSchema>;
+
+/** The token from `FRONTEND_DOMAIN/verify-email?token=…`, which the web app POSTs back. */
+export const verifyEmailRequestSchema = z.strictObject({
+  token: z.string().min(1).max(200),
+});
+export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
+
+/** The answer to a resend: a new link is on its way. */
+export const VERIFICATION_SENT = {
+  status: "verification_sent",
+  detail: "Check your email for a new verification link.",
+} as const;
+
+export const verificationSentResponseSchema = z.object({
+  status: z.literal(VERIFICATION_SENT.status),
+  detail: z.string(),
+});
+export type VerificationSentResponse = z.infer<typeof verificationSentResponseSchema>;
