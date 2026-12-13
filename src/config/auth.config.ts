@@ -34,7 +34,6 @@ export interface OidcClientConfig {
   readonly clientSecret: string;
 }
 
-
 const oidcClient = (clientId?: string, clientSecret?: string): OidcClientConfig | undefined =>
   clientId && clientSecret ? { clientId, clientSecret } : undefined;
 
@@ -51,7 +50,6 @@ export const authConfig = registerAs("auth", () => {
 
   const app = appConfig();
   const frontEndOrigin = new URL(app.frontEndDomain).origin;
-
 
   if (!isSameSite(app.frontEndDomain, app.apiDomain)) {
     new Logger("AuthConfig").warn(
@@ -90,6 +88,8 @@ export const authConfig = registerAs("auth", () => {
     },
 
     frontEndUrls: {
+      signIn: `${frontEndOrigin}/sign-in`,
+      forgotPassword: `${frontEndOrigin}/forgot-password`,
       verifyEmail: `${frontEndOrigin}/verify-email`,
       resetPassword: `${frontEndOrigin}/reset-password`,
       authCallback: `${frontEndOrigin}/auth/callback`,

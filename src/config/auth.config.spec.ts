@@ -9,7 +9,12 @@ const BASE = {
   JWT_SECRET: "x".repeat(32),
 } as const;
 
-const OAUTH = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET"] as const;
+const OAUTH = [
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "GITHUB_CLIENT_ID",
+  "GITHUB_CLIENT_SECRET",
+] as const;
 
 const stubEnv = (env: Partial<Record<string, string>>) => {
   for (const key of [...Object.keys(BASE), ...OAUTH, "APP_ENV"]) vi.stubEnv(key, env[key]);
@@ -41,7 +46,11 @@ describe("authConfig", () => {
     stubEnv(BASE);
     expect(authConfig().refreshCookieSecure).toBe(true);
 
-    stubEnv({ ...BASE, FRONTEND_DOMAIN: "http://localhost:3001", API_DOMAIN: "http://localhost:3000" });
+    stubEnv({
+      ...BASE,
+      FRONTEND_DOMAIN: "http://localhost:3001",
+      API_DOMAIN: "http://localhost:3000",
+    });
     expect(authConfig().refreshCookieSecure).toBe(false);
   });
 
@@ -64,6 +73,8 @@ describe("authConfig", () => {
   it("builds the web app URLs from FRONTEND_DOMAIN's origin", () => {
     stubEnv({ ...BASE, FRONTEND_DOMAIN: "https://app.lanx.example/" });
     expect(authConfig().frontEndUrls).toEqual({
+      signIn: "https://app.lanx.example/sign-in",
+      forgotPassword: "https://app.lanx.example/forgot-password",
       verifyEmail: "https://app.lanx.example/verify-email",
       resetPassword: "https://app.lanx.example/reset-password",
       authCallback: "https://app.lanx.example/auth/callback",
@@ -111,14 +122,22 @@ describe("authConfig", () => {
     });
 
     it("doesn't warn for localhost on different ports", () => {
-      stubEnv({ ...BASE, FRONTEND_DOMAIN: "http://localhost:3001", API_DOMAIN: "http://localhost:3000" });
+      stubEnv({
+        ...BASE,
+        FRONTEND_DOMAIN: "http://localhost:3001",
+        API_DOMAIN: "http://localhost:3000",
+      });
       authConfig();
       expect(warn).not.toHaveBeenCalled();
     });
 
     it("warns, without exiting, when the hosts are on different sites", () => {
       const exit = vi.spyOn(process, "exit");
-      stubEnv({ ...BASE, FRONTEND_DOMAIN: "https://lanx.app", API_DOMAIN: "https://api.lanx.example" });
+      stubEnv({
+        ...BASE,
+        FRONTEND_DOMAIN: "https://lanx.app",
+        API_DOMAIN: "https://api.lanx.example",
+      });
 
       expect(() => authConfig()).not.toThrow();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("different sites"));

@@ -2,6 +2,8 @@ import { Test } from "@nestjs/testing";
 import { InMemoryMailTransport, MailModule, MailSmtpError, MailTransport } from "@nestjs/mail";
 import { type Job, UnrecoverableError } from "bullmq";
 import { CompletedJobs } from "@/core/queues/completed-jobs.js";
+import { authConfig } from "@/config/index.js";
+import { AccountExistsMail } from "@/modules/auth/templates/account-exists.mail.js";
 import { WelcomeMail } from "@/modules/users/templates/welcome.mail.js";
 import { MAIL_TEMPLATES, type MailTemplates } from "./mail-templates.js";
 import { MailProcessor } from "./mail.processor.js";
@@ -20,9 +22,22 @@ const setup = async () => {
     providers: [
       MailProcessor,
       WelcomeMail,
+      AccountExistsMail,
+      {
+        provide: authConfig.KEY,
+        useValue: {
+          frontEndUrls: {
+            signIn: "https://lanx.example/sign-in",
+            forgotPassword: "https://lanx.example/forgot-password",
+          },
+        },
+      },
       {
         provide: MAIL_TEMPLATES,
-        useValue: { "send-welcome": WelcomeMail } satisfies MailTemplates,
+        useValue: {
+          "send-welcome": WelcomeMail,
+          "send-account-exists": AccountExistsMail,
+        } satisfies MailTemplates,
       },
       {
         provide: CompletedJobs,
@@ -52,8 +67,24 @@ describe("MailProcessor", () => {
 
     await processor.process(welcomeJob as unknown as Job);
 
-    const sent = mailbox.assertSent({ to: "ibrahimyusuf1304@gmail.com", mail: WelcomeMail });
-    console.log(sent.raw);
+    mailbox.assertSent({ to: "ibrahimyusuf1304@gmail.com", mail: WelcomeMail });
+  });
+
+  it("sends the account-exists mail with the sign-in and reset links", async () => {
+    const { processor, mailbox } = await setup();
+    const job = {
+      id: "send-account-exists-user-1-2026121310",
+      name: "send-account-exists",
+      data: { to: "Ada@Example.com" },
+    };
+
+    await processor.process(job as unknown as Job);
+
+    const sent = mailbox.assertSent({ to: "ada@example.com", mail: AccountExistsMail });
+    expect(sent.links).toEqual([
+      "https://lanx.example/sign-in",
+      "https://lanx.example/forgot-password",
+    ]);
   });
 
   it("derives the message id from the job id, so a redelivery is the same message to the provider", async () => {

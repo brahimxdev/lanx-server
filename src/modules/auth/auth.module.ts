@@ -2,9 +2,13 @@ import { Module } from "@nestjs/common";
 import { AuthenticationModule, type AuthenticationModuleOptions } from "@nestjs/authentication";
 import { type AppConfig, appConfig, type AuthConfig, authConfig } from "@/config/index.js";
 import { toMs } from "@/config/duration.js";
+import { MailModule } from "@/core/mail/index.js";
 import { UsersModule } from "@/modules/users/users.module.js";
+import { AuthController } from "./auth.controller.js";
+import { AuthService } from "./auth.service.js";
 import { DrizzleAuthenticationStore } from "./drizzle-authentication.store.js";
 import { LanxJwtProvider } from "./lanx-jwt.provider.js";
+import { CredentialsService } from "./users-credentials.adapter.js";
 
 /** A refresh family lives at most this long, however often it is refreshed. */
 const REFRESH_FAMILY_ABSOLUTE_TTL = "90d";
@@ -50,7 +54,9 @@ export const authenticationOptions = (
       useFactory: authenticationOptions,
     }),
     UsersModule,
+    MailModule,
   ],
-  providers: [DrizzleAuthenticationStore, LanxJwtProvider],
+  controllers: [AuthController],
+  providers: [DrizzleAuthenticationStore, LanxJwtProvider, CredentialsService, AuthService],
 })
 export class AuthModule {}

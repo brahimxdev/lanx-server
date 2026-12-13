@@ -16,9 +16,8 @@ export const TEST_APP_CONFIG = {
 } as const satisfies AppConfig;
 
 /**
- * The parts of `authConfig` `AuthModule` reads, with a test-only secret. Cast like
- * `testRedisConfigModule`: the rest (OIDC, cookie and front-end settings) arrives with the
- * tickets that read it.
+ * The parts of `authConfig` the auth module reads, with a test-only secret. Cast like
+ * `testRedisConfigModule`: the rest (OIDC, link TTLs) arrives with the tickets that read it.
  */
 export const TEST_AUTH_CONFIG = {
   jwtSecret: "test-only-jwt-secret-of-at-least-32-chars",
@@ -29,6 +28,19 @@ export const TEST_AUTH_CONFIG = {
   accessTokenTtlSeconds: 900,
   refreshExpiresIn: "30d",
   refreshTokenTtlSeconds: 2_592_000,
+  refreshCookieName: "refreshToken",
+  refreshCookiePath: "/api/v1/auth",
+  refreshCookieMaxAgeMs: 2_592_000_000,
+  // As behind https in production, so tests see the full TRD §6 attribute set.
+  refreshCookieSecure: true,
+  refreshCookieSameSite: "lax",
+  frontEndUrls: {
+    signIn: "http://localhost:3001/sign-in",
+    forgotPassword: "http://localhost:3001/forgot-password",
+    verifyEmail: "http://localhost:3001/verify-email",
+    resetPassword: "http://localhost:3001/reset-password",
+    authCallback: "http://localhost:3001/auth/callback",
+  },
 } as unknown as AuthConfig;
 
 /** Stands in for `AppConfigModule` where only the auth and app settings are needed. */

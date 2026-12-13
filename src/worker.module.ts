@@ -9,6 +9,7 @@ import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
 import { AuthWorkerModule } from "./modules/auth/auth-worker.module.js";
+import { AccountExistsMail } from "./modules/auth/templates/account-exists.mail.js";
 import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
 import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
 
@@ -22,7 +23,9 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
     OutboxCoreModule.forRoot("worker"),
     IdempotencyCoreModule.forRoot("worker"),
     AppStorageModule.forRoot("worker"),
-    MailWorkerModule.forRoot({ templates: { "send-welcome": WelcomeMail } }),
+    MailWorkerModule.forRoot({
+      templates: { "send-welcome": WelcomeMail, "send-account-exists": AccountExistsMail },
+    }),
     FilesWorkerModule,
     AuthWorkerModule,
   ],

@@ -12,6 +12,9 @@ export const mailQueue = defineQueue({
       to: recipient,
       name: z.string().trim().min(1).max(100),
     }),
+    "send-account-exists": z.object({
+      to: recipient,
+    }),
   },
   timeoutMs: 30_000,
   defaultJobOptions: {

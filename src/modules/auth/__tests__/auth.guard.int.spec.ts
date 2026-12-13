@@ -1,43 +1,25 @@
 import type { IncomingMessage } from "node:http";
 import { AuthenticationContext, JwtSigner, Public } from "@nestjs/authentication";
-import { Controller, Get, type INestApplication, Module, Req } from "@nestjs/common";
-import { getDrizzleToken } from "@nestjs/drizzle";
-import { NodeAdapter } from "@nestjs/platform-node";
-import { Test } from "@nestjs/testing";
+import { Controller, Get, type INestApplication, Req } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import request from "supertest";
 import type { App } from "supertest/types.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Database } from "@/core/database/database.types.js";
-import { ErrorsModule } from "@/core/errors/index.js";
-import {
-  type AuthenticatedUser,
-  CurrentOwner,
-  ThrottlingModule,
-  TRUSTED_PROXIES,
-} from "@/core/http/index.js";
-import type { FilesService } from "@/modules/files/files.service.js";
-import { UsersModule } from "@/modules/users/users.module.js";
-import { UsersRepository } from "@/modules/users/users.repository.js";
+import { type AuthenticatedUser, CurrentOwner } from "@/core/http/index.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { users } from "@/modules/users/users.tables.js";
-import { TEST_AUTH_CONFIG, testAuthConfigModule } from "../../../../test/fakes/auth-config.js";
+import { TEST_AUTH_CONFIG } from "../../../../test/fakes/auth-config.js";
 import { insertUser, insertVerifiedUser } from "../../../../test/factories/users.js";
 import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
+import { createAuthTestApp } from "../../../../test/helpers/auth-app.js";
 import {
   closeTestDatabase,
   connectTestDatabase,
   type TestDatabase,
-  testDatabaseModule,
   truncateAllTables,
 } from "../../../../test/setup/database.js";
-import {
-  connectTestRedis,
-  flushTestRedis,
-  testRedisConfigModule,
-} from "../../../../test/setup/redis.js";
-import { AuthModule } from "../auth.module.js";
+import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.js";
 
 /** The `user` throttle set's default limit per minute (TRD §10). */
 const USER_LIMIT_PER_MINUTE = 300;
@@ -63,19 +45,6 @@ class AuthProbeController {
   }
 }
 
-/** `UsersModule` without Files: `validate()` only reads users by id. */
-@Module({
-  providers: [
-    {
-      provide: UsersService,
-      inject: [getDrizzleToken()],
-      useFactory: (db: Database) => new UsersService(new UsersRepository(db), {} as FilesService),
-    },
-  ],
-  exports: [UsersService],
-})
-class TestUsersModule {}
-
 /**
  * A fresh client address per request, from the IPv6 documentation range (counted per /64), so
  * the per-IP `default` set never fires and only the `user` set can.
@@ -99,22 +68,7 @@ describe("Authentication guard", () => {
   beforeAll(async () => {
     db = connectTestDatabase();
     redis = connectTestRedis();
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        testDatabaseModule(db),
-        testAuthConfigModule(),
-        testRedisConfigModule(),
-        ErrorsModule,
-        AuthModule,
-        ThrottlingModule,
-      ],
-      controllers: [AuthProbeController],
-    })
-      .overrideModule(UsersModule)
-      .useModule(TestUsersModule)
-      .compile();
-    app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }));
-    await app.init();
+    ({ app } = await createAuthTestApp(db, { controllers: [AuthProbeController] }));
     usersService = app.get(UsersService);
   });
 

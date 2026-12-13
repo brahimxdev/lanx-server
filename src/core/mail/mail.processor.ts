@@ -17,6 +17,14 @@ export class MailProcessor extends QueueProcessor<MailQueue> {
           ...delivery(context),
         }),
       ),
+    "send-account-exists": async ({ to }, context) =>
+      toResult(
+        await this.mailer.send(this.templates["send-account-exists"], {
+          to,
+          data: {},
+          ...delivery(context),
+        }),
+      ),
   };
 
   constructor(

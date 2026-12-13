@@ -27,7 +27,7 @@ REST over JSON. Every feature TRD defines its endpoints using these rules.
 
 Nested routes only for strict ownership: `GET /api/v1/projects/:id/milestones`.
 
-Actions that create something other than the resource itself (a signed URL, a completion) are `POST` with `@HttpCode(HttpStatus.OK)`: `POST /api/v1/files/:id/complete`, `POST /api/v1/files/:id/download-url`. The built endpoints are listed in the [Files TRD §6](../features/01-files/trd.md#6-api).
+Actions that create something other than the resource itself (a signed URL, a completion) are `POST` with `@HttpCode(HttpStatus.OK)`: `POST /api/v1/files/:id/complete`, `POST /api/v1/files/:id/download-url`. The built endpoints are listed in the [Files TRD §6](../features/01-files/trd.md#6-api) and the [Authentication TRD §6](../features/02-authentication/trd.md#6-api) (`POST /api/v1/auth/sign-up` and `POST /api/v1/auth/sign-in` are built, 02-08).
 
 **Milestone schedules are written whole.** Because milestones must add up exactly to `totalAmount`, a schedule is sent as one document (`{ billingType, totalAmount, milestones: [...] }`) on the parent's create or `PATCH` (proposal, contract draft, manual project), never one milestone at a time. See [ADR-0011](../decisions/0011-fixed-and-milestone-billing.md).
 

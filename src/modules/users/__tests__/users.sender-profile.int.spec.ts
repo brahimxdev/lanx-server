@@ -42,7 +42,7 @@ describe("UsersService sender profile and timezone", () => {
       { ownerQuotaBytes: 1024 * MiB, maxPendingUploads: 20 },
       moduleRef.get(DomainEvents),
     );
-    service = new UsersService(new UsersRepository(db), filesService);
+    service = new UsersService(db, new UsersRepository(db), filesService);
   });
 
   afterAll(async () => {
