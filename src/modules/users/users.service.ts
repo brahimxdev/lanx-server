@@ -6,7 +6,8 @@ import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
 import { isEmailVerified } from "./domain/email-verification.js";
 import type { AuthProvider } from "./domain/identity.js";
-import { UsersRepository } from "./users.repository.js";
+import { type UserProfilePatch, UsersRepository } from "./users.repository.js";
+import type { UpdateProfileRequest } from "./users.schemas.js";
 import type { UserIdentityRow, UserRow } from "./users.tables.js";
 
 export interface SenderAddress {
@@ -28,6 +29,12 @@ export interface SenderProfile {
   address: SenderAddress;
   logoUrl: string | null;
   logoFileId: string | null;
+}
+
+/** A user with their avatar's public URL, for `toUserResponse`. */
+export interface UserProfile {
+  user: UserRow;
+  avatarUrl: string | null;
 }
 
 export interface NewPasswordUser {
@@ -156,6 +163,55 @@ export class UsersService {
     const user = await this.usersRepository.findById(id);
     if (!user) throw notFound();
     return user;
+  }
+
+  async getProfile(ownerId: string): Promise<UserProfile> {
+    const user = await this.getById(ownerId);
+    return { user, avatarUrl: await this.avatarUrlFor(user) };
+  }
+
+  /**
+   * Updates name, timezone and avatar in one transaction (TRD §6). A new avatar is claimed before
+   * the column is written and the previous one released; a claim error rolls the whole update
+   * back (§9 row 25). Under concurrent changes `setAvatar` locks the row and returns the id it
+   * replaced, so each request releases what it actually displaced (§9 row 26).
+   */
+  async updateProfile(
+    ownerId: string,
+    { name, timezone, avatarFileId }: UpdateProfileRequest,
+  ): Promise<UserProfile> {
+    const user = await this.db.transaction(async (tx) => {
+      const current = await this.usersRepository.findById(ownerId, tx);
+      if (!current) throw notFound();
+
+      const patch: UserProfilePatch = {
+        ...(name !== undefined && { name }),
+        ...(timezone !== undefined && { timezone }),
+      };
+      if (Object.keys(patch).length > 0) {
+        await this.usersRepository.updateProfile(tx, ownerId, patch);
+      }
+
+      if (avatarFileId !== undefined && avatarFileId !== current.avatarFileId) {
+        if (avatarFileId !== null) {
+          await this.filesService.claim(tx, {
+            ownerId,
+            fileId: avatarFileId,
+            purpose: "avatar",
+            ref: { type: "user_avatar", id: ownerId },
+          });
+        }
+        const { previousFileId } = await this.usersRepository.setAvatar(tx, ownerId, avatarFileId);
+        if (previousFileId && previousFileId !== avatarFileId) {
+          await this.filesService.release(tx, { ownerId, fileId: previousFileId });
+        }
+      }
+
+      const updated = await this.usersRepository.findById(ownerId, tx);
+      if (!updated) throw notFound();
+      return updated;
+    });
+    return { user, avatarUrl: await this.avatarUrlFor(user) };
   }
 
   async getTimezone(ownerId: string): Promise<string> {
