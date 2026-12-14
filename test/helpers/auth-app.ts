@@ -4,6 +4,7 @@ import {
   Global,
   type INestApplication,
   Module,
+  type ModuleMetadata,
   type Type,
 } from "@nestjs/common";
 import { getDrizzleToken } from "@nestjs/drizzle";
@@ -103,7 +104,8 @@ class TestUsersModule {}
 /**
  * The real `AuthModule` (controller, guard, token service, Drizzle store) on Postgres and the
  * throttler's Redis, as `AppModule` orders them. Mail goes to a `FakeQueueProducer`; Users runs
- * without Files unless `profile` is set (`/me` with real avatar claims).
+ * without Files unless `profile` is set (`/me` with real avatar claims). `imports` adds feature
+ * modules (e.g. the real `ClientsModule`) to the testing module.
  */
 export const createAuthTestApp = async (
   db: TestDatabase,
@@ -112,11 +114,13 @@ export const createAuthTestApp = async (
     controllers = [],
     authConfig = {},
     profile = false,
+    imports = [],
   }: {
     hasher?: PasswordHasher;
     controllers?: Type[];
     authConfig?: Partial<AuthConfig>;
     profile?: boolean;
+    imports?: ModuleMetadata["imports"];
   } = {},
 ): Promise<AuthTestApp> => {
   const mailProducer = new FakeQueueProducer<MailQueue>();
@@ -145,6 +149,7 @@ export const createAuthTestApp = async (
       AuthModule,
       ThrottlingModule,
       ErrorsModule,
+      ...imports,
     ],
     controllers,
   })

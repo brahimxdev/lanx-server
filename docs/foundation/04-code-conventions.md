@@ -52,7 +52,7 @@ lanx/
 │       ├── users/                 # built: tables, repository, service, /me controller, templates/ (02)
 │       ├── auth/                  # built: auth and OIDC controllers, service, DrizzleAuthenticationStore,
 │       │                          #   handlers, domain/, templates/, prune queue and worker module (02)
-│       ├── clients/               # built: table, repository, domain/ (state machine, search) (03)
+│       ├── clients/               # built: table, repository, domain/ (state machine, search), controller, schemas, mapper (03)
 │       └── …                      # proposals, contracts, projects, invoices, payments,
 │                                  #   expenses, reports, notifications (planned)
 └── test/

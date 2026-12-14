@@ -1,0 +1,52 @@
+import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import { Idempotent } from "@nestjs/idempotency";
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse } from "@nestjs/swagger";
+import { CurrentOwner, uuid } from "@/core/http/index.js";
+import { toClientResponse } from "./clients.mapper.js";
+import {
+  type ClientResponse,
+  clientResponseSchema,
+  type CreateClientRequest,
+  createClientRequestSchema,
+  type UpdateClientRequest,
+  updateClientRequestSchema,
+} from "./clients.schemas.js";
+import { ClientsService } from "./clients.service.js";
+
+@Controller("clients")
+@ApiBearerAuth("access-token")
+export class ClientsController {
+  constructor(private readonly clientsService: ClientsService) {}
+
+  @Post()
+  @Idempotent()
+  @ApiCreatedResponse({ standardSchema: clientResponseSchema })
+  async createClient(
+    @CurrentOwner() ownerId: string,
+    @Body({ schema: createClientRequestSchema }) body: CreateClientRequest,
+  ): Promise<ClientResponse> {
+    const client = await this.clientsService.create(ownerId, body);
+    return toClientResponse(client);
+  }
+
+  @Get(":id")
+  @ApiOkResponse({ standardSchema: clientResponseSchema })
+  async getClient(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) clientId: string,
+  ): Promise<ClientResponse> {
+    const client = await this.clientsService.getForOwner(ownerId, clientId);
+    return toClientResponse(client);
+  }
+
+  @Patch(":id")
+  @ApiOkResponse({ standardSchema: clientResponseSchema })
+  async updateClient(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) clientId: string,
+    @Body({ schema: updateClientRequestSchema }) body: UpdateClientRequest,
+  ): Promise<ClientResponse> {
+    const client = await this.clientsService.update(ownerId, clientId, body);
+    return toClientResponse(client);
+  }
+}
