@@ -5,8 +5,9 @@ import { isUniqueViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
 import { isEmailVerified } from "./domain/email-verification.js";
+import type { AuthProvider } from "./domain/identity.js";
 import { UsersRepository } from "./users.repository.js";
-import type { UserRow } from "./users.tables.js";
+import type { UserIdentityRow, UserRow } from "./users.tables.js";
 
 export interface SenderAddress {
   line1: string | null;
@@ -34,6 +35,27 @@ export interface NewPasswordUser {
   name: string;
   timezone?: string;
   passwordHash: string;
+}
+
+export interface ProviderIdentity {
+  provider: AuthProvider;
+  subject: string;
+  /** The email the provider gave, kept for support (TRD §4.3). */
+  email: string | null;
+}
+
+export interface NewProviderUser {
+  email: string;
+  name: string;
+  identity: ProviderIdentity;
+}
+
+/**
+ * The identity a new provider user was to get is already linked to another user (a concurrent
+ * callback won). The transaction rolls back; the caller decides again (TRD §9 row 16).
+ */
+export class ProviderIdentityTakenError extends Error {
+  override readonly name = "ProviderIdentityTakenError";
 }
 
 const EMAIL_UNIQUE_CONSTRAINT = "users_email_key";
@@ -69,6 +91,44 @@ export class UsersService {
       if (isUniqueViolation(err, EMAIL_UNIQUE_CONSTRAINT)) return null;
       throw err;
     }
+  }
+
+  /** The link of `(provider, subject)`, or `null`. */
+  async findIdentity(provider: AuthProvider, subject: string): Promise<UserIdentityRow | null> {
+    return this.usersRepository.findIdentity(provider, subject);
+  }
+
+  /**
+   * Creates a user from a provider sign-in, verified at `verifiedAt` and without a password, and
+   * links the identity, in one transaction (TRD §5.1, §5.2). Throws on a unique violation (the
+   * email or the identity was taken meanwhile) and `ProviderIdentityTakenError`: the caller
+   * decides again.
+   */
+  async createFromProvider(
+    { email, name, identity }: NewProviderUser,
+    verifiedAt: Date,
+  ): Promise<UserRow> {
+    return this.db.transaction(async (tx) => {
+      const user = await this.usersRepository.insert(tx, {
+        email,
+        name,
+        passwordHash: null,
+        emailVerifiedAt: verifiedAt,
+      });
+      const linked = await this.usersRepository.linkIdentity(tx, { ...identity, userId: user.id });
+      if (linked.userId !== user.id) throw new ProviderIdentityTakenError();
+      return user;
+    });
+  }
+
+  /**
+   * Links the identity to the user. A concurrent link of the same identity is absorbed
+   * (`ON CONFLICT DO NOTHING` + reload): the row returned says who holds it.
+   */
+  async linkIdentity(userId: string, identity: ProviderIdentity): Promise<UserIdentityRow> {
+    return this.db.transaction((tx) =>
+      this.usersRepository.linkIdentity(tx, { ...identity, userId }),
+    );
   }
 
   async updatePasswordHash(id: string, hash: string): Promise<void> {

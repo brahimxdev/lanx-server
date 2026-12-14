@@ -12,6 +12,7 @@ import { mailQueue, type MailQueue } from "@/core/mail/mail.queue.js";
 import { getProducerToken } from "@/core/queues/index.js";
 import { Clock } from "@/core/time/index.js";
 import { AuthModule } from "@/modules/auth/auth.module.js";
+import type { AuthConfig } from "@/config/index.js";
 import type { FilesService } from "@/modules/files/files.service.js";
 import { UsersModule } from "@/modules/users/users.module.js";
 import { UsersRepository } from "@/modules/users/users.repository.js";
@@ -42,7 +43,8 @@ export const createAuthTestApp = async (
   {
     hasher = TEST_PASSWORD_HASHER,
     controllers = [],
-  }: { hasher?: PasswordHasher; controllers?: Type[] } = {},
+    authConfig = {},
+  }: { hasher?: PasswordHasher; controllers?: Type[]; authConfig?: Partial<AuthConfig> } = {},
 ): Promise<AuthTestApp> => {
   const mailProducer = new FakeQueueProducer<MailQueue>();
   const clock = new FakeClock();
@@ -76,7 +78,7 @@ export const createAuthTestApp = async (
   const moduleRef = await Test.createTestingModule({
     imports: [
       testDatabaseModule(db),
-      testAuthConfigModule(),
+      testAuthConfigModule(authConfig),
       testRedisConfigModule(),
       TestClockModule,
       HttpCoreModule,

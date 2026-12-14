@@ -17,7 +17,7 @@ export const TEST_APP_CONFIG = {
 
 /**
  * The parts of `authConfig` the auth module reads, with a test-only secret. Cast like
- * `testRedisConfigModule`: the rest (OIDC, link TTLs) arrives with the tickets that read it.
+ * `testRedisConfigModule`: the rest arrives with the tickets that read it.
  */
 export const TEST_AUTH_CONFIG = {
   jwtSecret: "test-only-jwt-secret-of-at-least-32-chars",
@@ -37,6 +37,10 @@ export const TEST_AUTH_CONFIG = {
   refreshCsrfHeader: { name: "x-requested-with", value: "lanx" },
   emailVerificationTtl: "24h",
   passwordResetTtl: "30m",
+  oidc: {
+    google: { clientId: "test-google-client", clientSecret: "test-google-secret" },
+    github: { clientId: "test-github-client", clientSecret: "test-github-secret" },
+  },
   frontEndUrls: {
     signIn: "http://localhost:3001/sign-in",
     forgotPassword: "http://localhost:3001/forgot-password",
@@ -47,14 +51,14 @@ export const TEST_AUTH_CONFIG = {
 } as unknown as AuthConfig;
 
 /** Stands in for `AppConfigModule` where only the auth and app settings are needed. */
-export const testAuthConfigModule = (): DynamicModule => {
+export const testAuthConfigModule = (overrides: Partial<AuthConfig> = {}): DynamicModule => {
   @Module({})
   class TestAuthConfigModule {}
   return {
     module: TestAuthConfigModule,
     global: true,
     providers: [
-      { provide: authConfig.KEY, useValue: TEST_AUTH_CONFIG },
+      { provide: authConfig.KEY, useValue: { ...TEST_AUTH_CONFIG, ...overrides } },
       { provide: appConfig.KEY, useValue: TEST_APP_CONFIG },
     ],
     exports: [authConfig.KEY, appConfig.KEY],

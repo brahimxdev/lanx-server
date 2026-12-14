@@ -21,4 +21,21 @@ export const AuthErrors = defineModuleErrors("AUTH", {
     title: "Password not set",
     detail: "Your account has no password. Use password reset to set one.",
   },
+  // The three below only reach the web app as a lowercase `error` on the OIDC redirect (TRD §6).
+  AUTH_OIDC_EMAIL_UNVERIFIED: {
+    status: 403,
+    title: "Provider email not verified",
+    detail: "Your provider account has no verified email address.",
+  },
+  AUTH_OIDC_ACCOUNT_NOT_LINKABLE: {
+    status: 403,
+    title: "Account not linkable",
+    detail:
+      "An account with this email exists. Sign in with your password and verify your email first.",
+  },
+  AUTH_OIDC_FAILED: {
+    status: 502,
+    title: "Provider sign-in failed",
+    detail: "Signing in with the provider failed. Try again.",
+  },
 });

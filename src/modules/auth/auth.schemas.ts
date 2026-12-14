@@ -101,3 +101,26 @@ export const changePasswordRequestSchema = z.strictObject({
   newPassword: password,
 });
 export type ChangePasswordRequest = z.infer<typeof changePasswordRequestSchema>;
+
+/** The package's `safeRedirectPath` cap. */
+const REDIRECT_MAX_LENGTH = 2048;
+
+/**
+ * A path on the web app, never a URL: starts with one `/`, no backslash, printable ASCII only
+ * (the package's own `safeRedirectPath` rule, checked here so a bad one is a `422`).
+ */
+export const relativePath = z
+  .string()
+  .max(REDIRECT_MAX_LENGTH)
+  .regex(/^\/(?!\/)[\x21-\x7e]*$/, "Must be a relative path")
+  .refine((value) => !value.includes("\\"), "Must be a relative path");
+
+/** `GET /auth/oidc/:provider/login`. Not strict: a browser may carry other parameters. */
+export const oidcLoginQuerySchema = z.object({ redirectTo: relativePath.optional() });
+export type OidcLoginQuery = z.infer<typeof oidcLoginQuerySchema>;
+
+/** `GET /auth/oidc/complete`. A bad `redirectTo` is dropped: a browser is on this URL. */
+export const oidcCompleteQuerySchema = z.object({
+  redirectTo: relativePath.optional().catch(undefined),
+});
+export type OidcCompleteQuery = z.infer<typeof oidcCompleteQuerySchema>;
