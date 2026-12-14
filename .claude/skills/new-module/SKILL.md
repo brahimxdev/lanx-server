@@ -10,8 +10,8 @@ Module: **$ARGUMENTS** (plural kebab-case, like `clients` or `invoices`). The sc
 
 ## 0. Check first
 
-- Read the feature TRD §4 (tables), §5 (state machine), §6 (API) and §7 (events and jobs). Create only the files those sections need. Per 04: leave out files the module doesn't need, and never invent new kinds of file.
-- If `src/modules/$ARGUMENTS/` already exists, stop: extend it instead. (`users` exists as `users.tables.ts` only, so add the missing files around it and don't recreate the table.)
+- Read the feature TRD §4 (tables), §5 (state machine), §6 (API) and §7 (events and jobs). Only those sections: `grep -n '^## ' trd.md`, then Read the ranges. Create only the files those sections need. Per 04: leave out files the module doesn't need, and never invent new kinds of file.
+- If `src/modules/$ARGUMENTS/` already exists, stop: extend it instead.
 - `src/modules/files/` is the source of truth. The files in `templates/` are a starting point. If a template and Files disagree, follow Files and fix the template.
 
 ## 1. Names

@@ -20,27 +20,26 @@ Before editing anything, put the work on its own branch (04-code-conventions "Br
 
 If the ticket's branch already exists, switch to it instead of making a new one.
 
-## 1. Load context, in this order
+## 1. Load context: lean, in this order
 
-1. `AGENTS.md`: ESM (`.js` imports, `import.meta.dirname`), Vitest (`vi.fn()`), a newer NestJS than your training data, first-party `@nestjs/*` packages before any other library.
-2. The ticket. Check **Depends on**: every listed ticket must be `Done`. If one isn't, stop and say so.
-3. The TRD sections the ticket links (and §9 and §10 for the rows it covers).
-4. The foundation docs it touches. Always `04-code-conventions` and `11-testing-strategy`. Add `05-api-design` for endpoints, `06-data-model` for tables, `07-domain-workflows` for state, `08-security` for anything with owner or public access, and `09-events-and-jobs` for events and queues.
-5. The matching code in `src/modules/files/`, the reference implementation. Before writing each kind of file, open its Files counterpart and copy its shape:
+`AGENTS.md` is already in context, so don't re-read it.
 
-   | Writing | Read first |
-   |---|---|
-   | table / enum | `files.tables.ts`, `domain/file-status.ts` (`as const` arrays) |
-   | repository | `files.repository.ts` (executor first on writes, last on reads; `ForOwner` names; `// system`) |
-   | domain / state machine | `domain/file-status.ts` + `__tests__/file-status.spec.ts` |
-   | service | `files.service.ts` (transactions, `assertTransition`, conditional update → reload → pick error, `DomainEvents.add(tx, …)`) |
-   | controller / schemas / mapper | `files.controller.ts`, `files.schemas.ts`, `files.mapper.ts` |
-   | errors / events | `files.errors.ts`, `files.events.ts` |
-   | queue / processor / handler / scheduler | `files.queue.ts`, `files.processors.ts`, `files.handlers.ts`, `files.scheduler.ts`, `files-worker.module.ts` |
-   | integration test | `__tests__/files.read.int.spec.ts`, `test/factories/`, `test/fakes/` |
-
+1. The ticket. Check **Depends on**: every listed ticket must be `Done`. If one isn't, stop and say so.
+2. `docs/foundation/00-rules-digest.md`: the hard rules from 04–11 on one page. It replaces reading 04 and 11 in full.
+3. The TRD: **only the sections the ticket links**, plus the §9 and §10 rows it covers. Run `grep -n '^##' trd.md`, then Read with `offset`/`limit`. Never read a whole TRD. For a Done feature you depend on, read its `summary.md`, not its TRD.
+4. Foundation docs: only a specific section the digest points to or the ticket links (`05` endpoints, `06` tables, `07` state, `08` access, `09` events and jobs). Same grep-then-range approach.
+5. Code shape: the skeleton for each file kind is in `.claude/skills/new-module/templates/*.tmpl` (table, repository, service with transaction + `assertTransition` + `DomainEvents`, controller, schemas, mapper, errors, events, domain status, int spec). Read only the templates for the files you're writing. For something the templates don't cover, `grep -n` the reference and read just that function:
+   - CRUD, list, search, cursor pagination, archive/restore, ownership suite: `src/modules/clients/`
+   - queue, processor, handler, scheduler, worker module, presigned URLs: `src/modules/files/`
+   - test helpers: `ls test/factories test/fakes`, and open only the one you need.
 6. If the ticket needs something marked **Planned** in the foundation, the ticket builds it first, to the foundation's spec, in `core/`. Never code against it as though it exists.
 7. If the ticket creates a new module, run the `new-module` skill first, or follow its checklist.
+
+**Reading discipline** (context is the budget):
+- Use the Read tool, not `cat`/`sed`/`for f in …; do cat` dumps. Never concatenate several files into one output.
+- Cap searches: `grep -rn … | head -30`, `find … | head`. Exclude `node_modules`, `dist`, `*.tsbuildinfo` and lockfiles.
+- Don't re-read a file you just wrote or edited, or one already read this session.
+- Read `node_modules/@nestjs/*` type definitions with `grep -n` for the symbol, never whole `.d.ts`/`.js` files.
 
 ## 2. Plan briefly
 
@@ -48,18 +47,7 @@ Before editing, write a short plan in chat: the files to create or change, the m
 
 ## 3. Build
 
-Hard rules (from 04, 05, 09 and 11):
-- Controllers route, validate (`@Body({ schema })`, `@Param("id", { schema: uuid })`), take `@CurrentOwner()`, call **one** service method and map with the mapper. No logic, DB access or transactions.
-- Services own transactions and enforce ownership and transitions. They throw `AppException` with module or platform codes, and never raw `Error`s for expected failures.
-- Repositories hold all Drizzle code and return rows or `null`. Owner-scoped methods take `ownerId`.
-- Domain code is pure, with no DI or I/O, and keeps its constants next to it.
-- Use the injected `Clock`, never `new Date()` in services.
-- Outbox events are written inside the same transaction as the state change. Handlers and processors are idempotent.
-- Jobs are enqueued with an idempotency key (`QueueProducer`).
-- Config goes through `src/config/<name>.config.ts` (Zod + `registerAs`), never `process.env` elsewhere. New env vars go in `.env.example`.
-- Money is integer minor units through `core/money`.
-- No default exports. Use the `@/` alias across top-level folders and relative `.js` paths within a module.
-- Never log tokens, signed URLs, passwords, secrets or file contents.
+Follow the hard rules in `00-rules-digest.md` (layers, ESM, config, errors, logging, money, outbox, jobs).
 
 Migrations (when tables change):
 1. Edit `<module>.tables.ts` and make sure `src/core/database/schema.ts` re-exports it.
@@ -79,15 +67,17 @@ Write the tests listed in the ticket, plus the standing ones from 11 that apply:
   - one test per §9 row the ticket covers
 - **E2E** only when the ticket says so.
 
-Run, and fix until green:
+While iterating, run **only the spec you're working on** (`npx vitest run --config ./vitest.config.int.ts src/modules/x/__tests__/x.create.int.spec.ts --reporter=dot`). Run the full suites once at the end, with quiet output:
 
 ```bash
-npm run lint
-npx tsc --noEmit
-npm test
-npm run test:int     # needs Docker for Testcontainers
-npm run test:e2e     # only if the ticket has e2e tests; needs .env
+npm run lint 2>&1 | tail -20
+npx tsc --noEmit --pretty false 2>&1 | head -40
+npm test -- --reporter=dot 2>&1 | tail -40
+npm run test:int -- --reporter=dot 2>&1 | tail -40   # needs Docker for Testcontainers
+npm run test:e2e -- --reporter=dot 2>&1 | tail -40   # only if the ticket has e2e tests; needs .env
 ```
+
+On a failure, rerun just the failing file for the full error, not the whole suite.
 
 If a command can't run here (no Docker, no `.env`), say so plainly. Don't claim it passed.
 

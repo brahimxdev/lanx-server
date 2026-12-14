@@ -8,18 +8,20 @@ argument-hint: "<NN or feature name, e.g. 02 or authentication>"
 
 You are writing `docs/features/NN-<feature>/trd.md` and its `tickets/` for **$ARGUMENTS**. The TRD is written just before the feature is built and must let an agent build each ticket without guessing. Write docs only: no code in this skill.
 
-## 1. Gather context (read, don't skim)
+## 1. Gather context (read closely, but only what's relevant)
+
+Context budget: find sections with `grep -n '^##' <file>` and Read the ranges you need. Never read a whole 30–70 KB TRD or dump several files with `cat`. For Done features, read `docs/features/NN-*/summary.md` (status, deferred items, consumer guide) instead of their TRD.
 
 1. `docs/README.md`: rules, "Built vs planned", workflow.
 2. `docs/roadmap.md`: find the feature's row. Note **Depends on**, **Delivers** and **Notes**, and the "Cross-cutting work" table (things this feature must build in `core/`).
 3. Check every dependency is actually built: its roadmap status is Done and the module exists under `src/modules/`. If one isn't, stop and tell the user.
 4. `docs/features/00-platform-setup/trd.md` §4 "Not yet built": platform gaps assigned to this feature become part of its scope.
 5. Other TRDs for items **deferred to this feature** (`grep -rn "<NN>\|<Feature name>" docs/features/`). Files deferred the rate limit, `Idempotency-Key` and the auth guard to 02, for example.
-6. The foundation docs the feature touches. Always: `04-code-conventions`, `05-api-design`, `06-data-model`, `11-testing-strategy`. Usually: `07-domain-workflows` (state machines), `08-security`, `09-events-and-jobs`, `10-integrations`. Read the sections about this feature closely: they often already fix tables, transitions, events and open questions.
-7. `docs/decisions/`: ADRs that constrain the feature.
-8. `docs/features/01-files/trd.md` and two of its tickets: the bar for detail and tone.
-9. The code the feature builds on (`src/core/**`, existing tables), so the TRD cites what really exists. When docs and code disagree, the code is right: note the doc fix in §14.
-10. `AGENTS.md`: before choosing any library, check the first-party `@nestjs/*` packages and `https://docs.nestjs.com/llms.txt`.
+6. `docs/foundation/00-rules-digest.md`, then the foundation sections that mention this feature: `grep -n -i '<feature or entity>' docs/foundation/*.md | head -40`, and read those sections closely. They often already fix tables, transitions, events and open questions. Open other foundation sections only when the TRD has to cite them.
+7. `docs/decisions/`: ADR titles first (`ls`), then only the ADRs that constrain the feature.
+8. The bar for detail and tone: the latest TRD's headings (`grep -n '^#' docs/features/03-*/trd.md`), one of its sections, and one of its tickets. Not the whole document.
+9. The code the feature builds on (`src/core/**`, existing tables), so the TRD cites what really exists. List exports with `grep -n '^export'` rather than reading whole files. When docs and code disagree, the code is right: note the doc fix in §14.
+10. Before choosing any library, check the first-party `@nestjs/*` packages in `AGENTS.md` (already in context) and `https://docs.nestjs.com/llms.txt`.
 
 ## 2. Settle decisions before writing
 

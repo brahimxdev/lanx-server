@@ -205,81 +205,13 @@ throw new AppException(PlatformErrors.NOT_FOUND, { detail: "Invoice not found." 
 
 ## Branches, commits and PRs
 
-### Types and scopes
+- **Types:** `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `perf`. **Scope:** the module (`auth`, `users`, `files`, `clients`, …) or an area (`core`, `outbox`, `deps`, `readme`, `bruno`, `docker`). If a change is spread evenly across modules, use the area they share.
+- **Branch:** one per ticket, cut from an up-to-date `main`, named `<type>/<scope>/<task>` (kebab-case task, no ticket number), e.g. `feat/auth/sign-up`. All three parts are always present: `feat/auth` would block every `feat/auth/*` ref. Rebase on `main` (no merge commits), keep it short-lived, and stack only when blocked. Never commit to `main`.
+- **Commit:** Conventional Commits `<type>(<scope>): <subject>`, with the same type and scope as the branch. The subject is imperative, lowercase, at most 72 characters, with no period. The body says why and names the ticket.
+- **PR:** one ticket per PR. The description links the ticket file, and the title uses the commit format. Squash-merge, then delete the branch. Update any docs the change makes outdated in the same PR.
 
-Branches and commits share one vocabulary:
+## Code style
 
-- **Type:** `feat` (new behaviour), `fix` (a bug), `refactor` (no behaviour change), `test` (tests only), `docs` (docs only), `chore` (tooling, dependencies, collections), `perf` (faster, same behaviour).
-- **Scope:** the module (`src/modules/<name>`: `auth`, `users`, `files`, `clients`, `projects`, `invoices`, `payments`, …) or an area (`core`, `outbox`, `deps`, `readme`, `bruno`, `docker`). Use the module the change is mostly about. If it is spread evenly across several, use the area they share, such as `core`.
-
-### Branches
-
-- One branch per ticket, or per piece of work when there is no ticket, cut from an up-to-date `main`.
-- Name it `<type>/<scope>/<task>`, where `<task>` names the specific job in kebab-case. No ticket numbers:
-
-  ```
-  feat/auth/sign-up
-  feat/auth/sign-in
-  feat/auth/refresh-tokens
-  feat/files/private-upload
-  feat/files/generate-download-url
-  fix/auth/refresh-token-expiration
-  refactor/projects/project-service
-  test/invoices/invoice-service
-  ```
-
-- The branch's type and scope match its commit's: `feat/auth/sign-up` gives `feat(auth): implement sign-up`.
-- Every branch has all three parts. Git can't hold `feat/auth` next to `feat/auth/sign-up` (a ref can't be both a file and a folder), so a branch named only `<type>/<scope>` blocks every other branch under it.
-- Keep branches short-lived: rebase on `main` while you work (no merge commits from `main`), and merge within a day or two.
-- When a ticket depends on another one, wait for that one to merge and branch from `main` afterwards. Branching off an unmerged ticket branch (stacking) is only for when you're blocked, and it is rebased onto `main` as soon as its parent merges.
-- Never commit straight to `main`.
-
-### Commits
-
-Conventional Commits: `<type>(<scope>): <subject>`.
-
-- The subject is imperative and lowercase ("add", "implement", "handle", not "added" or "adds"), at most 72 characters, with no trailing period.
-- The body, when there is one, says why, and names the ticket the commit belongs to.
-
-```
-feat(auth): implement email verification
-feat(files): add private file upload support
-feat(invoices): implement invoice generation
-feat(payments): integrate payment processing
-fix(files): handle failed presigned uploads
-fix(outbox): prevent duplicate event processing
-refactor(projects): extract project validation logic
-test(auth): add refresh token integration tests
-docs(readme): document local development setup
-chore(deps): update nestjs dependencies
-```
-
-### Pull requests
-
-- One ticket per PR. Branch names carry no ticket number, so the PR description is where the ticket is linked: it links the ticket file.
-- The PR title follows the commit format. Squash-merge, so each ticket becomes one Conventional Commit on `main`, and delete the branch afterwards.
-- Docs that the change makes outdated are updated **in the same PR**.
-
-## TypeScript & Code Style
-
-- Prefer arrow functions for callbacks, inline functions, and standalone function expressions.
-- Use standard method declarations for NestJS controller handlers, service methods, lifecycle hooks, guards, interceptors, pipes, filters, and other framework-integrated class methods.
-- Prioritize readability, consistency, maintainability, and simplicity over clever or overly abstract implementations.
-- Keep functions and methods focused on a single responsibility.
-- Use semantic, descriptive names for variables, functions, methods, classes, interfaces, types, and files.
-- Avoid vague names, unnecessary abbreviations, deeply nested logic, and overly complex functions.
-- Follow established NestJS and TypeScript conventions.
-- Avoid unnecessary abstractions, premature optimization, and duplicated logic.
-- Prefer explicit types and strong type safety. Avoid `any` unless absolutely necessary and justified.
-- Use async/await for asynchronous operations and handle errors appropriately.
-- Maintain consistency with the existing project architecture and patterns.
-
-## Comments & Documentation
-
-- Write self-explanatory code through meaningful naming and straightforward implementation.
-- Avoid redundant comments that merely restate what the code already communicates.
-- Add comments only when necessary to explain intent, non-obvious decisions, complex logic, workarounds, or important constraints.
-- When adding comments, explain why something is done rather than simply describing what the code does.
-- Keep comments concise, relevant, and up to date.
-- Do not use comments as a substitute for refactoring unclear or overly complicated code.
-- Add documentation for public APIs, complex business rules, and non-obvious architectural decisions where appropriate.
+- Arrow functions for callbacks and standalone function expressions. Method declarations for Nest-integrated class methods (handlers, service methods, hooks, guards, pipes, filters).
+- No `any` without a justification. Keep to the existing architecture: no new abstractions without a reason.
+- Comments explain *why* (intent, constraints, workarounds), never restate the code.
