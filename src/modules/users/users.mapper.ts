@@ -1,5 +1,10 @@
-import type { UserResponse } from "./users.schemas.js";
-import type { UserRow } from "./users.tables.js";
+import type { BusinessProfilePatch } from "./users.repository.js";
+import type {
+  BusinessProfileResponse,
+  UpdateBusinessProfileRequest,
+  UserResponse,
+} from "./users.schemas.js";
+import type { BusinessProfileRow, UserRow } from "./users.tables.js";
 
 /** The public shape of a user. `password_hash` is never mapped: `hasPassword` is derived from it. */
 export const toUserResponse = (row: UserRow, avatarUrl: string | null): UserResponse => ({
@@ -14,3 +19,39 @@ export const toUserResponse = (row: UserRow, avatarUrl: string | null): UserResp
   avatarFileId: row.avatarFileId,
   createdAt: row.createdAt.toISOString(),
 });
+
+/** The business profile, or every field `null` (and `updatedAt: null`) before the first `PATCH`. */
+export const toBusinessProfileResponse = (
+  row: BusinessProfileRow | null,
+  logoUrl: string | null,
+): BusinessProfileResponse => ({
+  businessName: row?.businessName ?? null,
+  legalName: row?.legalName ?? null,
+  taxId: row?.taxId ?? null,
+  addressLine1: row?.addressLine1 ?? null,
+  addressLine2: row?.addressLine2 ?? null,
+  city: row?.city ?? null,
+  region: row?.region ?? null,
+  postalCode: row?.postalCode ?? null,
+  country: row?.country ?? null,
+  phone: row?.phone ?? null,
+  website: row?.website ?? null,
+  logoUrl,
+  logoFileId: row?.logoFileId ?? null,
+  updatedAt: row?.updatedAt.toISOString() ?? null,
+});
+
+/**
+ * The text columns of a `PATCH /me/business` body, for `upsertBusinessProfile`. Only the fields
+ * present are set; `""` (after the schema's trim) is stored as `null`. `logoFileId` is handled
+ * apart, through `setLogo`.
+ */
+export const toBusinessProfilePatch = ({
+  logoFileId: _logo,
+  ...fields
+}: UpdateBusinessProfileRequest): BusinessProfilePatch =>
+  Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, value === "" ? null : value]),
+  ) as BusinessProfilePatch;

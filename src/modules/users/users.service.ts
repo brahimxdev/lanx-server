@@ -6,9 +6,10 @@ import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
 import { isEmailVerified } from "./domain/email-verification.js";
 import type { AuthProvider } from "./domain/identity.js";
+import { toBusinessProfilePatch } from "./users.mapper.js";
 import { type UserProfilePatch, UsersRepository } from "./users.repository.js";
-import type { UpdateProfileRequest } from "./users.schemas.js";
-import type { UserIdentityRow, UserRow } from "./users.tables.js";
+import type { UpdateBusinessProfileRequest, UpdateProfileRequest } from "./users.schemas.js";
+import type { BusinessProfileRow, UserIdentityRow, UserRow } from "./users.tables.js";
 
 export interface SenderAddress {
   line1: string | null;
@@ -35,6 +36,12 @@ export interface SenderProfile {
 export interface UserProfile {
   user: UserRow;
   avatarUrl: string | null;
+}
+
+/** The business profile (`null` before the first `PATCH`) with its logo's public URL. */
+export interface BusinessProfile {
+  profile: BusinessProfileRow | null;
+  logoUrl: string | null;
 }
 
 export interface NewPasswordUser {
@@ -214,6 +221,57 @@ export class UsersService {
     return { user, avatarUrl: await this.avatarUrlFor(user) };
   }
 
+  async getBusinessProfile(ownerId: string): Promise<BusinessProfile> {
+    const profile = await this.usersRepository.findBusinessProfile(ownerId);
+    return { profile, logoUrl: await this.logoUrlFor(ownerId, profile) };
+  }
+
+  /**
+   * Upserts the business profile and changes the logo in one transaction (TRD §6). The upsert
+   * creates the row on the first call and otherwise sets only the fields given; it also locks the
+   * row, so the logo read after it is current. The logo follows the avatar pattern: claim the new
+   * file, `setLogo`, release the one it replaced; a claim error rolls everything back (§9 row 25).
+   */
+  async updateBusinessProfile(
+    ownerId: string,
+    body: UpdateBusinessProfileRequest,
+  ): Promise<BusinessProfile> {
+    const { logoFileId } = body;
+    const profile = await this.db.transaction(async (tx) => {
+      const current = await this.usersRepository.upsertBusinessProfile(
+        tx,
+        ownerId,
+        toBusinessProfilePatch(body),
+      );
+
+      if (logoFileId !== undefined && logoFileId !== current.logoFileId) {
+        if (logoFileId !== null) {
+          await this.filesService.claim(tx, {
+            ownerId,
+            fileId: logoFileId,
+            purpose: "logo",
+            ref: { type: "user_logo", id: ownerId },
+          });
+        }
+        const { previousFileId } = await this.usersRepository.setLogo(tx, ownerId, logoFileId);
+        if (previousFileId && previousFileId !== logoFileId) {
+          await this.filesService.release(tx, { ownerId, fileId: previousFileId });
+        }
+        return this.usersRepository.findBusinessProfile(ownerId, tx);
+      }
+      return current;
+    });
+    return { profile, logoUrl: await this.logoUrlFor(ownerId, profile) };
+  }
+
+  private async logoUrlFor(
+    ownerId: string,
+    profile: Pick<BusinessProfileRow, "logoFileId"> | null,
+  ): Promise<string | null> {
+    if (!profile?.logoFileId) return null;
+    return this.filesService.publicUrlFor(ownerId, profile.logoFileId);
+  }
+
   async getTimezone(ownerId: string): Promise<string> {
     return (await this.getById(ownerId)).timezone;
   }
@@ -239,7 +297,7 @@ export class UsersService {
         postalCode: business?.postalCode ?? null,
         country: business?.country ?? null,
       },
-      logoUrl: logoFileId ? await this.filesService.publicUrlFor(ownerId, logoFileId) : null,
+      logoUrl: await this.logoUrlFor(ownerId, { logoFileId }),
       logoFileId,
     };
   }
