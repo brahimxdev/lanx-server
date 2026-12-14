@@ -47,7 +47,7 @@ export interface CreatedUpload {
   upload: StorageSignedUpload;
 }
 
-/** A signed GET for a private file. Never store or log the URL. */
+// Never store or log the URL.
 export interface SignedDownload {
   url: string;
   expiresAt: Date;
@@ -83,7 +83,6 @@ export class FilesService {
     private readonly events: DomainEvents,
   ) {}
 
-  //  Records a `pending` upload and returns a presigned PUT to its staging key
   async createUpload(ownerId: string, input: CreateUploadRequest): Promise<CreatedUpload> {
     const { purpose, sizeBytes } = input;
     if (!isUploadable(purpose)) throw new AppException(FilesErrors.FILE_PURPOSE_NOT_UPLOADABLE);
@@ -151,7 +150,6 @@ export class FilesService {
     };
   }
 
-  // Confirms the browser's upload
   async completeUpload(ownerId: string, fileId: string): Promise<FileRow> {
     const file = await this.getOwnedFile(ownerId, fileId);
     if (isUploadCompleted(file.status)) return file;
@@ -217,17 +215,12 @@ export class FilesService {
     return { url, expiresAt };
   }
 
-  /** The CDN URL of a public, `ready` file (avatars, logos) for another module's DTO; otherwise `null`. */
   async publicUrlFor(ownerId: string, fileId: string): Promise<string | null> {
     const file = await this.getOwnedFile(ownerId, fileId);
     return publicUrlOf(file, this.storageConfig.buckets.public.baseUrl);
   }
 
-  /**
-   * Attaches a `ready` file to the caller's record. Call it inside the transaction that stores
-   * the `file_id`, so both commit or roll back together. Claiming it again for the same record
-   * is a no-op.
-   */
+  // Call inside the transaction that stores the file_id, so both commit or roll back together.
   async claim(tx: Transaction, { ownerId, fileId, purpose, ref }: ClaimFileArgs): Promise<void> {
     const claimed = await this.filesRepository.claimForOwner(
       tx,
@@ -250,10 +243,7 @@ export class FilesService {
     throw new AppException(FilesErrors.FILE_ALREADY_ATTACHED);
   }
 
-  /**
-   * Deletes a file the caller's record no longer uses. Call it inside the transaction that
-   * clears or replaces the `file_id`. Releasing a deleted file is a no-op.
-   */
+  // Call inside the transaction that clears or replaces the file_id.
   async release(tx: Transaction, { ownerId, fileId }: ReleaseFileArgs): Promise<void> {
     const deleted = await this.filesRepository.markDeletedForOwner(
       tx,
@@ -272,7 +262,6 @@ export class FilesService {
     assertTransition(file.status, "delete");
   }
 
-  /** Soft-deletes an unattached file. Attached files are removed through their owning record. */
   async deleteFile(ownerId: string, fileId: string): Promise<void> {
     const deleted = await this.filesRepository.markDeletedForOwner(
       this.db,
@@ -316,7 +305,7 @@ export class FilesService {
     }
   }
 
-  /** Rejects the row before deleting its object, so the row never points at a missing one. */
+  // Reject the row before deleting its object, so the row never points at a missing one.
   private async rejectMismatchedUpload(fileId: string, stagedKey: string): Promise<void> {
     const rejected = await this.filesRepository.updateStatus(this.db, fileId, ["pending"], {
       status: "rejected",

@@ -10,7 +10,6 @@ type RefreshCookieConfig = Pick<
   | "refreshCookieSameSite"
 >;
 
-/** Host-only (no `Domain`), scoped to the auth routes, never readable from script (TRD §6). */
 const attributes = (auth: RefreshCookieConfig) => ({
   httpOnly: true,
   secure: auth.refreshCookieSecure,
@@ -30,10 +29,7 @@ export const setRefreshCookie = (
   });
 };
 
-/**
- * Same name, path and attributes, empty and `Max-Age=0`. Not `res.clearCookie()`: that sends only
- * an `Expires` in 1970, and the TRD asks for `Max-Age=0`.
- */
+// Not res.clearCookie(): that sends only an Expires in 1970, and the TRD asks for Max-Age=0.
 export const clearRefreshCookie = (res: NodeResponse, auth: RefreshCookieConfig): void => {
   res.cookie(auth.refreshCookieName, "", { ...attributes(auth), maxAge: 0 });
 };

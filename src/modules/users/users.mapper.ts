@@ -7,7 +7,7 @@ import type {
 } from "./users.schemas.js";
 import type { BusinessProfileRow, UserRow } from "./users.tables.js";
 
-/** The public shape of a user. `password_hash` is never mapped: `hasPassword` is derived from it. */
+// password_hash is never mapped.
 export const toUserResponse = (row: UserRow, avatarUrl: string | null): UserResponse => ({
   id: row.id,
   email: row.email,
@@ -22,7 +22,6 @@ export const toUserResponse = (row: UserRow, avatarUrl: string | null): UserResp
   createdAt: row.createdAt.toISOString(),
 });
 
-/** The business profile, or every field `null` (and `updatedAt: null`) before the first `PATCH`. */
 export const toBusinessProfileResponse = (
   row: BusinessProfileRow | null,
   logoUrl: string | null,
@@ -46,14 +45,7 @@ export const toBusinessProfileResponse = (
   updatedAt: row?.updatedAt.toISOString() ?? null,
 });
 
-/**
- * The text columns of a `PATCH /me/business` body, for `upsertBusinessProfile`. Only the fields
- * present are set; `""` (after the schema's trim) is stored as `null`. `logoFileId` is handled
- * apart, through `setLogo`.
- *
- * Choosing a profession other than `other` (or clearing it) clears `professionOther` too, unless
- * the body sets it: then `business_profiles_profession_other_check` refuses the pair.
- */
+// A profession other than "other" clears professionOther unless the body sets it; then the DB check refuses the pair.
 export const toBusinessProfilePatch = ({
   logoFileId: _logo,
   ...fields

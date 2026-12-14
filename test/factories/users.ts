@@ -9,7 +9,6 @@ import {
   users,
 } from "@/modules/users/users.tables.js";
 
-/** An unverified user without a password, unless `overrides` says otherwise. */
 export const insertUser = async (
   db: DbExecutor,
   overrides: Partial<NewUserRow> = {},
@@ -29,7 +28,6 @@ export const insertUser = async (
   return user;
 };
 
-/** A user whose email is verified. */
 export const insertVerifiedUser = async (
   db: DbExecutor,
   overrides: Partial<NewUserRow> = {},

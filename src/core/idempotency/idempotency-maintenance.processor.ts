@@ -21,7 +21,6 @@ export class IdempotencyMaintenanceProcessor extends QueueProcessor<IdempotencyM
     super();
   }
 
-  /** Deletes expired keys in batches until none are left. Idempotent: nothing left, nothing done. */
   async prune(): Promise<IdempotencyPruneResult> {
     let deleted = 0;
     for (;;) {

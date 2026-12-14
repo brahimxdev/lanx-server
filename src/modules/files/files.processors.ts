@@ -42,5 +42,4 @@ export class FilesMaintenanceProcessor extends QueueProcessor<FilesMaintenanceQu
   }
 }
 
-/** `attemptsMade` counts the attempts that already failed, so this run is number `attemptsMade + 1`. */
 const isLastAttempt = (job: Job): boolean => job.attemptsMade + 1 >= (job.opts.attempts ?? 1);

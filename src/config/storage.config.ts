@@ -20,10 +20,10 @@ const storageEnvSchema = z.object({
   STORAGE_PUBLIC_BASE_URL: httpUrl,
 });
 
-/** The presigned PUT's lifetime, also the `upload_expires_at` of the pending row. */
+// Also the upload_expires_at of the pending row.
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const UPLOAD_URL_EXPIRES_IN: Duration = `${UPLOAD_URL_TTL_SECONDS}s`;
-/** The signed GET's lifetime, also the `expiresAt` returned with it. */
+// Also the expiresAt returned with it.
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 const DOWNLOAD_URL_EXPIRES_IN: Duration = `${DOWNLOAD_URL_TTL_SECONDS}s`;
 

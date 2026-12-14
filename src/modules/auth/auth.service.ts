@@ -19,7 +19,7 @@ import { AuthErrors } from "./auth.errors.js";
 import type { ChangePasswordRequest, SignInRequest, SignUpRequest } from "./auth.schemas.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
-/** The `sub` of an access token this service just minted, so it needs no verifying. */
+// Just minted here, so it needs no verifying.
 const subjectOf = (accessToken: string): string | undefined => {
   const [, payload = ""] = accessToken.split(".");
   const claims: unknown = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
@@ -54,10 +54,7 @@ export class AuthService {
     private readonly clock: Clock,
   ) {}
 
-  /**
-   * Creates the account, or emails the owner of the existing one. Says nothing about which: the
-   * route answers the same either way (TRD §6, §9 row 3).
-   */
+  // Answers the same whether the email was new or taken (TRD §9 row 3).
   async signUp({ email, password, firstName, lastName, timezone }: SignUpRequest): Promise<void> {
     const { created, user } = await this.credentials.register(email, password, {
       firstName,
@@ -97,11 +94,7 @@ export class AuthService {
     return { tokens, user, avatarUrl: await this.usersService.avatarUrlFor(user) };
   }
 
-  /**
-   * Spends the refresh token for a new pair (TRD §6). Rotation, reuse detection and concurrent
-   * spends are the package's (§9 rows 5 and 6): any refusal, and a deleted user, is
-   * `INVALID_TOKEN`.
-   */
+  // Any refusal, and a deleted user, is INVALID_TOKEN.
   async refresh(refreshToken: string): Promise<SignedIn> {
     let tokens: TokenPair;
     try {
@@ -119,22 +112,17 @@ export class AuthService {
     return { tokens, user, avatarUrl: await this.usersService.avatarUrlFor(user) };
   }
 
-  /** Revokes the token's family. Unknown tokens are ignored, unrevealed (RFC 7009 §2.2). */
+  // Unknown tokens are ignored, unrevealed (RFC 7009 §2.2).
   async signOut(refreshToken: string | undefined): Promise<void> {
     if (refreshToken) await this.tokens.revoke(refreshToken);
   }
 
-  /** Every refresh family and session of the owner. Issued access tokens live out their 15 min. */
+  // Issued access tokens live out their 15 min.
   async signOutEverywhere(ownerId: string): Promise<void> {
     await this.tokens.revokeAll(ownerId);
     await this.sessions.revokeAll(ownerId);
   }
 
-  /**
-   * Spends a verification link (TRD §6). Unknown, used, expired, or issued for an address the
-   * user no longer has → `AUTH_LINK_INVALID` (§9 row 10). A still-valid link on a verified
-   * account answers `200` (§9 row 9).
-   */
   async verifyEmail(token: string): Promise<UserWithAvatar> {
     const verified = await this.emailVerification.verify(token);
     if (!verified) throw new AppException(AuthErrors.AUTH_LINK_INVALID);
@@ -142,10 +130,7 @@ export class AuthService {
     return { user, avatarUrl: await this.usersService.avatarUrlFor(user) };
   }
 
-  /**
-   * Mails a new link (TRD §6). Unlike sign-up, a jobs Redis outage is the caller's `503` (§9 row
-   * 23): nothing else happened that the answer would hide.
-   */
+  // Unlike sign-up, a jobs Redis outage is the caller's 503: nothing else happened that the answer would hide.
   async resendVerification(ownerId: string): Promise<void> {
     const user = await this.usersService.getById(ownerId);
     if (!canRequestVerification(user)) {
@@ -154,29 +139,17 @@ export class AuthService {
     await this.emailVerification.send(user);
   }
 
-  /**
-   * Starts a reset (TRD §6). The package answers at once and does the lookup, the token and the
-   * mail after the response, so neither the answer nor its timing reveals the account (§9 row 3).
-   * It logs its own failures, a jobs Redis outage included (§9 row 23).
-   */
+  // The package does the lookup and mail after the response, so neither answer nor timing reveals the account.
   requestPasswordReset(email: string): void {
     this.passwordReset.request(email);
   }
 
-  /**
-   * Sets the new password from the link (TRD §6). The package spends the token, revokes every
-   * session and refresh family, and marks the email verified (§9 rows 10, 11).
-   */
   async confirmPasswordReset(token: string, password: string): Promise<void> {
     const reset = await this.passwordReset.reset(token, password, { signIn: false });
     if (!reset) throw new AppException(AuthErrors.AUTH_LINK_INVALID);
   }
 
-  /**
-   * Changes the password with the current one and signs out every other device (TRD §6, §9 row
-   * 12). The hash is stored first: if revoking then fails, the new password already works, the
-   * error is logged, and the owner can sign out everywhere.
-   */
+  // The hash is stored first: if revoking fails, the new password already works and the owner can sign out everywhere.
   async changePassword(
     ownerId: string,
     { currentPassword, newPassword }: ChangePasswordRequest,

@@ -4,8 +4,7 @@ import { parseEnv } from "./parse-env.js";
 
 const emailEnvSchema = z
   .object({
-    // "resend": send through Resend's API.
-    // "log":    print mail to the console instead, e.g. for local development.
+    // "log" prints mail to the console, e.g. for local development.
     MAIL_TRANSPORT: z.enum(["resend", "log"]).default("resend"),
     RESEND_API_KEY: z.string().startsWith("re_").optional(),
     EMAIL_FROM: z

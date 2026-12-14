@@ -4,7 +4,6 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 
 export const MIGRATIONS_FOLDER = join(import.meta.dirname, "../../src/core/database/migrations");
 
-/** Applies the committed migrations from `migrationsFolder`, as `npm run db:migrate` does. */
 export const applyMigrations = async (
   databaseUrl: string,
   migrationsFolder: string = MIGRATIONS_FOLDER,

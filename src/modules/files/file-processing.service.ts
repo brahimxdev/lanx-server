@@ -26,7 +26,6 @@ export interface ProcessFileOptions {
   signal?: AbortSignal;
 }
 
-/** Bytes that passed the checks, ready to be stored. */
 interface CleanContent {
   bytes: Buffer;
   contentType: string;
@@ -54,7 +53,6 @@ const isImageProcessing = (processing: FileProcessing): processing is ImageProce
 
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
-/** Worker only: checks an uploaded file in staging and promotes it to its final key. */
 @Injectable()
 export class FileProcessingService {
   private readonly logger = new Logger(FileProcessingService.name);
@@ -214,7 +212,6 @@ export class FileProcessingService {
     });
   }
 
-  /** Whether a concurrent run already took the file out of `processing`, making this failure moot. */
   private async finishedElsewhere(fileId: string): Promise<boolean> {
     const current = await this.filesRepository.findById(fileId).catch(() => null);
     return current !== null && current.status !== "processing";

@@ -28,7 +28,6 @@ export interface NewSystemFile {
   declaredSizeBytes: number;
 }
 
-/** The record a file is attached to, e.g. `{ type: "expense", id: expenseId }`. */
 export interface FileAttachmentRef {
   type: string;
   id: string;
@@ -76,7 +75,6 @@ export class FilesRepository {
     return row;
   }
 
-  /** A worker-generated file: unattached, `processing` until its object is written. */
   async insertSystemFile(tx: DbExecutor, data: NewSystemFile): Promise<FileRow> {
     const [row] = await tx
       .insert(files)
@@ -120,11 +118,7 @@ export class FilesRepository {
     return row ?? null;
   }
 
-  /**
-   * Attaches a `ready` file of `purpose` to `ref`, unless it's attached to another record.
-   * Claiming it again for the same `ref` keeps the first `attached_at`. Returns `null` when
-   * nothing matched, so the caller can reload the row to pick the error.
-   */
+  // Returns null when nothing matched, so the caller can reload the row to pick the error.
   async claimForOwner(
     tx: DbExecutor,
     ownerId: string,
@@ -156,10 +150,6 @@ export class FilesRepository {
     return row ?? null;
   }
 
-  /**
-   * Moves the file to `deleted` if its status is in `from`. With `unattachedOnly`, an attached
-   * file doesn't match. Returns `null` when nothing matched.
-   */
   async markDeletedForOwner(
     tx: DbExecutor,
     ownerId: string,
@@ -183,10 +173,7 @@ export class FilesRepository {
     return row ?? null;
   }
 
-  /**
-   * Serialises upload intents per owner until `tx` ends, so parallel requests can't both
-   * pass the pending-count and quota checks. The first key namespaces the lock to this use.
-   */
+  // Serialises upload intents per owner so parallel requests can't both pass the quota checks.
   async lockOwnerUploads(tx: DbExecutor, ownerId: string): Promise<void> {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext('files:uploads'), hashtext(${ownerId}))`,
@@ -211,11 +198,7 @@ export class FilesRepository {
     return row?.total ?? 0;
   }
 
-  /**
-   * `processing` rows not updated since `updatedBefore`, in id order. Re-enqueuing an upload
-   * leaves its row unchanged, so the caller pages with `afterId` (the last id it saw) instead
-   * of selecting the same rows again.
-   */
+  // Re-enqueuing leaves the row unchanged, so callers page with afterId instead of re-selecting.
   // system
   async findStuckProcessing(
     updatedBefore: Date,
@@ -251,10 +234,7 @@ export class FilesRepository {
       .limit(limit);
   }
 
-  /**
-   * Unattached `ready` files, uploads and system files alike: a generated PDF stays unattached
-   * until its owning module claims it.
-   */
+  // Includes system files: a generated PDF stays unattached until its module claims it.
   // system
   async findOrphans(
     readyBefore: Date,
@@ -271,10 +251,7 @@ export class FilesRepository {
       .limit(limit);
   }
 
-  /**
-   * Moves an unattached `ready` file to `deleted`. The attachment is checked in the same
-   * statement, so a file claimed since it was selected doesn't match and `null` is returned.
-   */
+  // The attachment is checked in the same statement, so a file claimed since selection doesn't match.
   // system
   async deleteOrphan(tx: DbExecutor, id: string, deletedAt: Date): Promise<FileRow | null> {
     const [row] = await tx

@@ -4,7 +4,7 @@ import { boolean, check, index, jsonb, pgTable, text, timestamp, uuid } from "dr
 import { citext } from "@/core/database/column-types.js";
 import { users } from "@/modules/users/users.tables.js";
 
-/** The package's email token purposes, kept as it spells them. */
+// Spelled as the package spells them.
 export const EMAIL_TOKEN_PURPOSES = [
   "password-reset",
   "email-verification",
@@ -17,7 +17,7 @@ const userId = () =>
     .notNull()
     .references(() => users.id, { onDelete: "cascade" });
 
-/** Signed-in sessions. In v1 they only live between the OIDC callback and the token exchange. */
+// In v1 sessions only live between the OIDC callback and the token exchange.
 export const sessions = pgTable(
   "sessions",
   {
@@ -55,7 +55,7 @@ export const refreshTokens = pgTable(
   ],
 );
 
-/** OIDC logins in progress, keyed by `state`. `link_user_id` is not a FK: the package owns it. */
+// link_user_id is not a FK: the package owns it.
 export const oidcLogins = pgTable(
   "oidc_logins",
   {

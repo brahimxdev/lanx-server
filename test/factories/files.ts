@@ -7,7 +7,6 @@ import type { NewPendingFile } from "@/modules/files/files.repository.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 
-/** Input for `FilesRepository.insertPending`: a 10-minute receipt upload. */
 export const buildPendingFile = (
   ownerId: string,
   overrides: Partial<NewPendingFile> = {},
@@ -27,7 +26,6 @@ export const buildPendingFile = (
   };
 };
 
-/** Inserts a row in any state, for tests that need one the API can't create directly. */
 export const insertFile = async (
   db: DbExecutor,
   ownerId: string,
@@ -41,7 +39,7 @@ export const insertFile = async (
   return row;
 };
 
-/** The fields a `ready` row must carry (TRD §4.3 check constraint). */
+// TRD §4.3 check constraint.
 export const readyFields = (ownerId: string, id: string) => ({
   status: "ready" as const,
   storageKey: privateKey(ownerId, "receipt", id),
@@ -52,10 +50,6 @@ export const readyFields = (ownerId: string, id: string) => ({
   stagingKey: null,
 });
 
-/**
- * Inserts a `ready` file of `purpose`, keyed and typed as the worker would leave it: public
- * purposes as WebP in the public bucket, private ones as PDFs under the owner's prefix.
- */
 export const insertReadyFile = async (
   db: DbExecutor,
   ownerId: string,

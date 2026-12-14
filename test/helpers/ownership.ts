@@ -4,27 +4,14 @@ import type { App } from "supertest/types.js";
 import { expect } from "vitest";
 import { authHeader } from "./auth.js";
 
-/** One owner-scoped `:id` route, as `expectOwnerIsolation` calls it. */
 export interface OwnedRoute {
   method: "get" | "post" | "patch" | "delete";
-  /** The path for a record id, as the app under test serves it, e.g. (id) => `/clients/${id}/archive`. */
   path: (id: string) => string;
-  /** A valid body, so the call reaches the ownership check rather than failing validation. */
+  // Valid, so the call reaches the ownership check rather than failing validation.
   body?: object;
 }
 
-/**
- * Calls every route as `intruderToken` on `ownedId`, and expects 404 NOT_FOUND problem+json for
- * each: another owner's record answers exactly as an unknown id does (08 — Authorization).
- *
- * The ownership suite every module copies (`<module>.ownership.int.spec.ts`):
- * - list **every** `:id` route of the module (reads, updates and actions), with a body that
- *   would pass validation;
- * - reload the owner's row afterwards and assert it is unchanged, since a 404 alone doesn't prove
- *   the write was skipped;
- * - check the list endpoints (with and without filters or search) separately: they answer 200
- *   with none of the owner's records, not 404.
- */
+// Every module's ownership suite must list every :id route and reload the owner's row afterwards: a 404 alone doesn't prove the write was skipped.
 export const expectOwnerIsolation = async (
   app: INestApplication,
   intruderToken: string,

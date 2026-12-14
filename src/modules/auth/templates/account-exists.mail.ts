@@ -2,10 +2,9 @@ import { Inject, Injectable } from "@nestjs/common";
 import { html, type Mailable, type MailContent } from "@nestjs/mail";
 import { authConfig, type AuthConfig } from "@/config/index.js";
 
-/** Nothing but the recipient: the mail carries no token and no detail about the attempt. */
+// The mail carries no token and no detail about the attempt.
 export type AccountExistsMailData = Record<string, never>;
 
-/** Sent when someone signs up with an email that already has an account (TRD §8). */
 @Injectable()
 export class AccountExistsMail implements Mailable<AccountExistsMailData> {
   constructor(@Inject(authConfig.KEY) private readonly auth: AuthConfig) {}

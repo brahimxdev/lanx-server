@@ -9,11 +9,6 @@ import { MailService } from "@/core/mail/index.js";
 import { Clock } from "@/core/time/index.js";
 import { UsersService } from "@/modules/users/users.service.js";
 
-/**
- * The app's side of the package's email verification (TRD §5.1): mails the link and records the
- * verified address. The package owns the token (256-bit, hashed, single use, 24 h, bound to the
- * address it was sent to).
- */
 @Injectable()
 export class LanxEmailVerificationHandler extends EmailVerificationHandler {
   constructor(
@@ -26,7 +21,7 @@ export class LanxEmailVerificationHandler extends EmailVerificationHandler {
     registry.registerHandler("emailVerification", this);
   }
 
-  /** Enqueues the mail. A jobs Redis outage throws `QueueUnavailableError` to the caller. */
+  // A jobs Redis outage throws QueueUnavailableError to the caller.
   async send({ userId, email, url }: EmailVerificationLink): Promise<void> {
     const user = await this.usersService.getById(userId);
     await this.mail.sendVerifyEmail({ to: email, name: user.firstName, url });
@@ -36,7 +31,6 @@ export class LanxEmailVerificationHandler extends EmailVerificationHandler {
     return this.usersService.markEmailVerified(userId, email, this.clock.now());
   }
 
-  /** `request.user` as `LanxJwtProvider` builds it. */
   override isVerified(user: AuthenticatedUser): boolean {
     return user.emailVerified;
   }

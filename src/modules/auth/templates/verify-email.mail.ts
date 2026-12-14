@@ -3,14 +3,9 @@ import { html, type Mailable, type MailContent } from "@nestjs/mail";
 
 export interface VerifyEmailMailData {
   name: string;
-  /** `FRONTEND_DOMAIN/verify-email?token=…`, built by `EmailVerificationService`. */
   url: string;
 }
 
-/**
- * The email verification link (TRD §8). The link lives 24 hours (`EMAIL_VERIFICATION_TTL` in
- * `auth.config.ts`); the web app's page POSTs the token back.
- */
 @Injectable()
 export class VerifyEmailMail implements Mailable<VerifyEmailMailData> {
   render({ name, url }: VerifyEmailMailData): MailContent {

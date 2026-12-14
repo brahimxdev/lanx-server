@@ -13,5 +13,4 @@ export type FileFixture =
   | "truncated.jpg"
   | "gps-exif.jpg";
 
-/** A fixture made by `generate.ts` in this folder. */
 export const fileFixture = (name: FileFixture): Buffer => readFileSync(join(import.meta.dirname, name));

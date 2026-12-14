@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { toProblem } from "../problem.js";
 import { mapIdempotencyError } from "./idempotency.js";
 
-/** The exception the package's HTTP context throws for a rejected key. */
 const rejection = (code: string, status: number) =>
   new HttpException({ statusCode: status, error: "x", code, message: "package message" }, status);
 

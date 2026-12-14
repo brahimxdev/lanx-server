@@ -7,11 +7,7 @@ interface RequestWithHeaders {
   headers: Record<string, string | string[] | undefined>;
 }
 
-/**
- * `POST /auth/refresh` spends a cookie, so a cross-site form could send it. A custom header
- * can't be sent cross-site without a CORS preflight, which only `FRONTEND_DOMAIN` passes (TRD §9
- * row 7).
- */
+// A custom header can't be sent cross-site without a CORS preflight, which only FRONTEND_DOMAIN passes.
 @Injectable()
 export class RefreshCsrfGuard implements CanActivate {
   constructor(@Inject(authConfig.KEY) private readonly auth: AuthConfig) {}

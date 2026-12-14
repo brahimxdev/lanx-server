@@ -12,11 +12,7 @@ const IDEMPOTENCY_KEY = /^[\w.@-]{1,200}$/;
 
 export interface EnqueueOptions extends Omit<JobsOptions, "jobId"> {
   readonly idempotencyKey: string;
-  /**
-   * The NestJS Observe trace the job joins. Not needed inside a request or a job: Observe
-   * stamps the current trace itself. Pass it where the trace arrived some other way, such as
-   * an outbox handler continuing the event's `traceId` header.
-   */
+  // Only needed where the trace arrived another way (an outbox handler); Observe stamps it inside requests and jobs.
   readonly traceId?: string | undefined;
 }
 
@@ -58,7 +54,7 @@ export class QueueProducer<Q extends QueueDefinition> {
     });
   }
 
-  /** Creates or updates a repeating job. Safe to call on every boot: the scheduler id is the identity. */
+  // Safe to call on every boot: the scheduler id is the identity.
   schedule<N extends JobName<Q>>(
     schedulerId: string,
     repeat: ScheduleRepeat,

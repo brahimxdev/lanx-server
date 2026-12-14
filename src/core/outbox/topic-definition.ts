@@ -9,7 +9,7 @@ export interface TopicDefinition<
   readonly payload: TPayload;
 }
 
-/** `<entity>.<past-tense-verb>`, e.g. `file.uploaded`, `contract.signed`. */
+// <entity>.<past-tense-verb>, e.g. file.uploaded
 const TOPIC_NAME = /^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/;
 
 export const defineTopic = <const TName extends string, const TPayload extends z.ZodType>(

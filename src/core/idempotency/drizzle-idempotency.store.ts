@@ -102,7 +102,6 @@ export class DrizzleIdempotencyStore implements IdempotencyStore {
     return rows.length > 0;
   }
 
-  /** Deletes up to `limit` expired locks and records; returns how many. */
   // system
   async prune(limit = 1000): Promise<number> {
     const now = this.now();

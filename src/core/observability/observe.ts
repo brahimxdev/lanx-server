@@ -6,12 +6,6 @@ import type { AuthenticatedUser } from "@/core/http/current-owner.js";
 import { resolveRequestId } from "@/core/http/request-id.js";
 import { appLogger } from "./logger.js";
 
-/**
- * The trace id of a request is its `X-Request-Id` (`resolveRequestId`): a well-formed incoming
- * one, otherwise a time-ordered id minted by Observe's default generator, written back to the
- * request so the middleware and the problem filter use it too. Non-HTTP work (jobs) keeps the
- * default.
- */
 const traceIdGenerator = (req: unknown): string =>
   isHttpRequest(req)
     ? resolveRequestId(req, () => defaultTraceIdGenerator(undefined))
@@ -24,16 +18,11 @@ const isHttpRequest = (req: unknown): req is { headers: Record<string, unknown> 
   typeof req.headers === "object" &&
   req.headers !== null;
 
-/** One pair per process: `ObserveModule` for the root module, `ObserveInstrument` for `NestFactory`. */
 export const { ObserveModule, ObserveInstrument } = createObserveModule({ traceIdGenerator });
 
 export type ObserveServiceId = "lanx-api" | "lanx-worker";
 
-/**
- * NestJS Observe for one process. Import it **first** in the root module: before any BullMQ
- * module, so jobs still running at shutdown are reported. Off (nothing recorded or sent, no
- * keys needed) unless `observeConfig.enabled`.
- */
+// Import first in the root module, before any BullMQ module, so jobs running at shutdown are reported.
 export const observeModule = (serviceId: ObserveServiceId): DynamicModule =>
   ObserveModule.forRootAsync({
     inject: [observeConfig.KEY, appConfig.KEY],
@@ -56,11 +45,7 @@ export const observeModule = (serviceId: ObserveServiceId): DynamicModule =>
     },
   });
 
-/**
- * `NestFactory` options for both processes: Observe's instrumentation and the process logger.
- * With an explicit HTTP adapter, pass them as the **third** argument of `NestFactory.create`:
- * as the second they are silently dropped and nothing is recorded.
- */
+// With an explicit HTTP adapter, pass these as the third argument of NestFactory.create: as the second they are silently dropped.
 export const nestOptions = (): NestApplicationOptions => {
   const logger = appLogger();
   return {

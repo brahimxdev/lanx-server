@@ -41,16 +41,11 @@ import { FakeQueueProducer } from "../fakes/queue-producer.js";
 import { fileFixture } from "../fixtures/files/fixtures.js";
 import { authHeader } from "../helpers/auth.js";
 
-/**
- * Step 7 uploads an avatar to the R2 dev buckets, as `files.e2e-spec.ts` does. Set
- * `E2E_SKIP_STORAGE=true` where those buckets can't be reached: only the avatar is skipped.
- */
+// Set E2E_SKIP_STORAGE=true where the R2 dev buckets can't be reached: only the avatar is skipped.
 const storageEnabled = process.env.E2E_SKIP_STORAGE !== "true";
 
-/** Upload, process and serve: several round trips to real storage. */
 const PROCESSING_TIMEOUT_MS = 30_000;
 
-/** The worker's template for each mail job, as `worker.module.ts` passes them. */
 const MAIL_TEMPLATE_MAP = {
   "send-welcome": WelcomeMail,
   "send-account-exists": AccountExistsMail,
@@ -58,7 +53,7 @@ const MAIL_TEMPLATE_MAP = {
   "send-password-reset": PasswordResetMail,
 } satisfies MailTemplates;
 
-/** `CompletedJobs` without the jobs Redis: the test runs each job once. */
+// CompletedJobs without the jobs Redis: the test runs each job once.
 class InMemoryCompletedJobs {
   private readonly done = new Set<string>();
 
@@ -71,16 +66,12 @@ class InMemoryCompletedJobs {
   }
 }
 
-/**
- * A fresh client address per run, from the IPv6 documentation range (counted per /64): the
- * throttler's counters live in the shared dev Redis, and a rerun must not start blocked.
- */
+// Fresh per run: counters live in the shared dev Redis, and a rerun must not start blocked.
 const randomClientIp = (): string => {
   const hextet = () => Math.floor(Math.random() * 0x10000).toString(16);
   return `2001:db8:${hextet()}:${hextet()}::1`;
 };
 
-/** The refresh token from a response's `Set-Cookie`, or `undefined` when it was cleared. */
 const refreshCookieOf = (res: request.Response): string | undefined => {
   const header = res.headers["set-cookie"] as unknown as string[] | undefined;
   const cookie = header?.find((c) => c.startsWith(`${REFRESH_COOKIE_NAME}=`));
@@ -88,13 +79,7 @@ const refreshCookieOf = (res: request.Response): string | undefined => {
   return value ? value : undefined;
 };
 
-/**
- * Flow 1 of 11 (02 TRD §12, 03 TRD §12): sign up → verify from the mail → sign in → refresh →
- * profile and business → create and find a client → sign out. Runs `AppModule` as `main.ts` does
- * (global prefix, CORS, headers, CSRF) against the database in `DB_URL` (migrated) and the
- * throttler's Redis. Mail jobs go to a `FakeQueueProducer`; the worker's `MailProcessor` renders
- * them into an `InMemoryMailTransport`. Cleans up its rows and objects.
- */
+// Flow 1 of 11 (02 TRD §12, 03 TRD §12). Needs a migrated DB_URL and the throttler's Redis; cleans up after itself.
 describe("Authentication flow (e2e)", () => {
   let app: INestApplication<App>;
   let db: Database;
@@ -164,7 +149,7 @@ describe("Authentication flow (e2e)", () => {
     mailProcessor = mailer.get(MailProcessor);
     mailbox = mailer.get<InMemoryMailTransport>(MailTransport);
 
-    // The worker's file processing, as files.e2e-spec.ts drives it.
+    // As files.e2e-spec.ts drives it.
     worker = await Test.createTestingModule({
       imports: [
         AppConfigModule,

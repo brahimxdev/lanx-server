@@ -1,7 +1,6 @@
 import { AppException } from "@/core/errors/index.js";
 import { __Module__Errors } from "../__module__.errors.js";
 
-// Pure: no DI, no DB, no I/O. Statuses and transitions come from TRD §5.
 export const __ENTITY___STATUSES = ["active", "archived"] as const;
 export type __Entity__Status = (typeof __ENTITY___STATUSES)[number];
 
@@ -19,14 +18,12 @@ const ACTION_LABELS: Readonly<Record<__Entity__Action, string>> = {
   restore: "restored",
 };
 
-/** The statuses `action` may start from, for the repository's conditional update. */
 export const allowedFrom = (action: __Entity__Action): readonly __Entity__Status[] =>
   TRANSITIONS[action].from;
 
 export const canTransition = (from: __Entity__Status, action: __Entity__Action): boolean =>
   TRANSITIONS[action].from.includes(from);
 
-/** Returns the status `action` leads to, or throws `__ENTITY___INVALID_STATE`. */
 export const assertTransition = (
   from: __Entity__Status,
   action: __Entity__Action,

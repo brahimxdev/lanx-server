@@ -1,9 +1,6 @@
 import { z } from "zod";
 
-/**
- * The purpose registry: what may be stored, where, how big, and how it's processed.
- * Adding a purpose means one entry here plus a Postgres enum migration.
- */
+// Adding a purpose means one entry here plus a Postgres enum migration.
 
 export const FILE_PURPOSE_VALUES = [
   "avatar",
@@ -105,7 +102,6 @@ export const isPublicPurpose = (purpose: FilePurpose): purpose is PublicPurpose 
 export const isPrivatePurpose = (purpose: FilePurpose): purpose is PrivatePurpose =>
   FILE_PURPOSES[purpose].visibility === "private";
 
-/** `"image/PNG; x=y"` → `"image/png"`. */
 export const normalizeContentType = (contentType: string): string =>
   (contentType.split(";")[0] ?? "").trim().toLowerCase();
 

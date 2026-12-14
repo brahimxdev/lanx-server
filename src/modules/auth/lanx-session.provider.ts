@@ -9,22 +9,17 @@ import type { AuthenticatedUser } from "@/core/http/index.js";
 import { Clock } from "@/core/time/index.js";
 import { UsersService } from "@/modules/users/users.service.js";
 
-/** Sessions only carry the OIDC hand-over (ADR-0015): older ones are refused, whatever the store says. */
+// Older sessions are refused, whatever the store says.
 export const SESSION_MAX_AGE_MS = 10 * 60 * 1000;
 
-/** The only route a session authenticates: the token exchange (TRD §6). */
 const EXCHANGE_PATH_SUFFIX = "/auth/oidc/complete";
 
-/** After `LanxJwtProvider` (order 0): a bearer token wins. */
+// After LanxJwtProvider (order 0): a bearer token wins.
 const ORDER = 1;
 
 const pathOf = (url: string | undefined): string => (url ?? "").split("?")[0] ?? "";
 
-/**
- * The package's session cookie, for `GET /auth/oidc/complete` only. The guard tries every
- * registered provider on routes that don't restrict them, so this one answers "no credentials"
- * anywhere else: a session never stands in for a bearer token on an owner route.
- */
+// Answers "no credentials" outside the exchange route, so a session never stands in for a bearer token.
 @Injectable()
 export class LanxSessionProvider extends SessionCookieProvider<AuthenticatedUser> {
   constructor(

@@ -25,19 +25,13 @@ import { DrizzleAuthenticationStore } from "../drizzle-authentication.store.js";
 
 const MAX_PENDING = 3;
 
-/** The store with a small cap, so the contract's `maxPending` cases run. */
 class CappedStore extends DrizzleAuthenticationStore {
   protected override readonly maxPending = MAX_PENDING;
 }
 
 type ContractStores = SessionStore & RefreshTokenStore & OidcStateStore & EmailTokenStore;
 
-/**
- * The contract's user ids are `user-<uuid>` with no users row, but our `user_id` is a uuid FK to
- * `users` (so a deleted user's credentials cascade). This adapter strips the prefix on the way
- * in, creates the user before a save, and puts the prefix back on what comes out. It only touches
- * `userId`: every contract case runs against the store unchanged.
- */
+// Contract user ids are user-<uuid> with no users row; ours is a uuid FK, so this adapter strips the prefix and creates the user.
 const withRealUsers = (store: ContractStores, db: TestDatabase): ContractStores => {
   const PREFIX = "user-";
   const toDb = (userId: string) =>
@@ -104,7 +98,6 @@ describe("DrizzleAuthenticationStore", () => {
   describe("contract", () => {
     const cases = authenticationStoreContract(
       async () => {
-        // The maxPending cases need the pending tables empty.
         await db.execute(sql`truncate table sessions, refresh_tokens, oidc_logins, email_tokens`);
         const stores = withRealUsers(new CappedStore(db), db);
         return {

@@ -18,14 +18,10 @@ export interface FakeScheduler {
   job: FakeJob;
 }
 
-/**
- * Stands in for BullMQ behind `QueueProducer`: a job id already added is never added twice, and
- * a scheduler id is upserted, as the real queue does.
- */
+// A job id already added is never added twice and a scheduler id is upserted, as the real queue does.
 export class FakeQueueProducer<Q extends QueueDefinition> {
   readonly jobs = new Map<string, FakeJob>();
   readonly schedulers = new Map<string, FakeScheduler>();
-  /** While set, every enqueue throws it: e.g. `QueueUnavailableError`, for a Redis outage. */
   failWith: Error | undefined;
 
   async enqueue<N extends JobName<Q>>(
@@ -42,7 +38,6 @@ export class FakeQueueProducer<Q extends QueueDefinition> {
     for (const { name, data, options } of jobs) await this.enqueue(name, data, options);
   }
 
-  /** The jobs enqueued under `name`, oldest first. */
   jobsNamed(name: JobName<Q>): FakeJob[] {
     return [...this.jobs.values()].filter((job) => job.name === name);
   }
@@ -55,7 +50,6 @@ export class FakeQueueProducer<Q extends QueueDefinition> {
     this.schedulers.set(schedulerId, { repeat, job });
   }
 
-  /** The fake typed as the real producer, for constructors and providers. */
   asProducer(): QueueProducer<Q> {
     return this as unknown as QueueProducer<Q>;
   }

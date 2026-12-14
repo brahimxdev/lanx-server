@@ -10,11 +10,7 @@ const familyOf = (contentType: string): "image" | "pdf" | "other" => {
   return "other";
 };
 
-/**
- * Compares the sniffed type with the purpose's allow-list and the declared type. Only the
- * family must match: a JPEG declared as PNG passes, because the stored type is always the
- * sniffed or re-encoded one.
- */
+// Only the family must match: the stored type is always the sniffed or re-encoded one.
 export const checkSniffedType = (
   allowedTypes: readonly string[],
   declaredType: string,

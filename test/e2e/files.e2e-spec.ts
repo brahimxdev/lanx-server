@@ -27,19 +27,14 @@ import { insertUser } from "../factories/users.js";
 import { fileFixture } from "../fixtures/files/fixtures.js";
 import { authHeader, issueAccessToken } from "../helpers/auth.js";
 
-/** Upload, process and serve: several round trips to real storage and its CDN. */
 const PROCESSING_TIMEOUT_MS = 30_000;
 
-/** Longer than a 1-second signed URL lives, with room for clock skew between us and the store. */
+// Room for clock skew between us and the store.
 const EXPIRED_URL_WAIT_MS = 4_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Runs against the storage configured by `STORAGE_*` (the R2 dev buckets today) and the
- * database in `DB_URL`, which must be migrated. The storage token must reach both buckets, as
- * the worker's does. Cleans up its rows and objects.
- */
+// Needs STORAGE_* (the R2 dev buckets) reaching both buckets and a migrated DB_URL. Cleans up after itself.
 describe("Files uploads (e2e)", () => {
   let app: INestApplication<App>;
   let db: Database;
@@ -89,7 +84,6 @@ describe("Files uploads (e2e)", () => {
     return created;
   };
 
-  /** Intent → PUT → complete → the worker's processing, as the queue would run it. */
   const uploadAndProcess = async (spec: UploadSpec): Promise<FileRow> => {
     const { file, upload } = await createUpload(spec);
     const put = await fetch(upload.url, {

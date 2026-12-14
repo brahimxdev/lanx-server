@@ -29,7 +29,6 @@ export interface ReconcileResult {
   failed: number;
 }
 
-/** Worker only: the scheduled jobs that expire, reconcile, clean up and purge files. */
 @Injectable()
 export class FilesMaintenanceService {
   private readonly logger = new Logger(FilesMaintenanceService.name);

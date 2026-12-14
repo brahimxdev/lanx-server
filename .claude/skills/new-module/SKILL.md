@@ -74,6 +74,8 @@ npm run lint && npx tsc --noEmit && npm test
 npm run test:int   # error-catalog and migrations must still pass
 ```
 
+Then delete every added comment that restates the code (`git diff -U0 | grep -E '^\+\s*(//|/\*|\*)'`, and the new untracked files). Keep only a non-obvious *why*.
+
 `test/error-catalog.spec.ts` must pick up the new `*.errors.ts` (unique, prefixed codes).
 
 ## 6. Docs

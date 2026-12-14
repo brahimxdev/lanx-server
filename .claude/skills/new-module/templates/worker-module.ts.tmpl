@@ -6,7 +6,6 @@ import { __Module__Processor } from "./__module__.processors.js";
 import { __module__Queue } from "./__module__.queue.js";
 import { __Module__Repository } from "./__module__.repository.js";
 
-// Worker-only: handlers, processors, schedulers. Shape copied from files-worker.module.ts.
 @Module({
   imports: [__Module__Module, QueueModule.register(__module__Queue)],
   providers: [__Module__Repository, __Module__Handlers, __Module__Processor],

@@ -38,20 +38,17 @@ export interface SenderProfile {
   businessName: string;
   legalName: string | null;
   taxId: string | null;
-  /** The profession as documents print it (`Web developer`, or the owner's own words). */
   profession: string | null;
   address: SenderAddress;
   logoUrl: string | null;
   logoFileId: string | null;
 }
 
-/** A user with their avatar's public URL, for `toUserResponse`. */
 export interface UserProfile {
   user: UserRow;
   avatarUrl: string | null;
 }
 
-/** The business profile (`null` before the first `PATCH`) with its logo's public URL. */
 export interface BusinessProfile {
   profile: BusinessProfileRow | null;
   logoUrl: string | null;
@@ -68,7 +65,7 @@ export interface NewPasswordUser {
 export interface ProviderIdentity {
   provider: AuthProvider;
   subject: string;
-  /** The email the provider gave, kept for support (TRD §4.3). */
+  // Kept for support (TRD §4.3).
   email: string | null;
 }
 
@@ -79,10 +76,7 @@ export interface NewProviderUser {
   identity: ProviderIdentity;
 }
 
-/**
- * The identity a new provider user was to get is already linked to another user (a concurrent
- * callback won). The transaction rolls back; the caller decides again (TRD §9 row 16).
- */
+// A concurrent callback won; the caller decides again (TRD §9 row 16).
 export class ProviderIdentityTakenError extends Error {
   override readonly name = "ProviderIdentityTakenError";
 }
@@ -97,20 +91,17 @@ export class UsersService {
     private readonly filesService: FilesService,
   ) {}
 
-  /** The user, or `null`: for the authentication guard, which treats a missing user as a bad token. */
+  // The authentication guard treats a missing user as a bad token.
   async findById(id: string): Promise<UserRow | null> {
     return this.usersRepository.findById(id);
   }
 
-  /** By email, case-insensitively (`email` is citext). */
+  // email is citext.
   async findByEmail(email: string): Promise<UserRow | null> {
     return this.usersRepository.findByEmail(email);
   }
 
-  /**
-   * Creates an unverified user with a password. Returns `null` when the email is taken, including
-   * by a sign-up racing this one (TRD §9 row 2): the caller treats both as "exists".
-   */
+  // null also when a racing sign-up took the email (TRD §9 row 2).
   async createWithPassword(data: NewPasswordUser): Promise<UserRow | null> {
     try {
       return await this.db.transaction((tx) =>
@@ -122,17 +113,11 @@ export class UsersService {
     }
   }
 
-  /** The link of `(provider, subject)`, or `null`. */
   async findIdentity(provider: AuthProvider, subject: string): Promise<UserIdentityRow | null> {
     return this.usersRepository.findIdentity(provider, subject);
   }
 
-  /**
-   * Creates a user from a provider sign-in, verified at `verifiedAt` and without a password, and
-   * links the identity, in one transaction (TRD §5.1, §5.2). Throws on a unique violation (the
-   * email or the identity was taken meanwhile) and `ProviderIdentityTakenError`: the caller
-   * decides again.
-   */
+  // Throws on a unique violation or ProviderIdentityTakenError: the caller decides again.
   async createFromProvider(
     { email, firstName, lastName, identity }: NewProviderUser,
     verifiedAt: Date,
@@ -151,10 +136,7 @@ export class UsersService {
     });
   }
 
-  /**
-   * Links the identity to the user. A concurrent link of the same identity is absorbed
-   * (`ON CONFLICT DO NOTHING` + reload): the row returned says who holds it.
-   */
+  // A concurrent link of the same identity is absorbed (ON CONFLICT DO NOTHING + reload).
   async linkIdentity(userId: string, identity: ProviderIdentity): Promise<UserIdentityRow> {
     return this.db.transaction((tx) =>
       this.usersRepository.linkIdentity(tx, { ...identity, userId }),
@@ -165,18 +147,13 @@ export class UsersService {
     await this.usersRepository.updatePasswordHash(this.db, id, hash);
   }
 
-  /**
-   * Records `email` as verified for the user, if it is still their address (TRD §5.1). `true` also
-   * when it already was verified, so a retried link answers the same (§9 row 9). `false` when the
-   * address changed since the link was sent, or the user is gone.
-   */
+  // true when already verified, so a retried link answers the same; false when the address changed.
   async markEmailVerified(id: string, email: string, at: Date): Promise<boolean> {
     if (await this.usersRepository.markEmailVerified(this.db, id, email, at)) return true;
     const user = await this.usersRepository.findById(id);
     return user !== null && sameEmail(user.email, email) && isEmailVerified(user);
   }
 
-  /** The avatar's public URL, or `null` without one. */
   async avatarUrlFor(user: Pick<UserRow, "id" | "avatarFileId">): Promise<string | null> {
     if (!user.avatarFileId) return null;
     return this.filesService.publicUrlFor(user.id, user.avatarFileId);
@@ -193,12 +170,7 @@ export class UsersService {
     return { user, avatarUrl: await this.avatarUrlFor(user) };
   }
 
-  /**
-   * Updates the name, timezone and avatar in one transaction (TRD §6). A new avatar is claimed before
-   * the column is written and the previous one released; a claim error rolls the whole update
-   * back (§9 row 25). Under concurrent changes `setAvatar` locks the row and returns the id it
-   * replaced, so each request releases what it actually displaced (§9 row 26).
-   */
+  // setAvatar locks the row and returns the id it replaced, so each request releases what it actually displaced.
   async updateProfile(
     ownerId: string,
     { firstName, lastName, timezone, avatarFileId }: UpdateProfileRequest,
@@ -243,12 +215,7 @@ export class UsersService {
     return { profile, logoUrl: await this.logoUrlFor(ownerId, profile) };
   }
 
-  /**
-   * Upserts the business profile and changes the logo in one transaction (TRD §6). The upsert
-   * creates the row on the first call and otherwise sets only the fields given; it also locks the
-   * row, so the logo read after it is current. The logo follows the avatar pattern: claim the new
-   * file, `setLogo`, release the one it replaced; a claim error rolls everything back (§9 row 25).
-   */
+  // The upsert locks the row, so the logo read after it is current.
   async updateBusinessProfile(
     ownerId: string,
     body: UpdateBusinessProfileRequest,
@@ -297,12 +264,7 @@ export class UsersService {
     return (await this.getById(ownerId)).timezone;
   }
 
-  /**
-   * A `PATCH` may send `professionOther` alone, to reword an `other` profession. Postgres checks
-   * the upsert's INSERT row before it falls back to the update, and that row has no profession, so
-   * add the stored `other` (unchanged by the update). With any other stored profession, refuse.
-   * Every other pairing is refused by `business_profiles_profession_other_check` itself.
-   */
+  // Postgres checks the upsert's INSERT row (no profession) first, so add the stored "other" when only professionOther is sent.
   private async withStoredProfession(
     tx: DbExecutor,
     ownerId: string,
@@ -343,10 +305,7 @@ export class UsersService {
   }
 }
 
-/**
- * Set by the database: `professionOther` with a stored profession other than `other`. Only the
- * merged row knows, since a `PATCH` may send `professionOther` alone.
- */
+// Only the merged row knows, since a PATCH may send professionOther alone.
 const PROFESSION_OTHER_CONSTRAINT = "business_profiles_profession_other_check";
 
 const professionOtherRefused = () =>
@@ -354,7 +313,6 @@ const professionOtherRefused = () =>
     extensions: { errors: [{ path: "professionOther", message: PROFESSION_OTHER_NEEDS_OTHER }] },
   });
 
-/** `users.email` is citext: compare as Postgres does. */
 const sameEmail = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 const notFound = () => new AppException(PlatformErrors.NOT_FOUND, { detail: "User not found." });

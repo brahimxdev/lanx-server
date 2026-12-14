@@ -5,9 +5,6 @@ import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import type { __Entity__Status } from "./domain/__entity__-status.js";
 import { type __Entity__Row, __table__, type New__Entity__Row } from "./__module__.tables.js";
 
-// All Drizzle queries for this module. Rows or null, never business errors.
-// Writes: executor first and required. Reads: executor last, defaulting to this.db.
-// Owner-scoped methods take ownerId and say so in the name; worker-only ones are marked `// system`.
 @Injectable()
 export class __Module__Repository {
   constructor(@InjectDrizzle() private readonly db: Database) {}

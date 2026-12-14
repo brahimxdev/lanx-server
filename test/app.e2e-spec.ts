@@ -21,7 +21,6 @@ const createWidgetSchema = z.strictObject({
 });
 const widgetParamsSchema = z.object({ widgetId: z.uuid() });
 
-/** Test-only routes that exercise validation and AppException mapping. */
 @Public()
 @Controller("widgets")
 class WidgetsProbeController {
@@ -36,7 +35,6 @@ class WidgetsProbeController {
   }
 }
 
-/** A test-only route with a low limit, to see a 429 end to end. */
 @Public()
 @Controller("throttle-probe")
 class ThrottleProbeController {
@@ -47,7 +45,6 @@ class ThrottleProbeController {
   }
 }
 
-/** A test-only route behind the authentication guard, like every owner route. */
 @Controller("protected-probe")
 class ProtectedProbeController {
   @Get()
@@ -56,7 +53,6 @@ class ProtectedProbeController {
   }
 }
 
-/** A test-only route that reports the NestJS Observe trace the request runs in. */
 @Public()
 @Controller("trace-probe")
 class TraceProbeController {
@@ -68,10 +64,7 @@ class TraceProbeController {
   }
 }
 
-/**
- * A fresh client address per run, from the IPv6 documentation range (counted per /64): the
- * counters live in the shared dev Redis, and a rerun within a minute must not start blocked.
- */
+// Fresh per run: counters live in the shared dev Redis, and a rerun within a minute must not start blocked.
 const randomClientIp = (): string => {
   const hextet = () => Math.floor(Math.random() * 0x10000).toString(16);
   return `2001:db8:${hextet()}:${hextet()}::1`;
@@ -283,13 +276,12 @@ describe("Platform HTTP behaviour (e2e)", () => {
   });
 });
 
-/** As `main.ts`: the global prefix, then the shared HTTP pipeline (which mounts `/docs`). */
 const createPrefixedApp = async (
   configOverride?: (config: AppConfig) => AppConfig,
 ): Promise<INestApplication<App>> => {
   let builder = Test.createTestingModule({ imports: [AppModule] });
   if (configOverride) {
-    // A factory, so the real config is read at compile time, after `.env` is loaded.
+    // A factory, so the real config is read after .env is loaded.
     builder = builder
       .overrideProvider(appConfig.KEY)
       .useFactory({ factory: () => configOverride(appConfig()) });

@@ -9,7 +9,6 @@ import { mapQueueError } from "./mappers/queue.js";
 import { mapStorageError } from "./mappers/storage.js";
 import { errorForStatus, PlatformErrors } from "./platform-errors.js";
 
-/** The problem body derived from an error, before request-specific members are added. */
 export interface ProblemBody {
   readonly success: false;
   readonly type: string;
@@ -20,7 +19,6 @@ export interface ProblemBody {
   readonly [extension: string]: unknown;
 }
 
-/** RFC 9457 problem details, as this API sends them. */
 export interface ProblemDetails extends ProblemBody {
   readonly instance: string;
   readonly requestId: string;
@@ -29,11 +27,9 @@ export interface ProblemDetails extends ProblemBody {
 export interface NormalizedError {
   readonly problem: ProblemBody;
   readonly log: boolean;
-  /** Extra response headers, e.g. `Retry-After` on a 503. */
   readonly headers?: Readonly<Record<string, string>>;
 }
 
-/** Errors from the NodeAdapter body parser: plain `Error`s with `status` and `type`. */
 interface BodyParserError extends Error {
   readonly status: number;
   readonly type: string;
@@ -44,7 +40,7 @@ const BODY_PARSER_ERRORS: Readonly<Record<string, DefinedError>> = {
   "entity.too.large": PlatformErrors.PAYLOAD_TOO_LARGE,
 };
 
-/** Infrastructure errors with a known client-facing meaning, checked in order. */
+// Checked in order: the first match wins.
 const INFRA_MAPPERS: readonly ErrorMapper[] = [
   mapDatabaseError,
   mapStorageError,
@@ -53,7 +49,6 @@ const INFRA_MAPPERS: readonly ErrorMapper[] = [
   mapIdempotencyError,
 ];
 
-/** Maps anything thrown during a request to the problem body the client receives. */
 export const toProblem = (exception: unknown): NormalizedError => {
   if (exception instanceof AppException) {
     return build(exception, exception.status, exception.detail, exception.extensions);

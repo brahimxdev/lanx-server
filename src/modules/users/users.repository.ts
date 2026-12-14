@@ -35,12 +35,11 @@ export interface NewUserIdentity {
   email: string | null;
 }
 
-/** The column a `set*` call replaced: the caller releases the previous file. */
+// The caller releases the previous file.
 export interface PreviousFile {
   previousFileId: string | null;
 }
 
-/** A user and their business profile, as one row (`business` is null without a profile). */
 export interface SenderProfileRow {
   user: Pick<UserRow, "id" | "firstName" | "lastName" | "email" | "timezone">;
   business: BusinessProfileRow | null;

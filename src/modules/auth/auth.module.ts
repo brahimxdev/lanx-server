@@ -24,12 +24,10 @@ import { oidcCompletePath, OidcSignInService } from "./oidc-sign-in.service.js";
 import { LanxPasswordResetHandler } from "./password-reset.handler.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
-/** A refresh family lives at most this long, however often it is refreshed. */
 const REFRESH_FAMILY_ABSOLUTE_TTL = "90d";
-/** Sessions only carry the OIDC hand-over (02-12), so they are short. */
 const SESSION_TTL = "10m";
 
-/** The configured providers only: an unconfigured one answers `404` on login. */
+// An unconfigured provider answers 404 on login.
 const oidcProviders = (auth: AuthConfig): Record<string, OidcProviderConfig> => ({
   ...(auth.oidc.google && { google: google(auth.oidc.google) }),
   ...(auth.oidc.github && { github: github(auth.oidc.github) }),
@@ -60,20 +58,17 @@ export const authenticationOptions = (
       trustedOrigins: [new URL(app.frontEndDomain).origin],
       now,
     },
-    // With `LanxEmailVerificationHandler`. The link is `verifyEmail?token=…`.
     emailVerification: {
       url: auth.frontEndUrls.verifyEmail,
       ttl: auth.emailVerificationTtl,
       now,
     },
-    // With `LanxPasswordResetHandler`. The link is `resetPassword?token=…`.
     passwordReset: {
       url: auth.frontEndUrls.resetPassword,
       ttl: auth.passwordResetTtl,
       now,
     },
-    // With `LanxOidcAccountResolver`. After a sign-in, the browser goes to the token exchange
-    // (ADR-0015); providers accept a plain-http callback on localhost only.
+    // Providers accept a plain-http callback on localhost only.
     oidc: {
       callbackUrl: `${new URL(app.apiDomain).origin}/api/${app.apiVersion}/auth/oidc/:provider/callback`,
       providers: oidcProviders(auth),
@@ -84,11 +79,7 @@ export const authenticationOptions = (
   };
 };
 
-/**
- * `@nestjs/authentication` with its global guard: every route needs a bearer token unless it is
- * `@Public()`. Import it before `ThrottlingModule`, so the throttler's `user` set sees
- * `request.user`.
- */
+// Import before ThrottlingModule, so the throttler's user set sees request.user.
 @Module({
   imports: [
     AuthenticationModule.forRootAsync({

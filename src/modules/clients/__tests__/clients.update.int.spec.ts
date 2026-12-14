@@ -21,7 +21,7 @@ import { toClientResponse } from "../clients.mapper.js";
 import { ClientsModule } from "../clients.module.js";
 import { type ClientRow, clients } from "../clients.tables.js";
 
-/** `PATCH /clients/:id` (TRD §6), §9 rows 1, 5 and 16. */
+// TRD §9 rows 1, 5, 16
 describe("Update clients", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -99,7 +99,6 @@ describe("Update clients", () => {
         phone: null,
         city: null,
         notes: "Pays on the 15th.",
-        // untouched
         firstName: client.firstName,
         lastName: client.lastName,
         email: client.email,

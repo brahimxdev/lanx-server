@@ -42,7 +42,6 @@ describe("FileProcessingService.process", () => {
   let service: FileProcessingService;
   let owner: UserRow;
 
-  /** A `processing` upload of `fixture`, staged as declared. */
   const stagedFile = async (
     purpose: FilePurpose,
     fixture: FileFixture,
@@ -390,6 +389,5 @@ describe("FilesHandlers", () => {
   });
 });
 
-/** The second argument of an outbox handler, with only the message headers the handler reads. */
 const handlerContext = (headers: Record<string, string> = {}) =>
   ({ message: { headers } }) as unknown as OutboxHandlerContext;

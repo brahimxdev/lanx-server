@@ -1,7 +1,6 @@
 import { type DynamicModule, Module } from "@nestjs/common";
 import { type AppConfig, appConfig, type AuthConfig, authConfig } from "@/config/index.js";
 
-/** `appConfig` as a local api sees it. */
 export const TEST_APP_CONFIG = {
   port: 3000,
   frontEndDomain: "http://localhost:3001",
@@ -16,10 +15,7 @@ export const TEST_APP_CONFIG = {
   isHttps: false,
 } as const satisfies AppConfig;
 
-/**
- * The parts of `authConfig` the auth module reads, with a test-only secret. Cast like
- * `testRedisConfigModule`: the rest arrives with the tickets that read it.
- */
+// Cast like testRedisConfigModule: the rest arrives with the tickets that read it.
 export const TEST_AUTH_CONFIG = {
   jwtSecret: "test-only-jwt-secret-of-at-least-32-chars",
   jwtAlg: "HS256",
@@ -51,7 +47,6 @@ export const TEST_AUTH_CONFIG = {
   },
 } as unknown as AuthConfig;
 
-/** Stands in for `AppConfigModule` where only the auth and app settings are needed. */
 export const testAuthConfigModule = (overrides: Partial<AuthConfig> = {}): DynamicModule => {
   @Module({})
   class TestAuthConfigModule {}

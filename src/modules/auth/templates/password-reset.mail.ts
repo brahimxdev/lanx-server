@@ -2,14 +2,9 @@ import { Injectable } from "@nestjs/common";
 import { html, type Mailable, type MailContent } from "@nestjs/mail";
 
 export interface PasswordResetMailData {
-  /** `FRONTEND_DOMAIN/reset-password?token=…`, built by `PasswordResetService`. */
   url: string;
 }
 
-/**
- * The password reset link (TRD §8). The link lives 30 minutes (`PASSWORD_RESET_TTL` in
- * `auth.config.ts`); the web app's page asks for the new password and POSTs it with the token.
- */
 @Injectable()
 export class PasswordResetMail implements Mailable<PasswordResetMailData> {
   render({ url }: PasswordResetMailData): MailContent {

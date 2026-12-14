@@ -2,6 +2,7 @@ import type { ExecutionContext } from "@nestjs/common";
 import type { ThrottlerOptions, ThrottlerStorage } from "@nestjs/throttler";
 import { describe, expect, it, vi } from "vitest";
 import {
+  AccountThrottle,
   THROTTLE_SETS,
   type ThrottledRequest,
   accountEmail,
@@ -11,8 +12,21 @@ import {
   userTracker,
 } from "./throttling.js";
 
-const contextFor = (req: ThrottledRequest) =>
-  ({ switchToHttp: () => ({ getRequest: () => req }) }) as unknown as ExecutionContext;
+class Routes {
+  @AccountThrottle()
+  signIn() {}
+
+  createClient() {}
+}
+
+const handlerOf = (name: keyof Routes): unknown => Reflect.get(Routes.prototype, name);
+
+const contextFor = (req: ThrottledRequest, handler = handlerOf("createClient")) =>
+  ({
+    switchToHttp: () => ({ getRequest: () => req }),
+    getHandler: () => handler,
+    getClass: () => Routes,
+  }) as unknown as ExecutionContext;
 
 const storage: ThrottlerStorage = { increment: vi.fn() };
 
@@ -94,10 +108,12 @@ describe("throttlerOptions", () => {
     expect(set.getTracker?.({ ip: "::ffff:198.51.100.1" }, contextFor({}))).toBe("198.51.100.1");
   });
 
-  it("account: skipped without an email", async () => {
+  it("account: applies only to @AccountThrottle() routes with an email", async () => {
     const set = setNamed("account");
-    expect(await set.skipIf?.(contextFor({ body: {} }))).toBe(true);
-    expect(await set.skipIf?.(contextFor({ body: { email: "a@b.co" } }))).toBe(false);
+    const signIn = handlerOf("signIn");
+    expect(await set.skipIf?.(contextFor({ body: {} }, signIn))).toBe(true);
+    expect(await set.skipIf?.(contextFor({ body: { email: "a@b.co" } }, signIn))).toBe(false);
+    expect(await set.skipIf?.(contextFor({ body: { email: "a@b.co" } }))).toBe(true);
   });
 
   it("user: skipped without an authenticated user", async () => {

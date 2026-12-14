@@ -34,7 +34,6 @@ const expectUniqueViolation = async (promise: Promise<unknown>, constraint: stri
   expect(isUniqueViolation(err, constraint)).toBe(true);
 };
 
-/** Resolves `"pending"` if `promise` hasn't settled after `ms`. */
 const stateAfter = (promise: Promise<unknown>, ms: number) =>
   Promise.race([
     promise.then(() => "settled"),

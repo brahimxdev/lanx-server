@@ -4,9 +4,7 @@ import { isSupportedTimezone } from "./domain/timezones.js";
 
 export const timezone = z.string().max(64).refine(isSupportedTimezone, "Unknown timezone");
 
-/** `users_first_name_length_check`: required, 1 to 100 characters after trimming. */
 export const firstName = z.string().trim().min(1).max(100);
-/** Optional. `null` or `""` (after trimming) clears it. */
 export const lastName = z.string().trim().max(100).nullable().optional();
 
 export const userResponseSchema = z.object({
@@ -24,10 +22,6 @@ export const userResponseSchema = z.object({
 });
 export type UserResponse = z.infer<typeof userResponseSchema>;
 
-/**
- * `PATCH /me` (TRD §6). `firstName` can't be cleared; `lastName: null` (or `""`) clears it.
- * `avatarFileId: null` removes the avatar.
- */
 export const updateProfileRequestSchema = z
   .strictObject({
     firstName: firstName.optional(),
@@ -62,7 +56,6 @@ export const updateBusinessProfileRequestSchema = z.strictObject({
 });
 export type UpdateBusinessProfileRequest = z.infer<typeof updateBusinessProfileRequestSchema>;
 
-/** Why a `professionOther` was refused: it only goes with `profession: "other"`. */
 export const PROFESSION_OTHER_NEEDS_OTHER = 'Only allowed with profession "other"';
 
 export const businessProfileResponseSchema = z.object({
@@ -79,7 +72,6 @@ export const businessProfileResponseSchema = z.object({
   website: z.url().nullable(),
   profession: z.string().nullable(),
   professionOther: z.string().nullable(),
-  /** What documents print: the profession's label, or `professionOther` for `other`. */
   professionLabel: z.string().nullable(),
   logoUrl: z.url().nullable(),
   logoFileId: z.uuid().nullable(),

@@ -25,7 +25,7 @@ import {
   sessions,
 } from "./auth.tables.js";
 
-/** `null` columns come back absent: the package's records never carry `null`. */
+// The package's records never carry null.
 const optional = <K extends string, V>(key: K, value: V | null): { [P in K]?: V } =>
   (value === null ? {} : { [key]: value }) as { [P in K]?: V };
 
@@ -106,18 +106,12 @@ export const fromEmailTokenRecord = (record: EmailTokenRecord): EmailTokenRow =>
   expiresAt: record.expiresAt,
 });
 
-/**
- * The state `@nestjs/authentication` keeps: sessions, refresh tokens, OIDC logins and email
- * tokens. It is the repository for that state, so it holds its own queries. Every write the
- * package races is one conditional statement: an `UPDATE`/`DELETE` that counts its rows, or
- * `DELETE … RETURNING` for a consume. Multi-row refresh-token writes lock in `id` order so two of
- * them can't deadlock. Times come from the records (the package's clock), never from here.
- */
+// Every write the package races is one conditional statement. Multi-row refresh-token writes lock in id order so they can't deadlock.
 @Injectable()
 export class DrizzleAuthenticationStore
   implements SessionStore, RefreshTokenStore, OidcStateStore, EmailTokenStore
 {
-  /** Most pending OIDC logins and email tokens kept, per table: anyone can create them. */
+  // Anyone can create these, so they are capped per table.
   protected readonly maxPending: number = 100_000;
 
   constructor(
@@ -131,8 +125,6 @@ export class DrizzleAuthenticationStore
       emailTokens: this,
     });
   }
-
-  // ---------------------------------------------------------------- sessions
 
   async getSession(id: string): Promise<SessionRecord | undefined> {
     const [row] = await this.db.select().from(sessions).where(eq(sessions.id, id));
@@ -167,8 +159,6 @@ export class DrizzleAuthenticationStore
   async deleteUserSessions(userId: string): Promise<void> {
     await this.db.delete(sessions).where(eq(sessions.userId, userId));
   }
-
-  // ---------------------------------------------------------------- refresh tokens
 
   async getRefreshToken(id: string): Promise<RefreshTokenRecord | undefined> {
     const [row] = await this.db.select().from(refreshTokens).where(eq(refreshTokens.id, id));
@@ -225,8 +215,6 @@ export class DrizzleAuthenticationStore
     await this.revokeRefreshTokens(eq(refreshTokens.userId, userId));
   }
 
-  // ---------------------------------------------------------------- OIDC logins
-
   async saveOidcState(transaction: OidcTransaction): Promise<void> {
     await this.db.insert(oidcLogins).values(fromOidcTransaction(transaction));
     await this.db.delete(oidcLogins).where(lte(oidcLogins.expiresAt, transaction.createdAt));
@@ -242,8 +230,6 @@ export class DrizzleAuthenticationStore
     const [row] = await this.db.delete(oidcLogins).where(eq(oidcLogins.state, state)).returning();
     return row ? toOidcTransaction(row) : undefined;
   }
-
-  // ---------------------------------------------------------------- email tokens
 
   async saveEmailToken(record: EmailTokenRecord): Promise<void> {
     await this.db.insert(emailTokens).values(fromEmailTokenRecord(record));
@@ -273,8 +259,6 @@ export class DrizzleAuthenticationStore
       .where(and(eq(emailTokens.userId, userId), eq(emailTokens.purpose, purpose)));
   }
 
-  // ---------------------------------------------------------------- helpers
-
   private async revokeRefreshTokens(where: SQL): Promise<void> {
     await this.db
       .update(refreshTokens)
@@ -282,7 +266,6 @@ export class DrizzleAuthenticationStore
       .where(inArray(refreshTokens.id, this.lockedRefreshTokenIds(where)));
   }
 
-  /** The matching ids, locked `FOR UPDATE` in `id` order, so concurrent multi-row writes queue. */
   private lockedRefreshTokenIds(where: SQL) {
     return this.db
       .select({ id: refreshTokens.id })

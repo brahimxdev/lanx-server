@@ -68,9 +68,8 @@ export const businessProfiles = pgTable(
     country: char("country", { length: 2 }),
     phone: text("phone"),
     website: text("website"),
-    /** A code from `core/reference/professions.ts`. Plain text so a new profession needs no migration. */
+    // Plain text so a new profession needs no migration.
     profession: text("profession"),
-    /** The owner's own words, only with `profession = 'other'`. */
     professionOther: text("profession_other"),
     logoFileId: uuid("logo_file_id"),
     createdAt: createdAt(),

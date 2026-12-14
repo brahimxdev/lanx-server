@@ -3,7 +3,6 @@ import { index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-co
 import { users } from "@/modules/users/users.tables.js";
 import { __ENTITY___STATUSES } from "./domain/__entity__-status.js";
 
-// Columns, constraints and indexes come from TRD §4. Remember to re-export from core/database/schema.ts.
 export const __entity__StatusEnum = pgEnum("__entity___status", __ENTITY___STATUSES);
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });

@@ -11,15 +11,13 @@ const assertUuid = (value: string, label: string): string => {
   return value;
 };
 
-/** Private bucket, quarantine: `staging/<ownerId>/<fileId>`. */
 export const stagingKey = (ownerId: string, fileId: string): string =>
   `${STAGING_PREFIX}/${assertUuid(ownerId, "ownerId")}/${assertUuid(fileId, "fileId")}`;
 
-/** Private bucket, final: `owners/<ownerId>/<purpose>/<fileId>`. */
 export const privateKey = (ownerId: string, purpose: PrivatePurpose, fileId: string): string =>
   `owners/${assertUuid(ownerId, "ownerId")}/${purpose}/${assertUuid(fileId, "fileId")}`;
 
-/** Public bucket: `<purpose>/<fileId>.webp`. No owner ID in public URLs; immutable. */
+// No owner id in public URLs.
 export const publicKey = (purpose: PublicPurpose, fileId: string): string =>
   `${purpose}/${assertUuid(fileId, "fileId")}.webp`;
 

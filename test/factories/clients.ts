@@ -3,7 +3,6 @@ import type { DbExecutor } from "@/core/database/database.types.js";
 import type { NewClient } from "@/modules/clients/clients.repository.js";
 import { type ClientRow, clients, type NewClientRow } from "@/modules/clients/clients.tables.js";
 
-/** Input for `ClientsRepository.insert`: a client with every contact field filled in. */
 export const buildClient = (ownerId: string, overrides: Partial<NewClient> = {}): NewClient => ({
   companyName: "Acme Ltd",
   firstName: "Ada",
@@ -22,7 +21,6 @@ export const buildClient = (ownerId: string, overrides: Partial<NewClient> = {})
   ownerId,
 });
 
-/** Inserts a row in any state, for tests that need one the API can't create directly. */
 export const insertClient = async (
   db: DbExecutor,
   ownerId: string,
@@ -36,7 +34,6 @@ export const insertClient = async (
   return row;
 };
 
-/** An archived client: `status` and `archived_at` together (`clients_archived_check`). */
 export const insertArchivedClient = async (
   db: DbExecutor,
   ownerId: string,

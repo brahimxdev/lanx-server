@@ -1,6 +1,5 @@
 import type { DefinedError } from "../error-definition.js";
 
-/** How an infrastructure error surfaces to the client. */
 export interface ErrorMapping {
   readonly error: DefinedError;
   readonly headers?: Readonly<Record<string, string>>;

@@ -31,7 +31,7 @@ const signUpBody = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** `POST /auth/sign-up` (TRD §6) and §9 rows 1, 2, 3, 9 and 23. */
+// TRD §9 rows 1, 2, 3, 9, 23
 describe("POST /auth/sign-up", () => {
   let db: TestDatabase;
   let redis: Redis;

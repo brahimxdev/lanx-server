@@ -7,7 +7,6 @@ import { __Module__Service } from "./__module__.service.js";
 @Module({
   controllers: [__Module__Controller],
   providers: [__Module__Repository, __Module__Service, __Module__Mapper],
-  // Other modules use the service only, never the repository or tables.
   exports: [__Module__Service],
 })
 export class __Module__Module {}

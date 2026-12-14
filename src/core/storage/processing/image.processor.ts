@@ -35,11 +35,7 @@ const ENCODINGS: Readonly<Record<ImageProcessing, Encoding>> = {
 
 const PIXEL_LIMIT_ERROR = /pixel limit/i;
 
-/**
- * Decodes and re-encodes an image, so its original bytes are never stored. EXIF orientation is
- * applied first; sharp drops the metadata (EXIF and GPS included) from the output by default,
- * so never call `withMetadata()`, `keepMetadata()` or `keepExif()` here.
- */
+// Re-encoded so original bytes (and EXIF/GPS) are never stored: never call withMetadata(), keepMetadata() or keepExif().
 export const processImage = async (
   bytes: Buffer,
   processing: ImageProcessing,

@@ -37,7 +37,6 @@ describe("FilesMaintenanceService", () => {
   let service: FilesMaintenanceService;
   let owner: UserRow;
 
-  /** `ms` before the fake clock's now. */
   const ago = (ms: number) => new Date(clock.now().getTime() - ms);
 
   const reload = async (fileId: string): Promise<FileRow> => {
@@ -46,7 +45,6 @@ describe("FilesMaintenanceService", () => {
     return row;
   };
 
-  /** A `pending` upload whose staging object is in the private bucket. */
   const stagedPending = async (uploadExpiresAt: Date): Promise<FileRow> => {
     const file = await insertFile(db, owner.id, { uploadExpiresAt });
     await privateDisk.put(file.stagingKey ?? "", Buffer.from("%PDF-"), {

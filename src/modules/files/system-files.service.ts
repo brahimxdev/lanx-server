@@ -17,7 +17,6 @@ import { cleanOriginalName } from "./domain/file-names.js";
 import { allowedFrom, readyStorageKey } from "./domain/file-status.js";
 import { FilesRepository } from "./files.repository.js";
 
-/** A file the worker generated itself (an invoice or contract PDF). */
 export interface StoreSystemFileArgs {
   ownerId: string;
   purpose: SystemPurpose;
@@ -28,10 +27,7 @@ export interface StoreSystemFileArgs {
 
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 
-/**
- * Worker only: what other modules' worker code uses to store generated files and read stored
- * ones. It needs the public disk, which the api doesn't load.
- */
+// Worker only: needs the public disk, which the api doesn't load.
 @Injectable()
 export class SystemFilesService {
   private readonly logger = new Logger(SystemFilesService.name);

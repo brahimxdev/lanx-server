@@ -5,16 +5,13 @@ import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import type { AuthenticatedUser } from "@/core/http/index.js";
 import { AuthErrors } from "./auth.errors.js";
 
-/** The codes the web app can receive as `error` on its callback page (TRD §6). */
 const REDIRECT_ERRORS: ReadonlySet<string> = new Set([
   AuthErrors.AUTH_OIDC_EMAIL_UNVERIFIED.code,
   AuthErrors.AUTH_OIDC_ACCOUNT_NOT_LINKABLE.code,
 ]);
 
 export interface OidcExchange {
-  /** Where to send the browser. */
   url: string;
-  /** Set as the refresh cookie when present. */
   refreshToken?: string;
 }
 
@@ -24,15 +21,10 @@ const statusOf = (err: unknown): number | undefined => {
   return undefined;
 };
 
-/**
- * Google and GitHub sign-in around the package's `OidcService` (TRD §5.2, ADR-0015). A browser
- * follows every step, so failures become a redirect to the web app's callback page with an
- * `error`, never a problem+json body; only an unknown provider on `login` answers `404`.
- */
+// A browser follows every step, so failures redirect with an error, never a problem+json body.
 @Injectable()
 export class OidcSignInService {
   private readonly logger = new Logger(OidcSignInService.name);
-  /** `redirectAfterLogin`: the exchange route, as the browser sees it. */
   readonly completePath: string;
 
   constructor(
@@ -45,11 +37,7 @@ export class OidcSignInService {
     this.completePath = oidcCompletePath(app);
   }
 
-  /**
-   * The provider's authorization URL; sets the transaction cookie. `redirectTo` rides inside the
-   * exchange route's own URL: a login's `redirectTo` replaces `redirectAfterLogin` in `finish()`,
-   * so passing it bare would skip the exchange.
-   */
+  // redirectTo rides inside the exchange URL: passed bare it would replace redirectAfterLogin and skip the exchange.
   async start(provider: string, redirectTo: string | undefined): Promise<{ url: string }> {
     if (!Object.hasOwn(this.auth.oidc, provider)) {
       throw new AppException(PlatformErrors.NOT_FOUND, { detail: "Unknown sign-in provider." });
@@ -61,10 +49,6 @@ export class OidcSignInService {
     return { url };
   }
 
-  /**
-   * Finishes the login (state, PKCE, nonce, ID token, our resolver) and signs the browser in
-   * with a session, then sends it to the exchange. Any failure: to the web app with an `error`.
-   */
   async finish(provider: string, query: Record<string, unknown>): Promise<{ url: string }> {
     try {
       const { url } = await this.oidc.finish(provider, query);
@@ -89,10 +73,6 @@ export class OidcSignInService {
     }
   }
 
-  /**
-   * Turns the hand-over session into our tokens: issues them, ends the session, and sends the
-   * browser to the web app, which calls refresh. Without a session: to the web app with an error.
-   */
   async complete(
     user: AuthenticatedUser | null,
     redirectTo: string | undefined,
@@ -115,6 +95,5 @@ export class OidcSignInService {
   }
 }
 
-/** `GET /api/v1/auth/oidc/complete`, the path the package redirects to after a sign-in. */
 export const oidcCompletePath = (app: Pick<AppConfig, "apiVersion">): string =>
   `/api/${app.apiVersion}/auth/oidc/complete`;

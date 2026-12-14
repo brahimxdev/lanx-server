@@ -5,7 +5,6 @@ import { RedisThrottlerStorage } from "./redis-throttler-storage.js";
 
 const OPTIONS = { keyPrefix: "lanx:throttle:", warnIntervalMs: 60_000 };
 
-/** A stand-in for the ioredis client: the script command is a mock. */
 const fakeClient = (command: (...args: unknown[]) => Promise<unknown>) => {
   const client = {
     defineCommand: vi.fn(),

@@ -24,10 +24,9 @@ const decodeJwtPayload = (jwt: string): Record<string, unknown> => {
   return JSON.parse(Buffer.from(payload ?? "", "base64url").toString("utf8"));
 };
 
-/** The problem body without its per-request members. */
 const stable = ({ requestId: _id, instance: _instance, ...rest }: Record<string, unknown>) => rest;
 
-/** `POST /auth/sign-in` (TRD §6) and §9 rows 3 and 4. */
+// TRD §9 rows 3, 4
 describe("POST /auth/sign-in", () => {
   let db: TestDatabase;
   let redis: Redis;

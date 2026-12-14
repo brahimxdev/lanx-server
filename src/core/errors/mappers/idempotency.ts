@@ -4,11 +4,7 @@ import type { DefinedError } from "../error-definition.js";
 import { PlatformErrors } from "../platform-errors.js";
 import { type ErrorMapper, RETRY_LATER } from "./error-mapping.js";
 
-/**
- * The package rejects with a plain `HttpException` whose body carries `code`. `IN_USE` also
- * gets `Retry-After`, which the package sets on the response itself and the filter keeps.
- * `IDEMPOTENCY_RECORD_UNREADABLE` (500) is left to the generic internal error.
- */
+// IDEMPOTENCY_RECORD_UNREADABLE (500) is left to the generic internal error.
 const ERROR_BY_CODE: Partial<Record<IdempotencyErrorCode, DefinedError>> = {
   IDEMPOTENCY_KEY_REQUIRED: PlatformErrors.IDEMPOTENCY_KEY_REQUIRED,
   IDEMPOTENCY_KEY_INVALID: PlatformErrors.IDEMPOTENCY_KEY_INVALID,
@@ -17,7 +13,6 @@ const ERROR_BY_CODE: Partial<Record<IdempotencyErrorCode, DefinedError>> = {
 };
 
 export const mapIdempotencyError: ErrorMapper = (exception) => {
-  // The store didn't answer within `storeTimeout`: Postgres is slow or down.
   if (exception instanceof IdempotencyStoreTimeoutError) {
     return { error: PlatformErrors.SERVICE_UNAVAILABLE, headers: RETRY_LATER };
   }

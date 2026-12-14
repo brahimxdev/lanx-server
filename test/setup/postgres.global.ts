@@ -12,11 +12,7 @@ declare module "vitest" {
 
 let container: StartedPostgreSqlContainer | undefined;
 
-/**
- * Starts one Postgres container for the integration run and migrates it. Set
- * `TEST_DATABASE_URL` to use an existing, throwaway database instead (no Docker needed):
- * the tests truncate every table in it.
- */
+// Set TEST_DATABASE_URL to use an existing throwaway database instead: every table is truncated.
 export const setup = async (project: TestProject): Promise<void> => {
   let databaseUrl = process.env.TEST_DATABASE_URL;
   if (!databaseUrl) {

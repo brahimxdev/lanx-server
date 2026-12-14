@@ -5,11 +5,7 @@ import { HealthController } from "./health.controller.js";
 import { CACHE_REDIS_PROBE, HealthIndicators, JOBS_REDIS_PROBE } from "./health.indicators.js";
 import { RedisProbe } from "./redis-probe.js";
 
-/**
- * `/health/live` and `/health/ready`, api only. After SIGTERM, readiness answers 503
- * (`shutting_down`) for `SHUTDOWN_DRAIN_MS` before Nest closes, so the load balancer stops
- * routing to the instance first.
- */
+// After SIGTERM readiness answers 503 for SHUTDOWN_DRAIN_MS, so the load balancer stops routing here first.
 @Module({
   imports: [
     TerminusModule.forRootAsync({

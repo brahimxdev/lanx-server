@@ -24,7 +24,6 @@ const errorCodeOf = async (promise: Promise<unknown>): Promise<string> => {
   return (error as AppException).code;
 };
 
-// One file per use case: __module__.<use-case>.int.spec.ts. Real Postgres, no DB mocks.
 describe("__Module__ <use case>", () => {
   let db: TestDatabase;
   let moduleRef: TestingModule;
@@ -67,6 +66,4 @@ describe("__Module__ <use case>", () => {
     expect(await errorCodeOf(service.get(owner.id, randomUUID()))).toBe("NOT_FOUND");
   });
 
-  // Also required (11-testing-strategy): each documented error code, event on commit and
-  // not on rollback, idempotent handlers, one test per TRD §9 row this use case covers.
 });

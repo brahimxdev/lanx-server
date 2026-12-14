@@ -23,7 +23,6 @@ import type { FileRow } from "../files.tables.js";
 
 const MiB = 1024 * 1024;
 
-/** The error code a rejected promise carries, or a failure when it resolved. */
 const errorCodeOf = async (promise: Promise<unknown>): Promise<string> => {
   const error = await promise.then(
     () => undefined,

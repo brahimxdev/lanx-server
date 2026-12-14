@@ -13,12 +13,10 @@ const TRANSITIONS: Readonly<
   restore: { from: ["archived"], to: "active" },
 };
 
-/** The statuses `action` may start from, for the repository's conditional update. */
 export const allowedFrom = (action: ClientAction): readonly ClientStatus[] =>
   TRANSITIONS[action].from;
 
 export const canTransition = (from: ClientStatus, action: ClientAction): boolean =>
   TRANSITIONS[action].from.includes(from);
 
-/** The status `action` leads to. */
 export const targetOf = (action: ClientAction): ClientStatus => TRANSITIONS[action].to;

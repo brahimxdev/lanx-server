@@ -7,7 +7,6 @@ import { PlatformErrors } from "../src/core/errors/index.js";
 const root = join(import.meta.dirname, "..");
 const moduleErrorFiles = globSync("src/modules/*/*.errors.ts", { cwd: root });
 
-/** Every error definition exported by every module, with where it came from. */
 const loadCatalog = async () => {
   const entries: { source: string; key: string; value: unknown }[] = Object.entries(
     PlatformErrors,

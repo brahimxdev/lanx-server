@@ -9,8 +9,6 @@ import { __Module__Repository } from "./__module__.repository.js";
 import type { Create__Entity__Request } from "./__module__.schemas.js";
 import type { __Entity__Row } from "./__module__.tables.js";
 
-// Use cases: owns transactions, ownership, transitions, outbox events. No SQL, no HTTP.
-// Inject Clock (core/time) when a use case needs the time; never new Date().
 @Injectable()
 export class __Module__Service {
   private readonly logger = new Logger(__Module__Service.name);
@@ -24,7 +22,6 @@ export class __Module__Service {
   async create(ownerId: string, input: Create__Entity__Request): Promise<__Entity__Row> {
     return this.db.transaction(async (tx) => {
       const row = await this.__entity__Repository.insert(tx, { ownerId, name: input.name });
-      // Written in the same transaction: no event if the insert rolls back.
       await this.events.add(tx, __entity__Created, {
         key: row.id,
         payload: { __entity__Id: row.id, ownerId },

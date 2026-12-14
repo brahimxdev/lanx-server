@@ -33,7 +33,6 @@ const receipt = (overrides: Partial<CreateUploadRequest> = {}): CreateUploadRequ
   ...overrides,
 });
 
-/** The error code a rejected promise carries, or a failure when it resolved. */
 const errorCodeOf = async (promise: Promise<unknown>): Promise<string> => {
   const error = await promise.then(
     () => undefined,

@@ -14,7 +14,7 @@ import {
 } from "./users.schemas.js";
 import { UsersService } from "./users.service.js";
 
-/** The signed-in user's profile. No `:id`: the user comes from the token only (TRD §9 row 27). */
+// No :id: the user comes from the token only (TRD §9 row 27).
 @Controller("me")
 @ApiBearerAuth("access-token")
 export class UsersController {

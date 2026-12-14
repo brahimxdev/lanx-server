@@ -19,9 +19,8 @@ import { AuthErrors } from "./auth.errors.js";
 import { decideProviderSignIn, type ProviderSignInRefusal } from "./domain/account-linking.js";
 import { profileNames } from "./domain/profile-names.js";
 
-/** A user already has an identity at this provider (one per provider in v1, TRD §4.3). */
 const USER_PROVIDER_CONSTRAINT = "user_identities_user_provider_key";
-/** One retry absorbs a concurrent callback for the same identity or email (TRD §9 row 16). */
+// One retry absorbs a concurrent callback for the same identity or email.
 const ATTEMPTS = 2;
 
 const REFUSALS = {
@@ -37,12 +36,7 @@ const refuse = (code: ProviderSignInRefusal): never => {
   throw new AppException(REFUSALS[code]);
 };
 
-/**
- * Maps a provider identity to a Lanx user for `OidcService.finish()`: sign in a linked user,
- * create a verified one, or link a verified local account, as `decideProviderSignIn` says (TRD
- * §5.2). A refusal throws an `AppException`; the callback turns its code into the redirect's
- * `error`.
- */
+// A refusal throws an AppException; the callback turns its code into the redirect's error.
 @Injectable()
 export class LanxOidcAccountResolver extends OidcAccountResolver {
   constructor(

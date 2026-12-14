@@ -1,13 +1,6 @@
 import type { CurrencyCode } from "./currencies.js";
 
-/**
- * Every officially assigned ISO 3166-1 alpha-2 code, with the currency most of its invoices are
- * in. User-assigned or reserved codes (`XK`, `EU`, `UK`) are not countries here.
- *
- * `defaultCurrency` is a hint to pre-fill a new document's currency, never a rule: a freelancer
- * in Lagos may bill a client in USD. Where a country uses more than one currency, it is the one
- * in widest use for business (`ZW` → USD, `PA` → USD, `PS` → ILS). `AQ` has none.
- */
+// defaultCurrency is a pre-fill hint, never a rule. Reserved codes (XK, EU, UK) are excluded.
 // prettier-ignore
 export const COUNTRY_DEFAULT_CURRENCY = {
   AD: "EUR", AE: "AED", AF: "AFN", AG: "XCD", AI: "XCD", AL: "ALL", AM: "AMD", AO: "AOA",
@@ -65,6 +58,5 @@ const countryCodes: ReadonlySet<string> = new Set(COUNTRY_CODES);
 
 export const isCountryCode = (code: string): code is CountryCode => countryCodes.has(code);
 
-/** The currency to pre-fill for a party in `country`, or `null` when there is no sensible one. */
 export const defaultCurrencyFor = (country: CountryCode): CurrencyCode | null =>
   COUNTRY_DEFAULT_CURRENCY[country];

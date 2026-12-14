@@ -1,7 +1,9 @@
-import type { ExecutionContext } from "@nestjs/common";
+import { applyDecorators, type ExecutionContext, SetMetadata } from "@nestjs/common";
+import { Reflector } from "@nestjs/core";
 import {
   minutes,
   normalizeIp,
+  Throttle,
   type ThrottlerModuleOptions,
   type ThrottlerStorage,
 } from "@nestjs/throttler";
@@ -36,13 +38,23 @@ export const userTracker = (req: ThrottledRequest): string => req.user?.id ?? ""
 const requestOf = (context: ExecutionContext): ThrottledRequest =>
   context.switchToHttp().getRequest<ThrottledRequest>();
 
-/**
- * The `ThrottlerModule` options. Keys come from the package's default generator (route +
- * set + tracker), so each limit counts per route.
- *
- * Headers are off: `AppThrottlerGuard` sends a plain `Retry-After` on a 429 itself (the package
- * would send `Retry-After-<set>` for named sets), and no `X-RateLimit-*` headers.
- */
+const ACCOUNT_THROTTLE = "lanx:account-throttle";
+const reflector = new Reflector();
+
+// The body email is only the caller's own account on auth routes; elsewhere it's someone else's.
+export const AccountThrottle = (override?: { limit: number; ttl: number }) =>
+  applyDecorators(
+    SetMetadata(ACCOUNT_THROTTLE, true),
+    ...(override ? [Throttle({ account: override })] : []),
+  );
+
+export const isAccountThrottled = (context: ExecutionContext): boolean =>
+  reflector.getAllAndOverride<boolean | undefined>(ACCOUNT_THROTTLE, [
+    context.getHandler(),
+    context.getClass(),
+  ]) === true;
+
+// Headers off: AppThrottlerGuard sends a plain Retry-After itself, not the package's Retry-After-<set>.
 export const throttlerOptions = (storage: ThrottlerStorage): ThrottlerModuleOptions => ({
   storage,
   setHeaders: false,
@@ -58,7 +70,8 @@ export const throttlerOptions = (storage: ThrottlerStorage): ThrottlerModuleOpti
       limit: 5,
       ttl: minutes(15),
       getTracker: (req) => accountTracker(req),
-      skipIf: (context) => accountEmail(requestOf(context)) === "",
+      skipIf: (context) =>
+        !isAccountThrottled(context) || accountEmail(requestOf(context)) === "",
     },
     {
       name: "user",

@@ -1,6 +1,5 @@
 import type { StorageConfig } from "@/config/index.js";
 
-/** `storageConfig` as the services see it, for tests that construct them directly. */
 export const TEST_STORAGE_CONFIG = {
   region: "auto",
   forcePathStyle: false,

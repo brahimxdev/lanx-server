@@ -15,10 +15,7 @@ export const FILES_MAINTENANCE_SCHEDULES: readonly MaintenanceSchedule[] = [
   { id: "files-purge-deleted", pattern: "0 3 * * *", job: "purge-deleted" },
 ];
 
-/**
- * Upserts the BullMQ job schedulers when the worker boots. The scheduler id is the identity, so
- * restarts and extra workers don't add schedulers, and BullMQ creates one job per tick.
- */
+// The scheduler id is the identity, so restarts and extra workers don't add schedulers.
 @Injectable()
 export class FilesMaintenanceScheduler implements OnApplicationBootstrap {
   constructor(

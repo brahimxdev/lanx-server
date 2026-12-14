@@ -27,6 +27,7 @@ import { REDIS_IMAGE } from "../../../test/setup/redis.global.js";
 import { TRUSTED_PROXIES } from "./configure-http.js";
 import { RedisThrottlerStorage } from "./redis-throttler-storage.js";
 import { ThrottlingModule } from "./throttler.module.js";
+import { AccountThrottle } from "./throttling.js";
 
 const STORAGE_OPTIONS = {
   keyPrefix: TEST_THROTTLE_CONFIG.keyPrefix,
@@ -35,7 +36,6 @@ const STORAGE_OPTIONS = {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Test-only routes: one on the plain limits, two with low overrides. */
 @Controller("probe")
 class ThrottleProbeController {
   @Get("open")
@@ -51,13 +51,18 @@ class ThrottleProbeController {
 
   @Post("sign-in")
   @HttpCode(200)
-  @Throttle({ account: { limit: 2, ttl: minutes(15) } })
+  @AccountThrottle({ limit: 2, ttl: minutes(15) })
   signIn(@Body() body: unknown) {
+    return { received: typeof body };
+  }
+
+  @Post("clients")
+  @HttpCode(200)
+  createClient(@Body() body: unknown) {
     return { received: typeof body };
   }
 }
 
-/** An api instance: the throttler, the error filter and the probe routes, on `redisUrl`. */
 const createApp = async (redisUrl?: string): Promise<INestApplication<App>> => {
   const moduleRef = await Test.createTestingModule({
     imports: [testRedisConfigModule(redisUrl), ErrorsModule, ThrottlingModule],
@@ -189,7 +194,6 @@ describe("ThrottlingModule (HTTP)", () => {
       instance: "/probe/open",
     });
 
-    // Another client is unaffected.
     const other = await request(server).get("/probe/open").set("X-Forwarded-For", "203.0.113.11");
     expect(other.status).toBe(200);
   });
@@ -222,7 +226,6 @@ describe("ThrottlingModule (HTTP)", () => {
       expect(blocked.headers["retry-after"]).toBe("900");
 
       expect((await signIn("grace@example.com")).status).toBe(200);
-      // The same email from another IP is another bucket.
       expect((await signIn("ada@example.com", "203.0.113.21")).status).toBe(200);
     });
 
@@ -230,6 +233,16 @@ describe("ThrottlingModule (HTTP)", () => {
       expect((await signIn("ada@example.com")).status).toBe(200);
       expect((await signIn("  ADA@Example.com ")).status).toBe(200);
       expect((await signIn("Ada@example.COM")).status).toBe(429);
+    });
+
+    it("leaves routes without @AccountThrottle() alone, whatever the body email", async () => {
+      for (let i = 0; i < 4; i++) {
+        const res = await request(app.getHttpServer())
+          .post("/probe/clients")
+          .set("X-Forwarded-For", "203.0.113.20")
+          .send({ email: "ada@example.com" });
+        expect(res.status).toBe(200);
+      }
     });
 
     it("is skipped when the body has no email", async () => {

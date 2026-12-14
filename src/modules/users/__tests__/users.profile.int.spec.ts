@@ -21,7 +21,7 @@ import {
 } from "../../../../test/setup/database.js";
 import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.js";
 
-/** `GET/PATCH /me` (TRD §6), §9 rows 25–27. */
+// TRD §9 rows 25–27
 describe("Profile and avatar", () => {
   let db: TestDatabase;
   let redis: Redis;

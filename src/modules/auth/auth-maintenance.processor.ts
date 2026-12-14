@@ -6,7 +6,6 @@ import { type AuthPruneCounts, AuthRepository } from "./auth.repository.js";
 
 export const PRUNE_BATCH_SIZE = 500;
 
-/** One job at a time: a scheduled sweep, not latency-bound. */
 @Processor(authMaintenanceQueue.name, { concurrency: 1 })
 export class AuthMaintenanceProcessor extends QueueProcessor<AuthMaintenanceQueue> {
   protected readonly definition = authMaintenanceQueue;
@@ -22,7 +21,6 @@ export class AuthMaintenanceProcessor extends QueueProcessor<AuthMaintenanceQueu
     super();
   }
 
-  /** Deletes expired sessions, refresh tokens, OIDC logins and email tokens. Idempotent. */
   async pruneExpired(): Promise<AuthPruneCounts> {
     const deleted = await this.repository.pruneExpired(this.clock.now(), PRUNE_BATCH_SIZE);
     this.logger.log(

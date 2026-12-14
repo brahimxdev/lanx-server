@@ -37,7 +37,7 @@ import { testRedisConfigModule } from "../setup/redis.js";
 
 const MiB = 1024 * 1024;
 
-/** Far cheaper than the production cost (2^17), and still a real scrypt hash. */
+// Far cheaper than production's 2^17, and still a real scrypt hash.
 export const TEST_PASSWORD_HASHER = new PasswordHasher({ logN: 12 });
 
 export interface AuthTestApp {
@@ -47,10 +47,6 @@ export interface AuthTestApp {
   hasher: PasswordHasher;
 }
 
-/**
- * Users without Files (no avatars), or, with `profile`, with `UsersController` and a real
- * `FilesService` on an in-memory disk, so `/me` can claim and release avatars.
- */
 const testUsersModule = (clock: FakeClock, profile: boolean): DynamicModule => {
   const usersService = (database: Database, files: FilesService) =>
     new UsersService(database, new UsersRepository(database), files);
@@ -101,12 +97,7 @@ const testUsersModule = (clock: FakeClock, profile: boolean): DynamicModule => {
 @Module({})
 class TestUsersModule {}
 
-/**
- * The real `AuthModule` (controller, guard, token service, Drizzle store) on Postgres and the
- * throttler's Redis, as `AppModule` orders them. Mail goes to a `FakeQueueProducer`; Users runs
- * without Files unless `profile` is set (`/me` with real avatar claims). `imports` adds feature
- * modules (e.g. the real `ClientsModule`) to the testing module.
- */
+// As AppModule orders them. Users runs without Files unless profile is set.
 export const createAuthTestApp = async (
   db: TestDatabase,
   {

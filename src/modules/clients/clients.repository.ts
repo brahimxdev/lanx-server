@@ -15,16 +15,12 @@ import { type ClientRow, clients, type NewClientRow } from "./clients.tables.js"
 import type { ClientStatus } from "./domain/client-status.js";
 import { toLikePattern } from "./domain/search.js";
 
-/** Input for `insert`: a new client always starts `active`, unarchived. */
 export type NewClient = Omit<
   NewClientRow,
   "id" | "status" | "archivedAt" | "createdAt" | "updatedAt"
 >;
 
-/**
- * The columns a partial update may change. `status` and `archivedAt` are left out on purpose:
- * only `updateStatusForOwner` moves them, so a PATCH can't undo an archive (TRD §9 row 5).
- */
+// status and archivedAt are left out so a PATCH can't undo an archive (TRD §9 row 5).
 export type ClientPatch = Partial<
   Omit<NewClientRow, "id" | "ownerId" | "status" | "archivedAt" | "createdAt" | "updatedAt">
 >;
@@ -39,17 +35,12 @@ export interface ListClientsOptions {
   q?: string | undefined;
   sort: ClientSort;
   limit: number;
-  /** The decoded cursor: rows strictly after it in the sort order. */
   after?: KeysetCursor | undefined;
 }
 
-/** A listed client with `sortKey`, Postgres' `lower(display_name)`, for the `name` sorts' cursor. */
 export type ClientListRow = ClientRow & { sortKey: string };
 
-/**
- * `lower(display_name)`: the same expression as `clients_owner_display_name_idx`, so the index
- * serves the sort.
- */
+// Same expression as clients_owner_display_name_idx, so the index serves the sort.
 const lowerName = sql<string>`lower(${clients.displayName})`;
 
 const SORTS: Record<ClientSort, { columns: KeysetColumns; direction: KeysetDirection }> = {
@@ -59,7 +50,7 @@ const SORTS: Record<ClientSort, { columns: KeysetColumns; direction: KeysetDirec
   "-createdAt": { columns: { id: clients.id }, direction: "desc" },
 };
 
-/** `ILIKE` with the escape character spelled out: Drizzle's `ilike()` leaves `ESCAPE` off. */
+// Drizzle's ilike() leaves ESCAPE off.
 const ilikeEscaped = (column: AnyPgColumn, pattern: string): SQL =>
   sql`${column} ILIKE ${pattern} ESCAPE '\\'`;
 
@@ -86,7 +77,6 @@ export class ClientsRepository {
     return row ?? null;
   }
 
-  /** Returns `null` when the client doesn't exist or belongs to another owner. */
   async updateForOwner(
     tx: DbExecutor,
     ownerId: string,
@@ -101,10 +91,7 @@ export class ClientsRepository {
     return row ?? null;
   }
 
-  /**
-   * Moves the client to `patch.status` if its status is in `from`. Returns `null` when nothing
-   * matched (wrong status, another owner's, or unknown), so the caller can reload the row.
-   */
+  // Returns null when nothing matched, so the caller can reload the row.
   async updateStatusForOwner(
     tx: DbExecutor,
     ownerId: string,
@@ -122,10 +109,7 @@ export class ClientsRepository {
     return row ?? null;
   }
 
-  /**
-   * Up to `limit + 1` of the owner's clients in `sort` order, after `options.after`. The owner
-   * filter always applies, so a cursor carrying another owner's id only moves within these rows.
-   */
+  // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
   async listForOwner(
     ownerId: string,
     options: ListClientsOptions,

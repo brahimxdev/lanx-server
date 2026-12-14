@@ -136,8 +136,7 @@ describe("FilesRepository", () => {
     it("lets exactly one of two concurrent updates win", async () => {
       const file = await insertFile(db, ownerA.id);
 
-      // Each update runs in its own transaction on its own connection and holds its row
-      // lock for a moment, so the second one waits and then re-checks the status.
+      // Each update holds its row lock briefly, so the second waits and then re-checks the status.
       const transition = (patch: Parameters<FilesRepository["updateStatus"]>[3]) =>
         db.transaction(async (tx) => {
           const row = await repository.updateStatus(tx, file.id, ["pending"], patch);

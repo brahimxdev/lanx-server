@@ -26,7 +26,7 @@ const refreshCookieOf = (res: request.Response): string | undefined => {
   return cookie?.split(";")[0]?.slice("refreshToken=".length);
 };
 
-/** `POST /auth/password` (TRD §6), §9 rows 12 and 31. */
+// TRD §9 rows 12, 31
 describe("Change password", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -63,7 +63,6 @@ describe("Change password", () => {
   const userWithPassword = async (email = "ada@example.com"): Promise<UserRow> =>
     insertUser(db, { email, firstName: "Ada", passwordHash: await hash(OLD_PASSWORD) });
 
-  /** A new refresh family for the user, as a sign-in on another device starts one. */
   const otherDevice = async (userId: string): Promise<string> =>
     (await app.get(TokenService).issue(userId, { method: "password" })).refreshToken;
 

@@ -3,7 +3,6 @@ import { APP_PIPE } from "@nestjs/core";
 import { requestIdMiddleware } from "./request-id.js";
 import { createValidationPipe } from "./validation.js";
 
-/** Request ids and schema validation, app-wide. */
 @Module({
   providers: [{ provide: APP_PIPE, useFactory: createValidationPipe }],
 })

@@ -9,7 +9,7 @@ const UNVERIFIED_USER = { id: "user-local", emailVerifiedAt: null };
 const decide = (input: Partial<ProviderSignInInput>) =>
   decideProviderSignIn({ profile: VERIFIED, identityOwner: null, existingUser: null, ...input });
 
-/** Every row of TRD §5.2. */
+// TRD §5.2
 describe("decideProviderSignIn", () => {
   it("signs in the user the identity is linked to", () => {
     expect(decide({ identityOwner: OWNER })).toEqual({ kind: "sign-in", userId: OWNER.id });

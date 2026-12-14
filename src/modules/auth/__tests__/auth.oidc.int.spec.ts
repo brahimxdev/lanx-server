@@ -25,13 +25,12 @@ import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.j
 const NOW = new Date("2026-12-13T10:05:00.000Z");
 const MINUTE_MS = 60 * 1000;
 const CALLBACK_PAGE = "http://localhost:3001/auth/callback";
-/** The test app has no global prefix; the package redirects to the prefixed path. */
+// The test app has no global prefix; the package redirects to the prefixed path.
 const PREFIX = "/api/v1";
 const COMPLETE_PATH = `${PREFIX}/auth/oidc/complete`;
 
 type Provider = "google" | "github";
 
-/** An owner route, to prove a hand-over session never stands in for a bearer token. */
 @Controller("probe")
 class OwnerProbeController {
   @Get("owner")
@@ -43,7 +42,6 @@ class OwnerProbeController {
 const setCookies = (res: request.Response): string[] =>
   ([] as string[]).concat(res.headers["set-cookie"] ?? []);
 
-/** `name=value` of the cookie the response set, for a later request's `Cookie` header. */
 const cookiePair = (res: request.Response, name: RegExp): string | undefined =>
   setCookies(res)
     .find((cookie) => name.test(cookie.split("=")[0] ?? ""))
@@ -73,7 +71,7 @@ const profileOf = (overrides: Partial<OidcProfile> = {}): OidcProfile => ({
   ...overrides,
 });
 
-/** Google and GitHub sign-in (TRD §5.2, §6), §9 rows 13–17. */
+// TRD §9 rows 13–17
 describe("OIDC sign-in", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -108,7 +106,6 @@ describe("OIDC sign-in", () => {
   const login = (provider: Provider, query: Record<string, string> = {}) =>
     http().get(`/auth/oidc/${provider}/login`).query(query);
 
-  /** The provider's answer to a login: the browser comes back with the code and the cookie. */
   const callback = async (provider: Provider, loginRes: request.Response) => {
     expect(loginRes.status).toBe(302);
     const { code, state } = providers.approve(loginRes.headers.location ?? "");
@@ -118,7 +115,6 @@ describe("OIDC sign-in", () => {
       .set("Cookie", cookiePair(loginRes, TX_COOKIE) ?? "");
   };
 
-  /** Follows the callback's redirect to the exchange, with the session cookie it set. */
   const complete = (callbackRes: request.Response) => {
     expect(callbackRes.status).toBe(302);
     const location = locationOf(callbackRes);

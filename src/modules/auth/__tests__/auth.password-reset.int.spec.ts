@@ -33,11 +33,7 @@ interface PasswordResetJobData {
   url: string;
 }
 
-/**
- * `POST /auth/password-reset/request` and `/confirm` (TRD §6), §9 rows 3, 10, 11. The package
- * looks the account up after the response, so the tests wait for its `password-reset-requested`
- * event before checking what was enqueued.
- */
+// TRD §9 rows 3, 10, 11. The package looks the account up after the response, so tests wait for its event.
 describe("Password reset", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -79,7 +75,6 @@ describe("Password reset", () => {
   const resetJobs = () =>
     mail.jobsNamed("send-password-reset").map(({ data }) => data as PasswordResetJobData);
 
-  /** Resolves once the package has looked `email` up, whether or not it found an account. */
   const lookedUp = (email: string) =>
     firstValueFrom(
       app
@@ -89,7 +84,6 @@ describe("Password reset", () => {
         ),
     );
 
-  /** Requests a reset and waits for the package's lookup of the normalised email to finish. */
   const requestReset = async (email: string) => {
     const done = lookedUp(email.trim().toLowerCase().normalize("NFC"));
     const res = await http().post("/auth/password-reset/request").send({ email });

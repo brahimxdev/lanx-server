@@ -50,7 +50,7 @@ const FULL_BODY = {
   notes: "Prefers invoices on the 1st.",
 };
 
-/** `POST /clients` and `GET /clients/:id` (TRD §6), §9 rows 1, 6, 7 and 16. */
+// TRD §9 rows 1, 6, 7, 16
 describe("Create and get clients", () => {
   let db: TestDatabase;
   let redis: Redis;

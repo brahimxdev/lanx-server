@@ -26,10 +26,9 @@ const authEnvSchema = z.object({
   GITHUB_CLIENT_SECRET: optionalString,
 });
 
-/** The policy lives with the auth domain (TRD §5.3); config re-exports its bounds. */
 export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH };
 
-/** A constant, not only config: `@Cookies()` needs the name when the decorator runs. */
+// A constant, not only config: @Cookies() needs the name when the decorator runs.
 export const REFRESH_COOKIE_NAME = "refreshToken";
 
 const JWT_AUDIENCE = "lanx-api";

@@ -6,7 +6,6 @@ import { LanxJwtProvider } from "../lanx-jwt.provider.js";
 
 const USER_ID = "0b8f4c3e-6a51-4b8e-9d55-0c1f4f7a2d10";
 
-/** Exposes the protected `validate()`. */
 class TestableProvider extends LanxJwtProvider {
   check(claims: JwtClaims) {
     return this.validate(claims);

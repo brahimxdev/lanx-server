@@ -5,22 +5,19 @@ import { PROFESSION_CATEGORIES, PROFESSION_CODES, PROFESSIONS } from "./professi
 
 export const countryResponseSchema = z.object({
   code: z.string().length(2),
-  /** English. Clients show names in the user's language with `Intl.DisplayNames`. */
+  // English: clients localise with Intl.DisplayNames.
   name: z.string(),
-  /** A hint to pre-fill a document's currency; any currency is still allowed. */
   defaultCurrency: z.string().length(3).nullable(),
 });
 export type CountryResponse = z.infer<typeof countryResponseSchema>;
 
 export const currencyResponseSchema = z.object({
   code: z.string().length(3),
-  /** English. Clients show names in the user's language with `Intl.DisplayNames`. */
+  // English: clients localise with Intl.DisplayNames.
   name: z.string(),
-  /** Unambiguous in English: `$` for USD, `CA$` for CAD, the code when there is no symbol. */
   symbol: z.string(),
-  /** The local glyph (`₦`, `£`, `$`). Several currencies share some: show it next to a known code. */
+  // Several currencies share a glyph: show it next to a known code.
   narrowSymbol: z.string(),
-  /** Digits in the minor unit: amounts are integers in it (ADR-0004). */
   minorUnits: z.union([z.literal(0), z.literal(2), z.literal(3)]),
 });
 export type CurrencyResponse = z.infer<typeof currencyResponseSchema>;
@@ -32,11 +29,9 @@ export const currencyListResponseSchema = z.object({ data: z.array(currencyRespo
 export type CurrencyListResponse = z.infer<typeof currencyListResponseSchema>;
 
 export const professionResponseSchema = z.object({
-  /** Stable: store and compare this, never the label. */
+  // Stable: store and compare this, never the label.
   code: z.string(),
-  /** English. */
   label: z.string(),
-  /** The picker section: `development`, `design`, … `other`. */
   category: z.enum(PROFESSION_CATEGORIES),
 });
 export type ProfessionResponse = z.infer<typeof professionResponseSchema>;
@@ -54,7 +49,7 @@ const currencySymbol = (code: string, currencyDisplay: "symbol" | "narrowSymbol"
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "en");
 
-/** Built once at startup: the lists only change with a deploy. Sorted by English name. */
+// Built once at startup: the lists only change with a deploy.
 export const COUNTRY_LIST: CountryListResponse = {
   data: COUNTRY_CODES.map((code) => ({
     code,
@@ -73,7 +68,6 @@ export const CURRENCY_LIST: CurrencyListResponse = {
   })).sort(byName),
 };
 
-/** Every profession, by category in `PROFESSION_CATEGORIES` order, then label. */
 export const PROFESSION_LIST: ProfessionListResponse = {
   data: PROFESSION_CODES.map((code) => ({ code, ...PROFESSIONS[code] })).sort(
     (a, b) =>

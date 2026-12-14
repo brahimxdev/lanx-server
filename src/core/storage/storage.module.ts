@@ -12,7 +12,6 @@ interface BucketConfig {
 
 const REQUEST_TIMEOUT = "30s";
 
-/** One S3 disk for one bucket, on any S3-compatible store. Also used by the smoke script. */
 export const createDisk = (config: StorageConfig, bucket: BucketConfig): S3Disk =>
   new S3Disk({
     bucket: bucket.name,
@@ -24,10 +23,7 @@ export const createDisk = (config: StorageConfig, bucket: BucketConfig): S3Disk 
     ...(bucket.baseUrl !== undefined && { publicUrl: bucket.baseUrl }),
   });
 
-/**
- * The api only gets the private disk (its token can't reach the public bucket).
- * The worker gets both.
- */
+// The api's token can't reach the public bucket, so it only gets the private disk.
 const createDisks = (config: StorageConfig, role: StorageRole): Partial<Record<DiskName, S3Disk>> => ({
   [DISKS.private]: createDisk(config, config.buckets.private),
   ...(role === "worker" && { [DISKS.public]: createDisk(config, config.buckets.public) }),

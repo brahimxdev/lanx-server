@@ -30,6 +30,7 @@ export { type FieldError, createValidationPipe, validationExceptionFactory } fro
 export { countryCode, currencyCode, professionCode, uuid } from "./schemas.js";
 export { ThrottlingModule } from "./throttler.module.js";
 export {
+  AccountThrottle,
   THROTTLE_SETS,
   type ThrottleSet,
   accountEmail,

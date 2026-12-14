@@ -23,6 +23,10 @@ Validation works with Zod, Valibot, ArkType or any other Standard Schema library
 
 Nest's packages are ESM only, and this project is ESM too: relative imports end in `.js`, `__dirname` doesn't exist (use `import.meta.dirname`), and tests run on Vitest, so mocks are `vi.fn()`, not `jest.fn()`.
 
+## Code comments
+
+None by default. Add a comment only for a non-obvious *why* (a constraint, a workaround, a trap) that the code can't express, and keep it to one short line. Never restate a name, type, route, test title or what the next line does. Before finishing, check `git diff -U0 | grep -E '^\+\s*(//|/\*|\*)'` and delete any added comment that fails this. Full rule: `docs/foundation/04-code-conventions.md` (Code style).
+
 ## Production data: NestJS Observe
 
 Production traces, errors, logs and metrics go to NestJS Observe (wired in `src/core/observability/observe.ts`). For production behaviour (errors, slow endpoints, failing jobs, release regressions), work from that data: the Observe MCP server (`find_regressions`, `diff_release`), or ask the user for the dashboard's **Copy agent prompt** text.

@@ -22,7 +22,6 @@ const CSRF = { "X-Requested-With": "lanx" };
 const setCookies = (res: request.Response): string[] =>
   ([] as string[]).concat(res.headers["set-cookie"] ?? []);
 
-/** The refresh token value the response set, or `undefined`. */
 const refreshCookieOf = (res: request.Response): string | undefined => {
   const cookie = setCookies(res).find((c) => c.startsWith("refreshToken="));
   return cookie?.split(";")[0]?.slice("refreshToken=".length);
@@ -38,7 +37,7 @@ const expectClearedCookie = (res: request.Response) => {
   );
 };
 
-/** `POST /auth/refresh`, `sign-out` and `sign-out-everywhere` (TRD §6) and §9 rows 5–7. */
+// TRD §9 rows 5–7
 describe("refresh and sign-out", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -61,7 +60,6 @@ describe("refresh and sign-out", () => {
     await flushTestRedis(redis);
   });
 
-  /** A new refresh family for the user, as sign-in starts one. */
   const signedIn = async (userId: string): Promise<string> => {
     const { refreshToken } = await app.get(TokenService).issue(userId, { method: "password" });
     return refreshToken;

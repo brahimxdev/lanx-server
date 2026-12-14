@@ -46,7 +46,7 @@ const EMPTY_PROFILE = {
   updatedAt: null,
 };
 
-/** `GET/PATCH /me/business` (TRD §6), §9 rows 25–27. */
+// TRD §9 rows 25–27
 describe("Business settings and logo", () => {
   let db: TestDatabase;
   let redis: Redis;

@@ -27,7 +27,6 @@ const MiB = 1024 * 1024;
 const DOWNLOAD_TTL_MS = 5 * 60 * 1000;
 const PUBLIC_BASE_URL = TEST_STORAGE_CONFIG.buckets.public.baseUrl;
 
-/** The error code a rejected promise carries, or a failure when it resolved. */
 const errorCodeOf = async (promise: Promise<unknown>): Promise<string> => {
   const error = await promise.then(
     () => undefined,

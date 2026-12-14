@@ -33,22 +33,11 @@ const json = (body: unknown, status = 200): Response =>
 const base64url = (value: unknown): string =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
 
-/**
- * Google (OIDC: discovery, JWKS, RS256 ID tokens) and GitHub (OAuth 2.0: token, `/user`,
- * `/user/emails`) behind `fetch`, for `vi.stubGlobal("fetch", providers.fetch)`. The package reads
- * the global `fetch` on each call. Other URLs go to the real `fetch`.
- *
- * A test signs in by calling `login`, handing its `Location` to `approve()` (the user consenting
- * at the provider), then calling the callback with the code and state it returns. The token
- * endpoint checks the PKCE verifier against the challenge, and the ID token carries the nonce of
- * the authorization request.
- */
+// Google (OIDC) and GitHub (OAuth 2.0) behind fetch: the package reads the global fetch on each call.
 export class FakeOidcProviders {
   googleIdentity: FakeGoogleIdentity | undefined;
   githubAccount: FakeGithubAccount | undefined;
-  /** Every endpoint of the provider answers 503. */
   down = false;
-  /** Token requests seen, for assertions on PKCE. */
   readonly tokenRequests: URLSearchParams[] = [];
 
   private readonly authorizations = new Map<string, Authorization>();
@@ -72,7 +61,6 @@ export class FakeOidcProviders {
     this.accessTokens.clear();
   }
 
-  /** The user approves at the provider: returns what the provider sends back to the callback. */
   approve(authorizationUrl: string): { code: string; state: string } {
     const url = new URL(authorizationUrl);
     const provider = url.hostname === "github.com" ? "github" : "google";

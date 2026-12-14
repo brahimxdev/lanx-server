@@ -1,6 +1,5 @@
 import { DrizzleQueryError } from "drizzle-orm";
 
-/** SQLSTATE codes this app reacts to. https://www.postgresql.org/docs/current/errcodes-appendix.html */
 export const PgErrorCode = {
   UniqueViolation: "23505",
   ForeignKeyViolation: "23503",

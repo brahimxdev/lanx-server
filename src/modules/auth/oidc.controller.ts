@@ -14,11 +14,6 @@ import { LanxSessionProvider } from "./lanx-session.provider.js";
 import { OidcSignInService } from "./oidc-sign-in.service.js";
 import { setRefreshCookie } from "./refresh-cookie.js";
 
-/**
- * Google and GitHub sign-in (TRD §6). A browser follows each route, so they answer with a `302`,
- * to the web app with an `error` when something fails; only `login` answers `404`, for a
- * provider that isn't configured.
- */
 @Controller("auth/oidc")
 export class OidcController {
   constructor(
@@ -50,10 +45,7 @@ export class OidcController {
     return this.oidcSignIn.finish(provider, query);
   }
 
-  /**
-   * The session-to-token exchange (ADR-0015). Not `@Public()`: that would skip every provider.
-   * `optional`, so a missing or stale session reaches the handler and redirects with an error.
-   */
+  // Not @Public() (that skips every provider); optional, so a stale session reaches the handler and redirects.
   @Authenticate({ providers: [LanxSessionProvider], optional: true })
   @Get("complete")
   @Redirect()

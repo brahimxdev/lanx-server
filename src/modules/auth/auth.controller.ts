@@ -17,10 +17,10 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
 } from "@nestjs/swagger";
-import { hours, minutes, SkipThrottle, Throttle } from "@nestjs/throttler";
+import { hours, minutes, Throttle } from "@nestjs/throttler";
 import { authConfig, type AuthConfig, REFRESH_COOKIE_NAME } from "@/config/index.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
-import { CurrentOwner } from "@/core/http/index.js";
+import { AccountThrottle, CurrentOwner } from "@/core/http/index.js";
 import { toUserResponse } from "@/modules/users/users.mapper.js";
 import { type UserResponse, userResponseSchema } from "@/modules/users/users.schemas.js";
 import { toTokenResponse } from "./auth.mapper.js";
@@ -63,7 +63,6 @@ export class AuthController {
   @Public()
   @Post("sign-up")
   @Throttle({ default: { limit: 10, ttl: hours(1) } })
-  @SkipThrottle({ account: true })
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiAcceptedResponse({ standardSchema: signUpResponseSchema })
   async signUp(
@@ -75,10 +74,8 @@ export class AuthController {
 
   @Public()
   @Post("sign-in")
-  @Throttle({
-    default: { limit: 30, ttl: minutes(15) },
-    account: { limit: 5, ttl: minutes(15) },
-  })
+  @Throttle({ default: { limit: 30, ttl: minutes(15) } })
+  @AccountThrottle()
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ standardSchema: tokenResponseSchema })
   async signIn(
@@ -113,7 +110,7 @@ export class AuthController {
     }
   }
 
-  /** Revokes this device's refresh family. `204` with or without a known cookie (RFC 7009). */
+  // 204 with or without a known cookie (RFC 7009).
   @Public()
   @Post("sign-out")
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -138,7 +135,6 @@ export class AuthController {
     clearRefreshCookie(res, this.auth);
   }
 
-  /** Spends the token from the verification link; the web app's page POSTs it (TRD §6). */
   @Public()
   @Post("email/verify")
   @HttpCode(HttpStatus.OK)
@@ -150,7 +146,6 @@ export class AuthController {
     return toUserResponse(user, avatarUrl);
   }
 
-  /** Mails a new verification link. `409` once verified. */
   @Post("email/verification")
   @ApiBearerAuth("access-token")
   @Throttle({ user: { limit: 3, ttl: minutes(15) } })
@@ -161,16 +156,11 @@ export class AuthController {
     return VERIFICATION_SENT;
   }
 
-  /**
-   * Mails a reset link if the email has an account with a password. The same `202` either way, at
-   * once: the package finds the account after the response (TRD §9 row 3).
-   */
+  // The same 202 either way, at once: the package finds the account after the response.
   @Public()
   @Post("password-reset/request")
-  @Throttle({
-    default: { limit: 10, ttl: minutes(15) },
-    account: { limit: 3, ttl: minutes(15) },
-  })
+  @Throttle({ default: { limit: 10, ttl: minutes(15) } })
+  @AccountThrottle({ limit: 3, ttl: minutes(15) })
   @HttpCode(HttpStatus.ACCEPTED)
   @ApiAcceptedResponse({ standardSchema: passwordResetSentResponseSchema })
   requestPasswordReset(
@@ -180,10 +170,7 @@ export class AuthController {
     return PASSWORD_RESET_SENT;
   }
 
-  /**
-   * Sets the new password with the token from the link; the web app's page POSTs both. No throttle
-   * of its own: the 256-bit token makes guessing pointless, and the `default` set still applies.
-   */
+  // No throttle of its own: the 256-bit token makes guessing pointless.
   @Public()
   @Post("password-reset/confirm")
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -194,7 +181,6 @@ export class AuthController {
     await this.authService.confirmPasswordReset(token, password);
   }
 
-  /** Changes the password and signs out every other device; this browser gets new tokens. */
   @Post("password")
   @ApiBearerAuth("access-token")
   @Throttle({ user: { limit: 10, ttl: minutes(15) } })

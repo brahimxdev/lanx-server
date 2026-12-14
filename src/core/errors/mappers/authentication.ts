@@ -4,18 +4,7 @@ import type { DefinedError } from "../error-definition.js";
 import { errorForStatus, PlatformErrors } from "../platform-errors.js";
 import type { ErrorMapper } from "./error-mapping.js";
 
-/**
- * `@nestjs/authentication` refuses a request in one of three shapes:
- * - the guard, when no provider found credentials: Nest's `UnauthorizedException` (or
- *   `ForbiddenException`) with the package's code as `errorCode` (`missing_credentials`,
- *   `email_unverified`, `mfa_required`) and no cause;
- * - the guard, when a provider rejected the credentials: the same Nest exception, with the
- *   provider's `AuthenticationError` as its `cause`;
- * - a handler or a service it calls (`TokenService.refresh()`): the `AuthenticationError` itself.
- *
- * Over HTTP the guard has already set `WWW-Authenticate` on the response; it is set again here
- * from the error's `challenge` where there is one.
- */
+// A refusal arrives as Nest's exception from the guard (its cause the provider's AuthenticationError, if any) or as a bare AuthenticationError from a handler.
 const ERROR_BY_CODE: Readonly<Record<string, DefinedError>> = {
   missing_credentials: PlatformErrors.UNAUTHORIZED,
   invalid_token: PlatformErrors.INVALID_TOKEN,
@@ -23,7 +12,7 @@ const ERROR_BY_CODE: Readonly<Record<string, DefinedError>> = {
   too_many_attempts: PlatformErrors.TOO_MANY_REQUESTS,
 };
 
-/** Maps a package refusal to a Lanx code. The package's own code is never sent to clients. */
+// The package's own code is never sent to clients.
 export const mapAuthenticationError: ErrorMapper = (exception) => {
   if (exception instanceof AuthenticationError) return fromAuthenticationError(exception);
 

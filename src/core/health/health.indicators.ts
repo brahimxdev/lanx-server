@@ -8,14 +8,7 @@ import { PROBE_TIMEOUT_MS, type RedisProbe } from "./redis-probe.js";
 export const CACHE_REDIS_PROBE = Symbol("CACHE_REDIS_PROBE");
 export const JOBS_REDIS_PROBE = Symbol("JOBS_REDIS_PROBE");
 
-/**
- * The readiness checks. Only Postgres can make the api not ready: without it no route works.
- * The cache and throttler fail open without the cache Redis, and the outbox holds events while
- * the jobs Redis is away, so a Redis outage reports `degraded` (still 200) instead of taking
- * every instance out of the load balancer at once.
- *
- * Each attempt returns nothing: an attempt's result is copied into the response body.
- */
+// Only Postgres makes the api not ready. Redis outages report degraded (200): cache and throttler fail open, the outbox holds events.
 @Injectable()
 export class HealthIndicators {
   constructor(

@@ -9,7 +9,6 @@ import { appConfig, type AppConfig } from "../../src/config/index.js";
 import { HEALTH_ROUTES } from "../../src/core/health/index.js";
 import { configureHttp, TRUSTED_PROXIES } from "../../src/core/http/index.js";
 
-/** Against the local services (docker compose), like the other e2e specs. */
 describe("Reference lists (e2e)", () => {
   let app: INestApplication<App>;
   let apiPrefix: string;
@@ -18,7 +17,6 @@ describe("Reference lists (e2e)", () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }));
     const config = app.get<AppConfig>(appConfig.KEY);
-    // As main.ts.
     apiPrefix = `/api/${config.apiVersion}`;
     app.setGlobalPrefix(apiPrefix.slice(1), { exclude: HEALTH_ROUTES });
     configureHttp(app, config);

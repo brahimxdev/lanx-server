@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { __ENTITY___STATUSES } from "./domain/__entity__-status.js";
 
-// Request and response contracts from TRD §6. Types are inferred, never written twice.
 export const create__Entity__RequestSchema = z.strictObject({
   name: z.string().trim().min(1).max(200),
 });

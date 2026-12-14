@@ -1,8 +1,6 @@
 import { type DefinedError, defineErrors } from "./error-definition.js";
 
-/** Codes owned by the platform. Module codes live in each module's `<module>.errors.ts`. */
 export const PlatformErrors = defineErrors({
-  // Request
   BAD_REQUEST: { status: 400, title: "Bad request", detail: "The request could not be processed." },
   MALFORMED_REQUEST: {
     status: 400,
@@ -50,7 +48,6 @@ export const PlatformErrors = defineErrors({
     detail: "The service is temporarily unavailable. Retry later.",
   },
 
-  // Auth
   UNAUTHORIZED: { status: 401, title: "Unauthorized", detail: "Authentication is required." },
   INVALID_CREDENTIALS: {
     status: 401,
@@ -66,7 +63,6 @@ export const PlatformErrors = defineErrors({
   },
   FORBIDDEN: { status: 403, title: "Forbidden", detail: "You don't have access to this resource." },
 
-  // Idempotency (`@nestjs/idempotency`, mapped in mappers/idempotency.ts)
   IDEMPOTENCY_KEY_REQUIRED: {
     status: 400,
     title: "Idempotency key required",
@@ -88,7 +84,6 @@ export const PlatformErrors = defineErrors({
     detail: "This Idempotency-Key was already used for a different request.",
   },
 
-  // Resources
   NOT_FOUND: { status: 404, title: "Not found", detail: "The requested resource does not exist." },
   ALREADY_EXISTS: {
     status: 409,
@@ -116,7 +111,6 @@ const ERROR_BY_STATUS: Readonly<Record<number, DefinedError>> = {
   503: PlatformErrors.SERVICE_UNAVAILABLE,
 };
 
-/** The generic platform error for an HTTP status, for errors that don't carry their own code. */
 export const errorForStatus = (status: number): DefinedError =>
   ERROR_BY_STATUS[status] ??
   (status >= 400 && status < 500 ? PlatformErrors.BAD_REQUEST : PlatformErrors.INTERNAL_ERROR);

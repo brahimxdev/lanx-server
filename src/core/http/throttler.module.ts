@@ -7,7 +7,6 @@ import { AppThrottlerGuard } from "./app-throttler.guard.js";
 import { RedisThrottlerStorage } from "./redis-throttler-storage.js";
 import { throttlerOptions } from "./throttling.js";
 
-/** The storage on its own client to the cache Redis (`REDIS_URL`), closed on shutdown. */
 @Module({
   providers: [
     {
@@ -36,12 +35,7 @@ import { throttlerOptions } from "./throttling.js";
 })
 class ThrottlerStorageModule {}
 
-/**
- * Rate limits for the api (not the worker): the sets in `throttling.ts`, counted in Redis.
- *
- * Guard order: the `user` set reads `request.user`, so import this module after the module
- * whose global guard authenticates (`AuthModule`).
- */
+// Import after AuthModule: the user set reads request.user, which its global guard sets.
 @Module({
   imports: [
     ThrottlerModule.forRootAsync({

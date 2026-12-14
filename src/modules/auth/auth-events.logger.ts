@@ -2,11 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from "@ne
 import { AuthenticationEvents } from "@nestjs/authentication";
 import type { Subscription } from "rxjs";
 
-/**
- * Logs the package's `refresh-token-reused` event: a spent refresh token came back, so two
- * parties held it and the family was revoked (TRD §9 row 6). The user id and family id only,
- * never a token.
- */
+// Ids only, never a token.
 @Injectable()
 export class AuthEventsLogger implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuthEventsLogger.name);

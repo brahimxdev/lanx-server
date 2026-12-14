@@ -24,7 +24,7 @@ import { ClientsModule } from "../clients.module.js";
 import { ClientsService } from "../clients.service.js";
 import { type ClientRow, clients } from "../clients.tables.js";
 
-/** `POST /clients/:id/archive` and `/restore` (TRD §6), `requireActiveForOwner` (§15), §9 rows 3, 4, 11, 12. */
+// TRD §9 rows 3, 4, 11, 12
 describe("Archive and restore clients", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -78,7 +78,6 @@ describe("Archive and restore clients", () => {
     expect(res.body).toMatchObject({ success: false, errorCode, statusCode });
   };
 
-  /** Transition log lines that name `client`, from the service's `Logger`. */
   const spyTransitionLogs = () => vi.spyOn(Logger.prototype, "log");
   const transitionLogsFor = (spy: ReturnType<typeof spyTransitionLogs>, client: ClientRow) =>
     spy.mock.calls.filter(([message]) => String(message).includes(`Client ${client.id} `));

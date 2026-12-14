@@ -5,7 +5,6 @@ import type { PgTable } from "drizzle-orm/pg-core";
 import type { Database } from "@/core/database/database.types.js";
 import { emailTokens, oidcLogins, refreshTokens, sessions } from "./auth.tables.js";
 
-/** How long a single refresh token stays after its own expiry, while its family lives on. */
 export const REFRESH_TOKEN_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface AuthPruneCounts {
@@ -15,15 +14,10 @@ export interface AuthPruneCounts {
   emailTokens: number;
 }
 
-/** System maintenance of the authentication store's tables. The store owns the package writes. */
 @Injectable()
 export class AuthRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
 
-  /**
-   * Deletes expired rows, `batch` at a time, until a batch comes up short. Deleting what is
-   * already gone does nothing, so a second run deletes nothing.
-   */
   // system
   async pruneExpired(now: Date, batch: number): Promise<AuthPruneCounts> {
     const refreshCutoff = new Date(now.getTime() - REFRESH_TOKEN_GRACE_MS);

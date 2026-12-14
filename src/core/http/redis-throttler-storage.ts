@@ -75,11 +75,7 @@ interface ThrottleCommands {
 
 const toSeconds = (ms: number): number => Math.max(0, Math.ceil(ms / 1000));
 
-/**
- * Throttler counters in the cache Redis, so limits hold across api instances. One atomic Lua
- * script per hit. If Redis is unreachable or slow, the request is let through (fail open)
- * and a warning is logged at most once per interval: availability wins over limits.
- */
+// Fails open when Redis is unreachable or slow: availability wins over limits.
 export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShutdown {
   private readonly client: Redis & ThrottleCommands;
   private readonly warn: (message: string, err?: unknown) => void;
@@ -102,7 +98,7 @@ export class RedisThrottlerStorage implements ThrottlerStorage, OnApplicationShu
     }
   }
 
-  /** `lanx:throttle:<set>:<sha256(key)>`: whatever the key holds (an email), Redis sees a hash. */
+  // Hashed, so Redis never sees the raw key (an email).
   keyFor(key: string, throttlerName: string): string {
     const digest = createHash("sha256").update(key).digest("hex");
     return `${this.options.keyPrefix}${throttlerName}:${digest}`;

@@ -33,7 +33,6 @@ interface VerifyEmailJobData {
   url: string;
 }
 
-/** A route later features guard with `verifiedEmail` (TRD §15). */
 @Controller("probe")
 class VerifiedEmailProbeController {
   @Authenticate({ verifiedEmail: true })
@@ -43,7 +42,7 @@ class VerifiedEmailProbeController {
   }
 }
 
-/** `POST /auth/email/verify` and `POST /auth/email/verification` (TRD §6), §9 rows 9, 10, 23. */
+// TRD §9 rows 9, 10, 23
 describe("Email verification", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -86,7 +85,6 @@ describe("Email verification", () => {
   const verifyJobs = () =>
     mail.jobsNamed("send-verify-email").map(({ data }) => data as VerifyEmailJobData);
 
-  /** The token from the newest link mailed to `to`, as the web app reads it from the page URL. */
   const tokenSentTo = (to: string): string => {
     const job = verifyJobs()
       .filter((data) => data.to === to)

@@ -13,7 +13,6 @@ const createTransport = ({ transport, apiKey }: EmailConfig): MailTransport => {
 };
 
 export interface MailWorkerModuleOptions {
-  /** The template class for each mail job, from the modules that own them. */
   templates: MailTemplates;
 }
 

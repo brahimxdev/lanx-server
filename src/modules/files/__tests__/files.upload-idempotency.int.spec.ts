@@ -41,7 +41,6 @@ import { files } from "../files.tables.js";
 const TEST_OWNER_HEADER = "x-test-owner-id";
 const MiB = 1024 * 1024;
 
-/** Stands in for the authentication guard: the owner comes from a test-only header. */
 class TestOwnerGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<{
@@ -61,17 +60,12 @@ const receipt = {
   sizeBytes: 482_113,
 };
 
-/** Resolves when `release` is called: holds a handler mid-flight. */
 const gate = () => {
   let release!: () => void;
   const opened = new Promise<void>((resolve) => (release = resolve));
   return { opened, release };
 };
 
-/**
- * The optional `Idempotency-Key` on `POST /files/uploads` (02-03), through the real interceptor,
- * the Postgres store and the real Files service.
- */
 describe("POST /files/uploads with Idempotency-Key", () => {
   let db: TestDatabase;
   let app: INestApplication<App>;

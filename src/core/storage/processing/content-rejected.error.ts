@@ -1,6 +1,6 @@
 export type ContentRejection = "image_too_large" | "corrupt" | "pdf_encrypted";
 
-/** The file's content failed a check and never will pass it: retrying can't help. */
+// Retrying can't help: the content will never pass the check.
 export class ContentRejectedError extends Error {
   constructor(
     readonly reason: ContentRejection,

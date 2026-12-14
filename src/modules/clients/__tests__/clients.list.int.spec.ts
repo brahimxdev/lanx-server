@@ -29,12 +29,12 @@ interface Listing {
   pageSizes: number[];
 }
 
-/** Names with repeats and case variants, so the `name` sorts have ties to break (§9 row 25). */
+// Repeats and case variants, so the name sorts have ties to break.
 const NAMES = ["Acme Ltd", "acme ltd", "ACME LTD", "Beta Co", "Gamma", "delta", "Delta", "Echo"];
 
 const SORTS = CLIENT_SORTS.map((sort) => [sort] as [ClientSort]);
 
-/** `GET /clients` (TRD §6), §9 rows 15, 17–26. */
+// TRD §9 rows 15, 17–26
 describe("List and search clients", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -69,7 +69,6 @@ describe("List and search clients", () => {
   const list = (query: Query = {}, as = tokenA) =>
     http().get("/clients").query(query).set(authHeader(as));
 
-  /** Follows `nextCursor` until it is `null`. `between` runs after the first page. */
   const listAll = async (
     query: Query,
     as = tokenA,
@@ -90,10 +89,7 @@ describe("List and search clients", () => {
     return { ids, pageSizes };
   };
 
-  /**
-   * The unpaged order, straight from Postgres. Paging must reproduce it exactly, whatever the
-   * database's collation does with case and accents.
-   */
+  // Paging must reproduce Postgres' unpaged order, whatever its collation does with case and accents.
   const expectedOrder = async (ownerId: string, sort: ClientSort): Promise<string[]> => {
     const by = sort.startsWith("-") ? desc : asc;
     const order = sort.endsWith("name")

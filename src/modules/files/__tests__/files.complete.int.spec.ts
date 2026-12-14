@@ -27,7 +27,6 @@ const UPLOAD_TTL_MS = 10 * 60 * 1000;
 
 const PDF = Buffer.from("%PDF-1.7\n% complete test\n%%EOF\n");
 
-/** The error code a rejected promise carries, or a failure when it resolved. */
 const errorCodeOf = async (promise: Promise<unknown>): Promise<string> => {
   const error = await promise.then(
     () => undefined,
@@ -55,7 +54,6 @@ describe("FilesService.completeUpload", () => {
     return rows;
   };
 
-  /** A pending receipt upload, with `body` staged under `contentType` unless `stage` is false. */
   const pendingUpload = async (
     options: { body?: Buffer; contentType?: string; stage?: boolean } = {},
   ): Promise<FileRow> => {

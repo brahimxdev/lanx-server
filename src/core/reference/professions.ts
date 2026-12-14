@@ -1,4 +1,3 @@
-/** Picker sections, and the coarse segment analytics groups by. In display order. */
 export const PROFESSION_CATEGORIES = [
   "development",
   "design",
@@ -16,13 +15,7 @@ interface ProfessionDefinition {
   category: ProfessionCategory;
 }
 
-/**
- * The professions a business profile can pick (one), keyed by a stable code. ADR-0016.
- *
- * Codes are stored in `business_profiles.profession` and used in analytics: **never rename or
- * remove one**. Labels can change freely. `other` lets the owner type their own
- * (`profession_other`); promote common answers into this list.
- */
+// Codes are stored and used in analytics: never rename or remove one. Labels can change.
 export const PROFESSIONS = {
   web_developer: { label: "Web developer", category: "development" },
   frontend_developer: { label: "Frontend developer", category: "development" },
@@ -86,18 +79,13 @@ export type ProfessionCode = keyof typeof PROFESSIONS;
 
 export const PROFESSION_CODES = Object.keys(PROFESSIONS) as [ProfessionCode, ...ProfessionCode[]];
 
-/** The code that allows free text in `profession_other`. */
 export const OTHER_PROFESSION = "other" satisfies ProfessionCode;
 
 const professionCodes: ReadonlySet<string> = new Set(PROFESSION_CODES);
 
 export const isProfessionCode = (code: string): code is ProfessionCode => professionCodes.has(code);
 
-/**
- * What a document prints: the owner's own text for `other` (when they gave one), else the label.
- * `null` without a profession. Codes are never removed, so a stored code is always listed; if one
- * isn't (a bug), it shows as `null` rather than as its raw slug.
- */
+// A stored code missing from the list (a bug) shows as null, not its raw slug.
 export const professionLabel = (
   code: string | null,
   other: string | null = null,

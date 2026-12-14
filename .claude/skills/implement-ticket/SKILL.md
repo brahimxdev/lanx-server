@@ -103,6 +103,8 @@ Don't push or open a PR unless asked. If asked, push the branch and write a PR d
 
 ## 7. Hand back
 
+First, check the comments you added: `git diff -U0 | grep -E '^\+\s*(//|/\*|\*)'`. Delete every one that restates the code (00-rules-digest, Code). Keep only a non-obvious *why*.
+
 Report:
 - what changed, with file links
 - each acceptance criterion and the test that proves it

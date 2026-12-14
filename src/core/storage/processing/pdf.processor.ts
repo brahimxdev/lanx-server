@@ -1,13 +1,7 @@
 import { PDFDocument } from "pdf-lib";
 import { ContentRejectedError } from "./content-rejected.error.js";
 
-/**
- * Checks that the bytes are a readable, unencrypted PDF with at least one page. The bytes are
- * returned unchanged: PDFs are kept as uploaded and stay private behind short-lived URLs.
- *
- * Encryption is read from `isEncrypted` rather than by catching `EncryptedPDFError`: pdf-lib is
- * compiled to ES5, so `instanceof` checks on its errors are always false.
- */
+// Encryption is read from isEncrypted: pdf-lib is ES5, so instanceof on its errors is always false.
 export const checkPdf = async (bytes: Buffer): Promise<Buffer> => {
   let document: PDFDocument;
   try {

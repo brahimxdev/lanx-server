@@ -2,7 +2,6 @@ import { Injectable } from "@nestjs/common";
 import type { __Entity__Response } from "./__module__.schemas.js";
 import type { __Entity__Row } from "./__module__.tables.js";
 
-// Row → DTO. Dates as ISO strings. Never leak internal columns.
 @Injectable()
 export class __Module__Mapper {
   to__Entity__Response(row: __Entity__Row): __Entity__Response {

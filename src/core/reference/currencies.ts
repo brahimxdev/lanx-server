@@ -1,12 +1,4 @@
-/**
- * Active ISO 4217 currencies a document can be priced in, with the number of digits in their
- * minor unit (ADR-0004: amounts are integers in that unit). Funds, precious metals, SDRs and test
- * codes are left out, as are withdrawn currencies (BGN, HRK, CUC, SLL, ZWL, ANG).
- *
- * The exponents come from ISO 4217, not from `Intl`: ICU uses cash rounding for some currencies
- * (IQD, for one, has 0 there and 3 in ISO), and money math must not move with the runtime.
- * Changing an exponent changes the meaning of every stored amount in that currency: don't.
- */
+// Exponents come from ISO 4217, not Intl (ICU cash rounding differs). Changing one changes the meaning of every stored amount.
 // prettier-ignore
 export const CURRENCY_MINOR_UNITS = {
   AED: 2, AFN: 2, ALL: 2, AMD: 2, AOA: 2, ARS: 2, AUD: 2, AWG: 2, AZN: 2,
@@ -51,5 +43,4 @@ const currencyCodes: ReadonlySet<string> = new Set(CURRENCY_CODES);
 
 export const isCurrencyCode = (code: string): code is CurrencyCode => currencyCodes.has(code);
 
-/** Digits in the currency's minor unit: `10 ** currencyMinorUnits(c)` minor units make one major. */
 export const currencyMinorUnits = (code: CurrencyCode): 0 | 2 | 3 => CURRENCY_MINOR_UNITS[code];

@@ -6,11 +6,7 @@ import {
 } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 
-/**
- * A failed readiness check answers 503 with Terminus' own body (`status`, `info`, `error`,
- * `details`), not problem+json: probes and load balancers read that format. Scoped to the
- * health controller, it runs instead of the global `AppExceptionFilter`.
- */
+// Terminus' own body, not problem+json: probes and load balancers read that format.
 @Catch(ServiceUnavailableException)
 export class HealthCheckFilter implements ExceptionFilter {
   constructor(private readonly adapterHost: HttpAdapterHost) {}

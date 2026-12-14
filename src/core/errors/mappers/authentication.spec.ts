@@ -6,13 +6,11 @@ import { mapAuthenticationError } from "./authentication.js";
 
 const BEARER = 'Bearer realm="api"';
 
-/** What `JwtBearerProvider` throws for a token it refuses (RFC 6750 §3.1). */
 const rejected = (description: string) =>
   new AuthenticationError(description, {
     challenge: `Bearer realm="api", error="invalid_token", error_description="${description}"`,
   });
 
-/** What the guard throws for a provider's refusal: Nest's exception, the refusal as its cause. */
 const viaGuard = (cause: AuthenticationError) =>
   new UnauthorizedException(cause.message, {
     cause,

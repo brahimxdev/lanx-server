@@ -28,14 +28,12 @@ const pdf = async (text: string): Promise<PDFDocument> => {
 };
 
 const fixtures: Record<string, () => Promise<Buffer | Uint8Array>> = {
-  // Valid inputs, one per purpose and type.
   "photo.jpg": () => noise(600, 400).jpeg({ quality: 80 }).toBuffer(),
   "photo.webp": () => noise(400, 300).webp({ quality: 80 }).toBuffer(),
   "logo-alpha.png": () => solid(300, 200, 4, { r: 20, g: 120, b: 200, alpha: 0.5 }).png().toBuffer(),
   "receipt.pdf": async () => (await pdf("Fuel receipt: 42.00 USD")).save(),
 
-  // Rejections.
-  // A Windows executable's DOS header ("MZ") followed by padding.
+  // A Windows executable's DOS header ("MZ").
   "renamed-exe.png": async () => Buffer.concat([Buffer.from("MZ"), Buffer.alloc(510, 0x90)]),
   "png-declared-as-pdf.png": () => solid(64, 64, 3, "#c0392b").png().toBuffer(),
   // 8000 × 7500 = 60 megapixels, above MAX_IMAGE_PIXELS. Solid, so it compresses to little.

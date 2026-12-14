@@ -1,7 +1,7 @@
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
 import type { TestProject } from "vitest/node";
 
-/** The image `docker-compose.yml` runs. */
+// Same as docker-compose.yml.
 export const REDIS_IMAGE = "redis:8.8-alpine";
 
 declare module "vitest" {
@@ -12,10 +12,7 @@ declare module "vitest" {
 
 let container: StartedRedisContainer | undefined;
 
-/**
- * Starts one Redis container for the integration run. Set `TEST_REDIS_URL` to use an existing,
- * throwaway Redis instead (no Docker needed): the tests flush it.
- */
+// Set TEST_REDIS_URL to use an existing throwaway Redis instead: it is flushed.
 export const setup = async (project: TestProject): Promise<void> => {
   let redisUrl = process.env.TEST_REDIS_URL;
   if (!redisUrl) {

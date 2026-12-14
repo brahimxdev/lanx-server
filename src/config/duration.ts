@@ -10,11 +10,7 @@ const isValidDuration = (value: string): boolean => {
   }
 };
 
-/**
- * A duration env var such as "15m", "12h" or "7d".
- * Validated here, once, so the single cast to StringValue is justified
- * and "banana" is rejected at boot instead of failing later at sign time.
- */
+// Validated once here, so the single cast to StringValue is justified and "banana" fails at boot.
 export const duration = (fallback: StringValue) =>
   z
     .string()

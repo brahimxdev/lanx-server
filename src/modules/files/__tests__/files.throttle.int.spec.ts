@@ -25,7 +25,6 @@ import { FilesService } from "../files.service.js";
 
 const TEST_OWNER_HEADER = "x-test-owner-id";
 
-/** Stands in for the authentication guard: the owner comes from a test-only header. */
 class TestOwnerGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<{
@@ -49,10 +48,6 @@ const uploadBody = {
   sizeBytes: 1_000,
 };
 
-/**
- * The Files per-user limits (Files TRD §9, 02 TRD §10) through the real guard chain and Redis.
- * The service is stubbed: this is about the throttler, not about uploads.
- */
 describe("FilesController rate limits", () => {
   let redis: Redis;
   let app: INestApplication<App>;

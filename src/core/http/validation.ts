@@ -16,7 +16,6 @@ export interface FieldError {
 const segmentKey = (segment: PathSegment) =>
   String(typeof segment === "object" ? segment.key : segment);
 
-/** Turns schema issues into a VALIDATION_FAILED problem with one entry per field. */
 export const validationExceptionFactory = (issues: Issues) => {
   const errors: FieldError[] = issues.map((issue) => ({
     path: issue.path?.map(segmentKey).join(".") ?? "",

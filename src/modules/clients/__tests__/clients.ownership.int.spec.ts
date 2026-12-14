@@ -21,7 +21,6 @@ import { ClientsModule } from "../clients.module.js";
 import type { ListClientsResponse } from "../clients.schemas.js";
 import { type ClientRow, clients } from "../clients.tables.js";
 
-/** Every `:id` route in TRD §6, with a body that passes validation. */
 const CLIENT_ROUTES: readonly OwnedRoute[] = [
   { method: "get", path: (id) => `/clients/${id}` },
   {
@@ -33,7 +32,7 @@ const CLIENT_ROUTES: readonly OwnedRoute[] = [
   { method: "post", path: (id) => `/clients/${id}/restore` },
 ];
 
-/** Ownership isolation for every client route (TRD §12), §9 rows 16–17. */
+// TRD §9 rows 16–17
 describe("Client ownership isolation", () => {
   let db: TestDatabase;
   let redis: Redis;

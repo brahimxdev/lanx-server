@@ -21,7 +21,6 @@ import {
 } from "../../../../test/setup/database.js";
 import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.js";
 
-/** The `user` throttle set's default limit per minute (TRD §10). */
 const USER_LIMIT_PER_MINUTE = 300;
 
 interface ProbeRequest extends IncomingMessage {
@@ -32,7 +31,6 @@ interface ProbeRequest extends IncomingMessage {
 class AuthProbeController {
   constructor(private readonly auth: AuthenticationContext<AuthenticatedUser>) {}
 
-  /** What each of the three ways of reading the caller sees. */
   @Get("me")
   me(@CurrentOwner() ownerId: string, @Req() req: ProbeRequest) {
     return { ownerId, requestUser: req.user, contextUser: this.auth.user };
@@ -45,20 +43,13 @@ class AuthProbeController {
   }
 }
 
-/**
- * A fresh client address per request, from the IPv6 documentation range (counted per /64), so
- * the per-IP `default` set never fires and only the `user` set can.
- */
+// Fresh IPv6 documentation addresses (counted per /64), so only the user set can fire.
 const randomClientIp = (): string => {
   const hextet = () => Math.floor(Math.random() * 0x10000).toString(16);
   return `2001:db8:${hextet()}:${hextet()}::1`;
 };
 
-/**
- * The real `AuthModule` (global guard, `LanxJwtProvider`, Drizzle store) in front of a probe
- * controller, with `ThrottlingModule` imported after it as in `AppModule`. Covers TRD §9 rows
- * 18–21 and 28, and §14 Q2.
- */
+// TRD §9 rows 18–21, 28 and §14 Q2
 describe("Authentication guard", () => {
   let db: TestDatabase;
   let redis: Redis;

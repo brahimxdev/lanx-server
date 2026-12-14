@@ -1,11 +1,9 @@
 export interface ErrorDefinition {
   readonly status: number;
   readonly title: string;
-  /** Default detail; a throw site may override it. */
   readonly detail: string;
 }
 
-/** An error definition that knows its own code, ready to pass to `AppException`. */
 export type DefinedError<C extends string = string> = ErrorDefinition & { readonly code: C };
 
 type WithCodes<T extends Record<string, ErrorDefinition>> = {
@@ -17,14 +15,10 @@ const withCodes = <T extends Record<string, ErrorDefinition>>(defs: T): WithCode
     Object.fromEntries(Object.entries(defs).map(([code, def]) => [code, { ...def, code }])),
   ) as WithCodes<T>;
 
-/** Platform error codes (no module prefix). Only `core/errors` should use this. */
+// Only core/errors should use this.
 export const defineErrors = <const T extends Record<string, ErrorDefinition>>(defs: T) =>
   withCodes(defs);
 
-/**
- * A module's error codes. Every code must start with `<prefix>_`, so codes from
- * different modules can never collide: `defineModuleErrors("INVOICE", { INVOICE_NOT_EDITABLE: ... })`.
- */
 export const defineModuleErrors = <
   const P extends string,
   const T extends Record<string, ErrorDefinition>,

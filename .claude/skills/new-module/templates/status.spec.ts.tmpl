@@ -9,7 +9,6 @@ import {
 
 const ACTIONS: readonly __Entity__Action[] = ["archive", "restore"];
 
-// Every allowed transition, and every other (status, action) pair rejected.
 const ALLOWED: ReadonlyArray<[__Entity__Status, __Entity__Action, __Entity__Status]> = [
   ["active", "archive", "archived"],
   ["archived", "restore", "active"],

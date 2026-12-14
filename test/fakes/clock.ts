@@ -1,6 +1,5 @@
 import { Clock } from "@/core/time/index.js";
 
-/** A clock that only moves when the test moves it. */
 export class FakeClock extends Clock {
   private current: Date;
 
