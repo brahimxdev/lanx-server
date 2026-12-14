@@ -2,7 +2,7 @@
   "type": "diff",
   "version": "10",
   "dialect": "postgres",
-  "id": "91967769-c5ca-4a63-99df-2a31537b509d",
+  "id": "9504f28c-d22e-40f7-ac65-6cba5feb0026",
   "prevIds": [
     "e8940400-f8ef-402c-af13-ec3e2b52f8ff"
   ],
@@ -71,13 +71,13 @@
         "index",
         "public",
         "clients",
-        "clients_owner_name_idx"
+        "clients_owner_display_name_idx"
       ],
       "writes": [
-        "s|idx|public.clients_owner_name_idx",
-        "n|idx|public.clients_owner_name_idx",
-        "e|idx|public.clients_owner_name_idx",
-        "n|rel|public.clients_owner_name_idx"
+        "s|idx|public.clients_owner_display_name_idx",
+        "n|idx|public.clients_owner_display_name_idx",
+        "e|idx|public.clients_owner_display_name_idx",
+        "n|rel|public.clients_owner_display_name_idx"
       ],
       "reads": [
         "n|tbl|public.clients",
@@ -185,10 +185,10 @@
       "row": {
         "schema": "public",
         "table": "clients",
-        "name": "name",
+        "name": "company_name",
         "type": "text",
         "typeSchema": null,
-        "notNull": true,
+        "notNull": false,
         "dimensions": 0,
         "default": null,
         "generated": null,
@@ -201,13 +201,48 @@
       "row": {
         "schema": "public",
         "table": "clients",
-        "name": "contact_name",
+        "name": "first_name",
         "type": "text",
         "typeSchema": null,
         "notNull": false,
         "dimensions": 0,
         "default": null,
         "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clients",
+        "name": "last_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clients",
+        "name": "display_name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": {
+          "as": "COALESCE(\"clients\".\"company_name\", \"clients\".\"first_name\" || COALESCE(' ' || \"clients\".\"last_name\", ''), '')",
+          "type": "stored"
+        },
         "identity": null,
         "entityType": "columns"
       }
@@ -455,7 +490,7 @@
       "row": {
         "schema": "public",
         "table": "clients",
-        "name": "clients_owner_name_idx",
+        "name": "clients_owner_display_name_idx",
         "nameExplicit": true,
         "columns": [
           {
@@ -466,7 +501,7 @@
             "opclass": null
           },
           {
-            "value": "lower(\"name\")",
+            "value": "lower(\"display_name\")",
             "isExpression": true,
             "asc": true,
             "nullsFirst": false,
@@ -525,8 +560,8 @@
       "row": {
         "schema": "public",
         "table": "clients",
-        "name": "clients_name_length_check",
-        "value": "char_length(\"name\") BETWEEN 1 AND 200",
+        "name": "clients_name_required_check",
+        "value": "\"company_name\" IS NOT NULL OR \"first_name\" IS NOT NULL",
         "entityType": "checks"
       }
     },
@@ -535,8 +570,28 @@
       "row": {
         "schema": "public",
         "table": "clients",
-        "name": "clients_contact_name_length_check",
-        "value": "char_length(\"contact_name\") <= 200",
+        "name": "clients_company_name_length_check",
+        "value": "char_length(\"company_name\") BETWEEN 1 AND 200",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clients",
+        "name": "clients_first_name_length_check",
+        "value": "char_length(\"first_name\") BETWEEN 1 AND 100",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clients",
+        "name": "clients_last_name_length_check",
+        "value": "char_length(\"last_name\") <= 100",
         "entityType": "checks"
       }
     },

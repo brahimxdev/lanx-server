@@ -204,7 +204,12 @@ describe("Authentication flow (e2e)", () => {
   });
 
   it("1. signs up and answers 202", async () => {
-    const res = await post("/auth/sign-up").send({ email, password, name: "Ada Lovelace" });
+    const res = await post("/auth/sign-up").send({
+      email,
+      password,
+      firstName: "Ada",
+      lastName: "Lovelace",
+    });
 
     expect(res.status).toBe(202);
     expect(res.body).toMatchObject({ status: "pending_verification" });
@@ -325,19 +330,24 @@ describe("Authentication flow (e2e)", () => {
   });
 
   it("7c. creates a client with an Idempotency-Key and finds it with ?q=", async () => {
-    const name = `Difference Engines ${randomUUID().slice(0, 8)}`;
+    const companyName = `Difference Engines ${randomUUID().slice(0, 8)}`;
 
     const created = await post("/clients")
       .set(authHeader(accessToken))
       .set("Idempotency-Key", randomUUID())
-      .send({ name, email: "charles@engines.example", country: "GB" });
+      .send({ companyName, firstName: "Charles", email: "charles@engines.example", country: "GB" });
 
     expect(created.status).toBe(201);
     const client = created.body as ClientResponse;
-    expect(client).toMatchObject({ name, status: "active", country: "GB" });
+    expect(client).toMatchObject({
+      companyName,
+      displayName: companyName,
+      status: "active",
+      country: "GB",
+    });
 
     const res = await get("/clients")
-      .query({ q: name.slice("Difference ".length) })
+      .query({ q: companyName.slice("Difference ".length) })
       .set(authHeader(accessToken));
 
     expect(res.status).toBe(200);

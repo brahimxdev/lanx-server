@@ -289,15 +289,34 @@
         "users"
       ],
       "writes": [
-        "s|ck|public.users.users_name_length_check",
-        "n|ck|public.users.users_name_length_check",
-        "e|ck|public.users.users_name_length_check",
-        "n|con|public.users.users_name_length_check"
+        "s|ck|public.users.users_first_name_length_check",
+        "n|ck|public.users.users_first_name_length_check",
+        "e|ck|public.users.users_first_name_length_check",
+        "n|con|public.users.users_first_name_length_check"
       ],
       "reads": [
         "n|tbl|public.users",
         "n|sch|public",
-        "n|col|public.users.name"
+        "n|col|public.users.first_name"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "users"
+      ],
+      "writes": [
+        "s|ck|public.users.users_last_name_length_check",
+        "n|ck|public.users.users_last_name_length_check",
+        "e|ck|public.users.users_last_name_length_check",
+        "n|con|public.users.users_last_name_length_check"
+      ],
+      "reads": [
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.users.last_name"
       ]
     },
     {
@@ -1035,8 +1054,18 @@
       "row": {
         "schema": "public",
         "table": "users",
-        "name": "users_name_length_check",
-        "value": "char_length(\"name\") BETWEEN 1 AND 100",
+        "name": "users_first_name_length_check",
+        "value": "char_length(\"first_name\") BETWEEN 1 AND 100",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "users",
+        "name": "users_last_name_length_check",
+        "value": "char_length(\"last_name\") <= 100",
         "entityType": "checks"
       }
     },

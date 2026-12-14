@@ -58,16 +58,17 @@ export class AuthService {
    * Creates the account, or emails the owner of the existing one. Says nothing about which: the
    * route answers the same either way (TRD §6, §9 row 3).
    */
-  async signUp({ email, password, name, timezone }: SignUpRequest): Promise<void> {
+  async signUp({ email, password, firstName, lastName, timezone }: SignUpRequest): Promise<void> {
     const { created, user } = await this.credentials.register(email, password, {
-      name,
+      firstName,
+      lastName: lastName || null,
       ...(timezone && { timezone }),
     });
 
     // After commit. A jobs Redis outage loses the mail but not the account (TRD §9 row 23).
     try {
       if (created) {
-        await this.mail.sendWelcome({ userId: user.id, to: user.email, name: user.name });
+        await this.mail.sendWelcome({ userId: user.id, to: user.email, name: user.firstName });
         await this.emailVerification.send(user);
       } else {
         await this.mail.sendAccountExists({

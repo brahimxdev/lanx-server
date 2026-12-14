@@ -20,7 +20,12 @@ export {
   RedisThrottlerStorage,
   type RedisThrottlerStorageOptions,
 } from "./redis-throttler-storage.js";
-export { REQUEST_ID_HEADER, assignRequestId, requestIdMiddleware } from "./request-id.js";
+export {
+  REQUEST_ID_HEADER,
+  assignRequestId,
+  requestIdMiddleware,
+  resolveRequestId,
+} from "./request-id.js";
 export { type FieldError, createValidationPipe, validationExceptionFactory } from "./validation.js";
 export { uuid } from "./schemas.js";
 export { ThrottlingModule } from "./throttler.module.js";

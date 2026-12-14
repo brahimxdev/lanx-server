@@ -97,7 +97,7 @@ describe("List and search clients", () => {
   const expectedOrder = async (ownerId: string, sort: ClientSort): Promise<string[]> => {
     const by = sort.startsWith("-") ? desc : asc;
     const order = sort.endsWith("name")
-      ? [by(sql`lower(${clients.name})`), by(clients.id)]
+      ? [by(sql`lower(${clients.displayName})`), by(clients.id)]
       : [by(clients.id)];
     const rows = await db
       .select({ id: clients.id })
@@ -110,7 +110,9 @@ describe("List and search clients", () => {
   const seed = async (ownerId: string, count: number, prefix = "") => {
     const rows = [];
     for (let i = 0; i < count; i++) {
-      rows.push(await insertClient(db, ownerId, { name: `${prefix}${NAMES[i % NAMES.length]}` }));
+      rows.push(
+        await insertClient(db, ownerId, { companyName: `${prefix}${NAMES[i % NAMES.length]}` }),
+      );
     }
     return rows;
   };
@@ -168,7 +170,7 @@ describe("List and search clients", () => {
 
         const { ids } = await listAll({ sort, limit: 25 }, tokenA, async () => {
           for (const name of ["0 First", "Mid", "zzz Last"]) {
-            added.push((await insertClient(db, ownerA.id, { name })).id);
+            added.push((await insertClient(db, ownerA.id, { companyName: name })).id);
           }
         });
 
@@ -179,7 +181,7 @@ describe("List and search clients", () => {
 
     // §9 row 25
     it("keeps clients with the same name in a stable order across pages", async () => {
-      for (let i = 0; i < 7; i++) await insertClient(db, ownerA.id, { name: "Same Name" });
+      for (let i = 0; i < 7; i++) await insertClient(db, ownerA.id, { companyName: "Same Name" });
       const expected = await expectedOrder(ownerA.id, "name");
 
       for (const limit of [1, 2, 3]) {
@@ -188,11 +190,27 @@ describe("List and search clients", () => {
       }
     });
 
+    it("sorts companies and people together by displayName", async () => {
+      await insertClient(db, ownerA.id, { companyName: "Zenith Ltd" });
+      await insertClient(db, ownerA.id, { companyName: null, firstName: "Bola", lastName: "Ade" });
+      await insertClient(db, ownerA.id, { companyName: null, firstName: "Ada", lastName: null });
+      await insertClient(db, ownerA.id, { companyName: "Mango Co", firstName: "Aaron" });
+
+      const res = await list({ sort: "name" });
+
+      expect(res.body.data.map((c: { displayName: string }) => c.displayName)).toEqual([
+        "Ada",
+        "Bola Ade",
+        "Mango Co",
+        "Zenith Ltd",
+      ]);
+    });
+
     it.each([["name"], ["-name"]] as [ClientSort][])(
       "pages unicode names consistently with the cursor, sort=%s",
       async (sort) => {
         for (const name of ["Ömer", "omer", "ÉCOLE", "école", "Ecole", "Ålborg", "zed", "Zed"]) {
-          await insertClient(db, ownerA.id, { name });
+          await insertClient(db, ownerA.id, { companyName: name });
         }
 
         const { ids, pageSizes } = await listAll({ sort, limit: 1 });
@@ -206,11 +224,12 @@ describe("List and search clients", () => {
   // §9 row 15 shape: the filter is applied on every page
   describe("status filter", () => {
     const seedMixed = async () => {
-      const active = await insertClient(db, ownerA.id, { name: "Active Co" });
-      const archived = await insertArchivedClient(db, ownerA.id, { name: "Archived Co" });
+      const active = await insertClient(db, ownerA.id, { companyName: "Active Co" });
+      const archived = await insertArchivedClient(db, ownerA.id, { companyName: "Archived Co" });
       return { active, archived };
     };
-    const names = (res: request.Response) => res.body.data.map((c: { name: string }) => c.name);
+    const names = (res: request.Response) =>
+      res.body.data.map((c: { displayName: string }) => c.displayName);
 
     it("defaults to active", async () => {
       await seedMixed();
@@ -232,23 +251,40 @@ describe("List and search clients", () => {
 
   // §9 rows 22, 26
   describe("search", () => {
-    const contact = { contactName: "Pat Doe", email: "pat@example.test" };
+    const contact = { firstName: "Pat", lastName: "Doe", email: "pat@example.test" };
     const names = (res: request.Response) =>
-      res.body.data.map((c: { name: string }) => c.name).sort();
+      res.body.data.map((c: { displayName: string }) => c.displayName).sort();
 
     it.each([
-      ["name", "WIND", "Northwind Traders"],
-      ["contactName", "hopper", "Grace Co"],
+      ["companyName", "WIND", "Northwind Traders"],
+      ["firstName", "augus", "Augusta Co"],
+      ["lastName", "hopper", "Grace Co"],
+      ["the full name", "lin mo", "Lin Mo"],
       ["email", "CONTOSO", "Contoso Billing"],
     ])("matches %s case-insensitively, anywhere in the text", async (_col, q, expected) => {
-      await insertClient(db, ownerA.id, { ...contact, name: "Northwind Traders" });
-      await insertClient(db, ownerA.id, { ...contact, name: "Grace Co", contactName: "Grace HOPPER" });
+      await insertClient(db, ownerA.id, { ...contact, companyName: "Northwind Traders" });
       await insertClient(db, ownerA.id, {
         ...contact,
-        name: "Contoso Billing",
+        companyName: "Augusta Co",
+        firstName: "AUGUSTA",
+      });
+      await insertClient(db, ownerA.id, {
+        ...contact,
+        companyName: "Grace Co",
+        lastName: "HOPPER",
+      });
+      await insertClient(db, ownerA.id, {
+        ...contact,
+        companyName: null,
+        firstName: "Lin",
+        lastName: "Mo",
+      });
+      await insertClient(db, ownerA.id, {
+        ...contact,
+        companyName: "Contoso Billing",
         email: "billing@contoso.example",
       });
-      await insertClient(db, ownerA.id, { ...contact, name: "Unrelated" });
+      await insertClient(db, ownerA.id, { ...contact, companyName: "Unrelated" });
 
       expect(names(await list({ q }))).toEqual([expected]);
     });
@@ -258,14 +294,14 @@ describe("List and search clients", () => {
       ["_", "a_b", "Studio a_b", "Studio axb"],
       ["\\", "a\\b", "Path a\\b", "Path ab"],
     ])("matches %s literally", async (_char, q, literal, decoy) => {
-      await insertClient(db, ownerA.id, { ...contact, name: literal });
-      await insertClient(db, ownerA.id, { ...contact, name: decoy });
+      await insertClient(db, ownerA.id, { ...contact, companyName: literal });
+      await insertClient(db, ownerA.id, { ...contact, companyName: decoy });
 
       expect(names(await list({ q }))).toEqual([literal]);
     });
 
     it("trims q", async () => {
-      await insertClient(db, ownerA.id, { ...contact, name: "Northwind" });
+      await insertClient(db, ownerA.id, { ...contact, companyName: "Northwind" });
       expect(names(await list({ q: "  north  " }))).toEqual(["Northwind"]);
     });
 
@@ -347,9 +383,7 @@ describe("List and search clients", () => {
 
       expect([...all.ids].sort()).toEqual(bIds);
       expect(searchA.body).toEqual({ data: [], nextCursor: null });
-      expect(
-        searchShared.body.data.map((c: { id: string }) => c.id).sort(),
-      ).toEqual(bIds);
+      expect(searchShared.body.data.map((c: { id: string }) => c.id).sort()).toEqual(bIds);
     });
 
     it("keeps a forged cursor carrying A's id inside B's rows", async () => {

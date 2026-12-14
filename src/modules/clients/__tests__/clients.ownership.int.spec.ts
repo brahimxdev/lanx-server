@@ -24,7 +24,11 @@ import { type ClientRow, clients } from "../clients.tables.js";
 /** Every `:id` route in TRD §6, with a body that passes validation. */
 const CLIENT_ROUTES: readonly OwnedRoute[] = [
   { method: "get", path: (id) => `/clients/${id}` },
-  { method: "patch", path: (id) => `/clients/${id}`, body: { name: "Hijacked", notes: null } },
+  {
+    method: "patch",
+    path: (id) => `/clients/${id}`,
+    body: { companyName: "Hijacked", notes: null },
+  },
   { method: "post", path: (id) => `/clients/${id}/archive` },
   { method: "post", path: (id) => `/clients/${id}/restore` },
 ];
@@ -108,12 +112,15 @@ describe("Client ownership isolation", () => {
       ["with q = A's client name", { q: "Ownership Probe", status: "all" }],
       ["with q = A's client email", { q: "probe@a.example", status: "all" }],
     ] as const)("returns none of A's clients to B %s", async (_case, query) => {
-      const shared = { name: "Ownership Probe", email: "probe@a.example" };
+      const shared = { companyName: "Ownership Probe", email: "probe@a.example" };
       const aClients = [
         await insertClient(db, ownerA.id, shared),
         await insertArchivedClient(db, ownerA.id, shared),
       ];
-      const bClient = await insertClient(db, ownerB.id, { name: "B's Own", email: "b@b.example" });
+      const bClient = await insertClient(db, ownerB.id, {
+        companyName: "B's Own",
+        email: "b@b.example",
+      });
 
       const asB = await listAs(tokenB, query);
       const asA = await listAs(tokenA, query);

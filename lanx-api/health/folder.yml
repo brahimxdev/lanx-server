@@ -1,0 +1,18 @@
+info:
+  name: health
+  type: folder
+  seq: 5
+
+request:
+  auth:
+    type: none
+
+docs:
+  content: |-
+    # Health
+
+    Probes for load balancers and orchestrators (`docs/foundation/12-infrastructure.md#health-checks-nestjsterminus`). Public, never rate limited, and served **outside** the `/api/v1` prefix, so they use `serverUrl`, not `baseUrl`.
+
+    - **Liveness** never touches a dependency.
+    - **Readiness** answers `503` only when Postgres is down or the api is draining after `SIGTERM`. A Redis outage shows as `degraded` with `200`.
+  type: text/markdown

@@ -25,7 +25,8 @@ const ACCEPTED = { status: "pending_verification", detail: "Check your email to 
 const signUpBody = (overrides: Record<string, unknown> = {}) => ({
   email: "ada@example.com",
   password: "correct horse battery",
-  name: "Ada Lovelace",
+  firstName: "Ada",
+  lastName: "Lovelace",
   timezone: "Europe/London",
   ...overrides,
 });
@@ -72,7 +73,8 @@ describe("POST /auth/sign-up", () => {
 
       const [user] = await usersWithEmail("ada@example.com");
       expect(user).toMatchObject({
-        name: "Ada Lovelace",
+        firstName: "Ada",
+        lastName: "Lovelace",
         timezone: "Europe/London",
         emailVerifiedAt: null,
       });
@@ -81,7 +83,7 @@ describe("POST /auth/sign-up", () => {
 
       expect(mail.jobs.get(`send-welcome-${user?.id}`)).toEqual({
         name: "send-welcome",
-        data: { to: "ada@example.com", name: "Ada Lovelace" },
+        data: { to: "ada@example.com", name: "Ada" },
       });
       expect(mail.jobsNamed("send-account-exists")).toHaveLength(0);
     });
@@ -109,11 +111,11 @@ describe("POST /auth/sign-up", () => {
     it("leaves the account unchanged and enqueues send-account-exists, whatever the case", async () => {
       const existing = await insertUser(db, {
         email: "ada@example.com",
-        name: "Original Name",
+        firstName: "Original",
         passwordHash: "$scrypt$ln=12,r=8,p=1$original$hash",
       });
 
-      const res = await signUp(signUpBody({ email: "ADA@Example.com", name: "Impostor" }));
+      const res = await signUp(signUpBody({ email: "ADA@Example.com", firstName: "Impostor" }));
 
       expect(res.status).toBe(202);
       expect(res.body).toEqual(ACCEPTED);
@@ -191,7 +193,8 @@ describe("POST /auth/sign-up", () => {
       ["a bad email", { email: "not-an-email" }],
       ["a short password", { password: "too-short" }],
       ["an unknown timezone", { timezone: "Mars/Base" }],
-      ["an empty name", { name: "  " }],
+      ["an empty first name", { firstName: "  " }],
+      ["a missing first name", { firstName: undefined }],
       ["an extra field", { role: "admin" }],
     ])("answers 422 VALIDATION_FAILED for %s, and creates nothing", async (_case, overrides) => {
       const res = await signUp(signUpBody(overrides));

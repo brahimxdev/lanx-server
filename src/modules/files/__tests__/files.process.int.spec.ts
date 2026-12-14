@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { InMemoryDisk, StorageServiceError } from "@nestjs/storage";
 import { Test, type TestingModule } from "@nestjs/testing";
-import { OutboxRelay } from "@nestjs/outbox";
+import { type OutboxHandlerContext, OutboxRelay } from "@nestjs/outbox";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
+import { DomainEvents, OutboxCoreModule, TRACE_ID_HEADER } from "@/core/outbox/index.js";
 import { getProducerToken } from "@/core/queues/index.js";
 import { type FilePurpose, getPurpose, privateKey, publicKey } from "@/core/storage/index.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
@@ -365,7 +365,7 @@ describe("FilesHandlers", () => {
     await emitUploaded(file.id);
 
     expect(await relay.runOnce()).toMatchObject({ published: 2 });
-    await handlers.onFileUploaded({ fileId: file.id, ownerId: owner.id });
+    await handlers.onFileUploaded({ fileId: file.id, ownerId: owner.id }, handlerContext());
 
     expect(producer.enqueue).toHaveBeenCalledTimes(3);
     for (const call of producer.enqueue.mock.calls) {
@@ -373,4 +373,23 @@ describe("FilesHandlers", () => {
     }
     expect([...jobs.keys()]).toEqual([`process-file-${file.id}`]);
   });
+
+  it("continues the upload's trace from the event's traceId header", async () => {
+    const file = await insertFile(db, owner.id, { status: "processing" });
+
+    await handlers.onFileUploaded(
+      { fileId: file.id, ownerId: owner.id },
+      handlerContext({ [TRACE_ID_HEADER]: "0193f3c2-trace" }),
+    );
+
+    expect(producer.enqueue).toHaveBeenCalledWith(
+      "process-file",
+      { fileId: file.id },
+      { idempotencyKey: file.id, traceId: "0193f3c2-trace" },
+    );
+  });
 });
+
+/** The second argument of an outbox handler, with only the message headers the handler reads. */
+const handlerContext = (headers: Record<string, string> = {}) =>
+  ({ message: { headers } }) as unknown as OutboxHandlerContext;

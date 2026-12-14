@@ -54,15 +54,17 @@ describe("UsersService sender profile and timezone", () => {
     await truncateAllTables(db);
   });
 
-  it("falls back to users.name for businessName without a business row", async () => {
+  it("falls back to the full name for businessName without a business row", async () => {
     const owner = await insertUser(db, {
-      name: "Ada Lovelace",
+      firstName: "Ada",
+      lastName: "Lovelace",
       email: "ada@example.com",
       timezone: "Africa/Lagos",
     });
 
     expect(await service.getSenderProfile(owner.id)).toEqual({
-      name: "Ada Lovelace",
+      firstName: "Ada",
+      lastName: "Lovelace",
       email: "ada@example.com",
       timezone: "Africa/Lagos",
       businessName: "Ada Lovelace",
@@ -81,8 +83,8 @@ describe("UsersService sender profile and timezone", () => {
     });
   });
 
-  it("falls back to users.name when the business row has no name", async () => {
-    const owner = await insertUser(db, { name: "Ada Lovelace" });
+  it("falls back to the full name when the business row has no name", async () => {
+    const owner = await insertUser(db, { firstName: "Ada", lastName: "Lovelace" });
     await insertBusinessProfile(db, owner.id, { businessName: null, city: "Lagos" });
 
     expect(await service.getSenderProfile(owner.id)).toMatchObject({
@@ -91,8 +93,18 @@ describe("UsersService sender profile and timezone", () => {
     });
   });
 
+  it("falls back to the first name alone when there is no last name", async () => {
+    const owner = await insertUser(db, { firstName: "Ada", lastName: null });
+
+    expect(await service.getSenderProfile(owner.id)).toMatchObject({
+      firstName: "Ada",
+      lastName: null,
+      businessName: "Ada",
+    });
+  });
+
   it("returns the business details and the public URL of a ready logo", async () => {
-    const owner = await insertUser(db, { name: "Ada Lovelace" });
+    const owner = await insertUser(db, { firstName: "Ada", lastName: "Lovelace" });
     const logo = await insertReadyFile(db, owner.id, "logo", {
       attachedToType: "user_logo",
       attachedToId: owner.id,
@@ -112,7 +124,8 @@ describe("UsersService sender profile and timezone", () => {
     });
 
     expect(await service.getSenderProfile(owner.id)).toMatchObject({
-      name: "Ada Lovelace",
+      firstName: "Ada",
+      lastName: "Lovelace",
       businessName: "Ada Studio",
       legalName: "Ada Studio Ltd",
       taxId: "VAT-1",

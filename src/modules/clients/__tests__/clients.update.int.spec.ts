@@ -73,7 +73,7 @@ describe("Update clients", () => {
       const client = await insertClient(db, ownerA.id);
 
       const res = await patchClient(client.id, {
-        name: "Acme Holdings",
+        companyName: "Acme Holdings",
         email: null,
         city: "",
         notes: "  Pays on the 15th.  ",
@@ -82,12 +82,13 @@ describe("Update clients", () => {
       expect(res.status).toBe(200);
       const after = await reload(client);
       expect(after).toMatchObject({
-        name: "Acme Holdings",
+        companyName: "Acme Holdings",
         email: null,
         city: null,
         notes: "Pays on the 15th.",
         // untouched
-        contactName: client.contactName,
+        firstName: client.firstName,
+        lastName: client.lastName,
         phone: client.phone,
         addressLine1: client.addressLine1,
         region: client.region,
@@ -100,6 +101,38 @@ describe("Update clients", () => {
       });
       expect(res.body).toEqual(toClientResponse(after));
     });
+
+    it("clears the company name of a client with a person, who becomes its displayName", async () => {
+      const client = await insertClient(db, ownerA.id);
+
+      const res = await patchClient(client.id, { companyName: null });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        companyName: null,
+        firstName: "Ada",
+        displayName: "Ada Obi",
+      });
+    });
+
+    it.each([
+      ["both names", { companyName: null, firstName: "" }, {}],
+      ["the company of a company-only client", { companyName: "" }, { firstName: null }],
+      ["the first name of a person-only client", { firstName: null }, { companyName: null }],
+    ])(
+      "refuses to clear %s: 422 VALIDATION_FAILED, nothing changed",
+      async (_label, body, seed) => {
+        const client = await insertClient(db, ownerA.id, seed);
+
+        const res = await patchClient(client.id, body);
+
+        expectProblem(res, "VALIDATION_FAILED", 422);
+        expect(res.body.errors).toEqual([
+          { path: "companyName", message: "Set companyName or firstName" },
+        ]);
+        expect(await reload(client)).toEqual(client);
+      },
+    );
 
     it("sets a field that was null", async () => {
       const client = await insertClient(db, ownerA.id, { addressLine2: null });
@@ -123,11 +156,12 @@ describe("Update clients", () => {
 
     // §9 row 1
     it.each([
-      ["name: null", { name: null }],
-      ["an empty name", { name: "" }],
+      ["the old name field", { name: "Acme" }],
+      ["the old contactName field", { contactName: "Ada" }],
       ["a lowercase country", { country: "gb" }],
       ["a bad email", { email: "nope" }],
-      ["a 201-character name", { name: "a".repeat(201) }],
+      ["a 201-character company name", { companyName: "a".repeat(201) }],
+      ["a 101-character first name", { firstName: "a".repeat(101) }],
       ["an unknown field", { website: "https://acme.example" }],
       ["a status", { status: "archived" }],
       ["archivedAt", { archivedAt: null }],
@@ -166,21 +200,25 @@ describe("Update clients", () => {
 
   describe("errors", () => {
     it("answers 404 NOT_FOUND for an unknown id", async () => {
-      const res = await patchClient(randomUUID(), { name: "Acme" });
+      const res = await patchClient(randomUUID(), { companyName: "Acme" });
 
       expectProblem(res, "NOT_FOUND", 404);
       expect(res.body.detail).toBe("Client not found.");
     });
 
     it("answers 422 VALIDATION_FAILED for a malformed id", async () => {
-      expectProblem(await patchClient("not-a-uuid", { name: "Acme" }), "VALIDATION_FAILED", 422);
+      expectProblem(
+        await patchClient("not-a-uuid", { companyName: "Acme" }),
+        "VALIDATION_FAILED",
+        422,
+      );
     });
 
     it("answers 401 without a token", async () => {
       const client = await insertClient(db, ownerA.id);
 
       expectProblem(
-        await http().patch(`/clients/${client.id}`).send({ name: "Acme" }),
+        await http().patch(`/clients/${client.id}`).send({ companyName: "Acme" }),
         "UNAUTHORIZED",
         401,
       );
@@ -193,7 +231,11 @@ describe("Update clients", () => {
       const client = await insertClient(db, ownerA.id);
 
       const read = await http().get(`/clients/${client.id}`).set(authHeader(tokenB));
-      const write = await patchClient(client.id, { name: "Taken over", notes: null }, tokenB);
+      const write = await patchClient(
+        client.id,
+        { companyName: "Taken over", notes: null },
+        tokenB,
+      );
 
       expectProblem(read, "NOT_FOUND", 404);
       expectProblem(write, "NOT_FOUND", 404);

@@ -3,7 +3,6 @@ import type { ClientPatch } from "./clients.repository.js";
 import type {
   ClientResponse,
   ListClientsResponse,
-  CreateClientRequest,
   UpdateClientRequest,
 } from "./clients.schemas.js";
 import type { ClientRow } from "./clients.tables.js";
@@ -12,8 +11,10 @@ import type { ClientRow } from "./clients.tables.js";
 export const toClientResponse = (row: ClientRow): ClientResponse => ({
   id: row.id,
   status: row.status,
-  name: row.name,
-  contactName: row.contactName,
+  companyName: row.companyName,
+  firstName: row.firstName,
+  lastName: row.lastName,
+  displayName: row.displayName,
   email: row.email,
   phone: row.phone,
   addressLine1: row.addressLine1,
@@ -36,10 +37,11 @@ export const toClientListResponse = (page: Page<ClientRow>): ListClientsResponse
 });
 
 /**
- * The columns a create or update body sets. Only the fields present are kept; `""` (after the
- * schema's trim) is stored as `null`. Never carries `status` or `archivedAt` (TRD §9 row 5).
+ * The columns a create or update body sets (both bodies have the same fields). Only the fields
+ * present are kept; `""` (after the schema's trim) is stored as `null`. Never carries `status` or
+ * `archivedAt` (TRD §9 row 5).
  */
-export const toClientPatch = (body: CreateClientRequest | UpdateClientRequest): ClientPatch =>
+export const toClientPatch = (body: UpdateClientRequest): ClientPatch =>
   Object.fromEntries(
     Object.entries(body)
       .filter(([, value]) => value !== undefined)

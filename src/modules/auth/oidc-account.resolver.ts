@@ -17,9 +17,8 @@ import {
 } from "@/modules/users/users.service.js";
 import { AuthErrors } from "./auth.errors.js";
 import { decideProviderSignIn, type ProviderSignInRefusal } from "./domain/account-linking.js";
+import { profileNames } from "./domain/profile-names.js";
 
-/** `users_name_length_check`. */
-const NAME_MAX_LENGTH = 100;
 /** A user already has an identity at this provider (one per provider in v1, TRD §4.3). */
 const USER_PROVIDER_CONSTRAINT = "user_identities_user_provider_key";
 /** One retry absorbs a concurrent callback for the same identity or email (TRD §9 row 16). */
@@ -33,12 +32,6 @@ const REFUSALS = {
 
 const isAuthProvider = (value: string): value is AuthProvider =>
   (AUTH_PROVIDERS as readonly string[]).includes(value);
-
-/** The provider's name, else the email's local part; 1 to 100 code points. */
-const displayName = (profile: OidcProfile, email: string): string => {
-  const name = profile.name?.trim() || email.split("@")[0] || email;
-  return Array.from(name).slice(0, NAME_MAX_LENGTH).join("");
-};
 
 const refuse = (code: ProviderSignInRefusal): never => {
   throw new AppException(REFUSALS[code]);
@@ -114,7 +107,7 @@ export class LanxOidcAccountResolver extends OidcAccountResolver {
         // The decision only creates with a verified email.
         const email = profile.email as string;
         const user = await this.usersService.createFromProvider(
-          { email, name: displayName(profile, email), identity },
+          { email, ...profileNames(profile, email), identity },
           this.clock.now(),
         );
         return { id: user.id };

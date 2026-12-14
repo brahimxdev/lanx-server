@@ -20,6 +20,11 @@ FROM node:24-alpine AS runner
 
 WORKDIR /app
 
+# The release NestJS Observe reports (.git is not in the image):
+#   docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .
+ARG GIT_SHA
+ENV OBSERVE_SERVICE_VERSION=$GIT_SHA
+
 # Create non-root user (security best practice)
 RUN addgroup -S lanx && adduser -S lanx -G lanx
 
@@ -40,6 +45,11 @@ USER lanx
 
 # Expose port
 EXPOSE 3000
+
+# Liveness of the api (busybox wget ships with alpine). The worker serves no HTTP, so its
+# service disables this check (docker-compose.prod.yml).
+HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT:-3000}/health/live" || exit 1
 
 # Start compiled API (the worker overrides this with dist/worker.js)
 CMD ["node", "dist/main.js"]

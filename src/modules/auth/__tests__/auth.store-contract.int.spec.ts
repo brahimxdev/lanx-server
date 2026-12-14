@@ -50,7 +50,7 @@ const withRealUsers = (store: ContractStores, db: TestDatabase): ContractStores 
     const id = toDb(userId);
     await db
       .insert(users)
-      .values({ id, email: `${id}@contract.test`, name: "Contract User" })
+      .values({ id, email: `${id}@contract.test`, firstName: "Contract" })
       .onConflictDoNothing();
     return id;
   };

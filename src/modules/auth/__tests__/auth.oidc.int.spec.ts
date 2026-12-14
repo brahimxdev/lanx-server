@@ -218,7 +218,12 @@ describe("OIDC sign-in", () => {
       expect(landing.searchParams.get("error")).toBeNull();
 
       const [user] = await db.select().from(users).where(eq(users.email, "new@example.test"));
-      expect(user).toMatchObject({ name: "New Person", passwordHash: null, emailVerifiedAt: NOW });
+      expect(user).toMatchObject({
+        firstName: "New",
+        lastName: "Person",
+        passwordHash: null,
+        emailVerifiedAt: NOW,
+      });
       expect(await identitiesOf(user?.id ?? "")).toMatchObject([
         { provider: "google", subject: "g-new", email: "new@example.test" },
       ]);
@@ -342,7 +347,11 @@ describe("OIDC sign-in", () => {
 
       expect(redirectErrorOf(completeRes)).toBeNull();
       const [user] = await db.select().from(users);
-      expect(user).toMatchObject({ email: "octocat@example.test", name: "octocat" });
+      expect(user).toMatchObject({
+        email: "octocat@example.test",
+        firstName: "octocat",
+        lastName: null,
+      });
       expect(await identitiesOf(user?.id ?? "")).toMatchObject([
         { provider: "github", subject: "7" },
       ]);
@@ -491,7 +500,17 @@ describe("OIDC sign-in", () => {
       const { name: _name, ...nameless } = profileOf({ email: "grace@example.test" });
       const { id } = await resolve(nameless);
       const [user] = await db.select().from(users).where(eq(users.id, id));
-      expect(user?.name).toBe("grace");
+      expect(user).toMatchObject({ firstName: "grace", lastName: null });
+    });
+
+    it("takes the given_name and family_name claims over the display name", async () => {
+      const profile = profileOf({
+        name: "Ada King Lovelace",
+        claims: { given_name: "Augusta Ada", family_name: "King" },
+      });
+      const { id } = await resolve(profile);
+      const [user] = await db.select().from(users).where(eq(users.id, id));
+      expect(user).toMatchObject({ firstName: "Augusta Ada", lastName: "King" });
     });
 
     it("signs in the identity's user", async () => {

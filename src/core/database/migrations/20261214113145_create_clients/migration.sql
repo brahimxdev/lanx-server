@@ -3,8 +3,10 @@ CREATE TABLE "clients" (
 	"id" uuid PRIMARY KEY DEFAULT uuidv7(),
 	"owner_id" uuid NOT NULL,
 	"status" "client_status" DEFAULT 'active'::"client_status" NOT NULL,
-	"name" text NOT NULL,
-	"contact_name" text,
+	"company_name" text,
+	"first_name" text,
+	"last_name" text,
+	"display_name" text GENERATED ALWAYS AS (COALESCE("clients"."company_name", "clients"."first_name" || COALESCE(' ' || "clients"."last_name", ''), '')) STORED NOT NULL,
 	"email" citext,
 	"phone" text,
 	"address_line1" text,
@@ -18,8 +20,10 @@ CREATE TABLE "clients" (
 	"archived_at" timestamp with time zone,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "clients_name_length_check" CHECK (char_length("name") BETWEEN 1 AND 200),
-	CONSTRAINT "clients_contact_name_length_check" CHECK (char_length("contact_name") <= 200),
+	CONSTRAINT "clients_name_required_check" CHECK ("company_name" IS NOT NULL OR "first_name" IS NOT NULL),
+	CONSTRAINT "clients_company_name_length_check" CHECK (char_length("company_name") BETWEEN 1 AND 200),
+	CONSTRAINT "clients_first_name_length_check" CHECK (char_length("first_name") BETWEEN 1 AND 100),
+	CONSTRAINT "clients_last_name_length_check" CHECK (char_length("last_name") <= 100),
 	CONSTRAINT "clients_email_length_check" CHECK (char_length("email") <= 254),
 	CONSTRAINT "clients_phone_length_check" CHECK (char_length("phone") <= 40),
 	CONSTRAINT "clients_address_line1_length_check" CHECK (char_length("address_line1") <= 200),
@@ -34,5 +38,5 @@ CREATE TABLE "clients" (
 );
 --> statement-breakpoint
 CREATE INDEX "clients_owner_id_idx" ON "clients" ("owner_id","id");--> statement-breakpoint
-CREATE INDEX "clients_owner_name_idx" ON "clients" ("owner_id",lower("name"),"id");--> statement-breakpoint
+CREATE INDEX "clients_owner_display_name_idx" ON "clients" ("owner_id",lower("display_name"),"id");--> statement-breakpoint
 ALTER TABLE "clients" ADD CONSTRAINT "clients_owner_id_users_id_fkey" FOREIGN KEY ("owner_id") REFERENCES "users"("id") ON DELETE CASCADE;

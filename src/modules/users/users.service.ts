@@ -5,6 +5,7 @@ import { isUniqueViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
 import { isEmailVerified } from "./domain/email-verification.js";
+import { fullName } from "./domain/person-name.js";
 import type { AuthProvider } from "./domain/identity.js";
 import { toBusinessProfilePatch } from "./users.mapper.js";
 import { type UserProfilePatch, UsersRepository } from "./users.repository.js";
@@ -21,7 +22,8 @@ export interface SenderAddress {
 }
 
 export interface SenderProfile {
-  name: string;
+  firstName: string;
+  lastName: string | null;
   email: string;
   timezone: string;
   businessName: string;
@@ -46,7 +48,8 @@ export interface BusinessProfile {
 
 export interface NewPasswordUser {
   email: string;
-  name: string;
+  firstName: string;
+  lastName?: string | null;
   timezone?: string;
   passwordHash: string;
 }
@@ -60,7 +63,8 @@ export interface ProviderIdentity {
 
 export interface NewProviderUser {
   email: string;
-  name: string;
+  firstName: string;
+  lastName: string | null;
   identity: ProviderIdentity;
 }
 
@@ -119,13 +123,14 @@ export class UsersService {
    * decides again.
    */
   async createFromProvider(
-    { email, name, identity }: NewProviderUser,
+    { email, firstName, lastName, identity }: NewProviderUser,
     verifiedAt: Date,
   ): Promise<UserRow> {
     return this.db.transaction(async (tx) => {
       const user = await this.usersRepository.insert(tx, {
         email,
-        name,
+        firstName,
+        lastName,
         passwordHash: null,
         emailVerifiedAt: verifiedAt,
       });
@@ -178,21 +183,22 @@ export class UsersService {
   }
 
   /**
-   * Updates name, timezone and avatar in one transaction (TRD §6). A new avatar is claimed before
+   * Updates the name, timezone and avatar in one transaction (TRD §6). A new avatar is claimed before
    * the column is written and the previous one released; a claim error rolls the whole update
    * back (§9 row 25). Under concurrent changes `setAvatar` locks the row and returns the id it
    * replaced, so each request releases what it actually displaced (§9 row 26).
    */
   async updateProfile(
     ownerId: string,
-    { name, timezone, avatarFileId }: UpdateProfileRequest,
+    { firstName, lastName, timezone, avatarFileId }: UpdateProfileRequest,
   ): Promise<UserProfile> {
     const user = await this.db.transaction(async (tx) => {
       const current = await this.usersRepository.findById(ownerId, tx);
       if (!current) throw notFound();
 
       const patch: UserProfilePatch = {
-        ...(name !== undefined && { name }),
+        ...(firstName !== undefined && { firstName }),
+        ...(lastName !== undefined && { lastName: lastName || null }),
         ...(timezone !== undefined && { timezone }),
       };
       if (Object.keys(patch).length > 0) {
@@ -283,10 +289,11 @@ export class UsersService {
     const logoFileId = business?.logoFileId ?? null;
 
     return {
-      name: user.name,
+      firstName: user.firstName,
+      lastName: user.lastName,
       email: user.email,
       timezone: user.timezone,
-      businessName: business?.businessName ?? user.name,
+      businessName: business?.businessName ?? fullName(user.firstName, user.lastName),
       legalName: business?.legalName ?? null,
       taxId: business?.taxId ?? null,
       address: {

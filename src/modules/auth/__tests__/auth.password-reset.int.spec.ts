@@ -120,7 +120,7 @@ describe("Password reset", () => {
 
   const userWithPassword = (email = "ada@example.com"): Promise<UserRow> =>
     hash(OLD_PASSWORD).then((passwordHash) =>
-      insertUser(db, { email, name: "Ada", passwordHash }),
+      insertUser(db, { email, firstName: "Ada", passwordHash }),
     );
 
   const reload = async (id: string): Promise<UserRow> => {

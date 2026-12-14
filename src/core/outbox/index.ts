@@ -1,4 +1,4 @@
-export { DomainEvents, type DomainEvent } from "./domain-events.js";
+export { DomainEvents, type DomainEvent, TRACE_ID_HEADER, traceIdOf } from "./domain-events.js";
 export { OutboxCoreModule, type OutboxRole } from "./outbox.module.js";
 export {
   defineTopic,

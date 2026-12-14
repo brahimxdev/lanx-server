@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { char, check, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { citext, maxLength } from "@/core/database/column-types.js";
 import { users } from "@/modules/users/users.tables.js";
@@ -18,8 +18,21 @@ export const clients = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     status: clientStatusEnum("status").notNull().default("active"),
-    name: text("name").notNull(),
-    contactName: text("contact_name"),
+    /** A company, a person, or both: `company_name` or `first_name` is set (the name check). */
+    companyName: text("company_name"),
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+    /**
+     * What lists show and sort by: the company, else the person's full name. The last `''` never
+     * shows (the name check refuses a row with neither name); it keeps the column non-null, so
+     * Postgres reports that check rather than a NOT NULL violation, which it tests first.
+     */
+    displayName: text("display_name")
+      .notNull()
+      .generatedAlwaysAs(
+        (): SQL =>
+          sql`COALESCE(${clients.companyName}, ${clients.firstName} || COALESCE(' ' || ${clients.lastName}, ''), '')`,
+      ),
     email: citext("email"),
     phone: text("phone"),
     addressLine1: text("address_line1"),
@@ -40,9 +53,17 @@ export const clients = pgTable(
   },
   (t) => [
     index("clients_owner_id_idx").on(t.ownerId, t.id),
-    index("clients_owner_name_idx").on(t.ownerId, sql`lower(${t.name})`, t.id),
-    check("clients_name_length_check", sql`char_length(${t.name}) BETWEEN 1 AND 200`),
-    maxLength("clients", "contact_name", t.contactName, 200),
+    index("clients_owner_display_name_idx").on(t.ownerId, sql`lower(${t.displayName})`, t.id),
+    check(
+      "clients_name_required_check",
+      sql`${t.companyName} IS NOT NULL OR ${t.firstName} IS NOT NULL`,
+    ),
+    check(
+      "clients_company_name_length_check",
+      sql`char_length(${t.companyName}) BETWEEN 1 AND 200`,
+    ),
+    check("clients_first_name_length_check", sql`char_length(${t.firstName}) BETWEEN 1 AND 100`),
+    maxLength("clients", "last_name", t.lastName, 100),
     maxLength("clients", "email", t.email, 254),
     maxLength("clients", "phone", t.phone, 40),
     maxLength("clients", "address_line1", t.addressLine1, 200),

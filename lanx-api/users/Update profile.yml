@@ -10,7 +10,8 @@ http:
     type: json
     data: |-
       {
-        "name": "{{authName}}",
+        "firstName": "{{authFirstName}}",
+        "lastName": "{{authLastName}}",
         "timezone": "{{authTimezone}}"
       }
   auth: inherit
@@ -25,8 +26,9 @@ runtime:
           expect(res.getStatus()).to.equal(200);
         });
 
-        test("saves the name and timezone", () => {
-          expect(body.name).to.equal(bru.getEnvVar("authName"));
+        test("saves the names and timezone", () => {
+          expect(body.firstName).to.equal(bru.getEnvVar("authFirstName"));
+          expect(body.lastName).to.equal(bru.getEnvVar("authLastName"));
           expect(body.timezone).to.equal(bru.getEnvVar("authTimezone"));
         });
 
@@ -40,7 +42,7 @@ settings:
 docs: |-
   # Update profile
 
-  `PATCH /me` (owner). Changes `name` (1 to 100 characters) and `timezone` (an IANA name such as `Africa/Lagos`). Send only the fields to change; an empty body is refused. Unknown fields are refused too.
+  `PATCH /me` (owner). Changes `firstName` (1 to 100 characters, can't be cleared), `lastName` (up to 100; `null` or `""` clears it) and `timezone` (an IANA name such as `Africa/Lagos`). Send only the fields to change; an empty body is refused. Unknown fields are refused too.
 
   To change the avatar, use **Set avatar**.
 

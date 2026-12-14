@@ -1,5 +1,6 @@
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import { nestOptions } from "./core/observability/observe.js";
 import { WorkerModule } from "./worker.module.js";
 
 const logger = new Logger("Worker");
@@ -17,7 +18,10 @@ for (const signal of ["SIGTERM", "SIGINT"] as const) {
 }
 
 process.on("unhandledRejection", (reason) => {
-  logger.error(`Unhandled rejection: ${String(reason)}`, reason instanceof Error ? reason.stack : undefined);
+  logger.error(
+    `Unhandled rejection: ${String(reason)}`,
+    reason instanceof Error ? reason.stack : undefined,
+  );
 });
 process.on("uncaughtException", (err) => {
   logger.fatal(`Uncaught exception: ${err.message}`, err.stack);
@@ -25,9 +29,8 @@ process.on("uncaughtException", (err) => {
 });
 
 async function bootstrap() {
+  const app = await NestFactory.createApplicationContext(WorkerModule, nestOptions());
 
-  const app = await NestFactory.createApplicationContext(WorkerModule);
-  
   app.enableShutdownHooks();
 
   logger.log("Worker started, waiting for jobs");

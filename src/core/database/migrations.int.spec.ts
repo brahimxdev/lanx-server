@@ -88,7 +88,9 @@ describe("migrations", () => {
       cpSync(join(MIGRATIONS_FOLDER, first!), join(earlierFolder, first!), { recursive: true });
       await applyMigrations(url, earlierFolder);
       await withDatabase(url, (db) =>
-        db.execute(sql`insert into users (email, name) values ('early@example.test', 'Early')`),
+        db.execute(
+          sql`insert into users (email, first_name) values ('early@example.test', 'Early')`,
+        ),
       );
 
       await applyMigrations(url);
@@ -101,11 +103,11 @@ describe("migrations", () => {
       expect(rows).toEqual([{ email: "early@example.test" }]);
       // The existing email became citext: found whatever its case.
       const { rows: found } = await withDatabase(url, (db) =>
-        db.execute<{ name: string }>(
-          sql`select name from users where email = 'EARLY@Example.test'`,
+        db.execute<{ first_name: string }>(
+          sql`select first_name from users where email = 'EARLY@Example.test'`,
         ),
       );
-      expect(found).toEqual([{ name: "Early" }]);
+      expect(found).toEqual([{ first_name: "Early" }]);
     } finally {
       rmSync(earlierFolder, { recursive: true, force: true });
     }

@@ -43,11 +43,14 @@ export interface ListClientsOptions {
   after?: KeysetCursor | undefined;
 }
 
-/** A listed client with `sortKey`, Postgres' `lower(name)`, for the `name` sorts' cursor. */
+/** A listed client with `sortKey`, Postgres' `lower(display_name)`, for the `name` sorts' cursor. */
 export type ClientListRow = ClientRow & { sortKey: string };
 
-/** `lower(name)`: the same expression as `clients_owner_name_idx`, so the index serves the sort. */
-const lowerName = sql<string>`lower(${clients.name})`;
+/**
+ * `lower(display_name)`: the same expression as `clients_owner_display_name_idx`, so the index
+ * serves the sort.
+ */
+const lowerName = sql<string>`lower(${clients.displayName})`;
 
 const SORTS: Record<ClientSort, { columns: KeysetColumns; direction: KeysetDirection }> = {
   name: { columns: { key: lowerName, id: clients.id }, direction: "asc" },
@@ -141,8 +144,10 @@ export class ClientsRepository {
           pattern === undefined
             ? undefined
             : or(
-                ilikeEscaped(clients.name, pattern),
-                ilikeEscaped(clients.contactName, pattern),
+                ilikeEscaped(clients.companyName, pattern),
+                ilikeEscaped(clients.firstName, pattern),
+                ilikeEscaped(clients.lastName, pattern),
+                ilikeEscaped(clients.displayName, pattern),
                 ilikeEscaped(clients.email, pattern),
               ),
           options.after === undefined ? undefined : afterKey(columns, direction, options.after),

@@ -7,6 +7,7 @@ export const TEST_APP_CONFIG = {
   frontEndDomain: "http://localhost:3001",
   apiDomain: "http://localhost:3000",
   apiVersion: "v1",
+  shutdownDrainMs: 0,
   nodeEnv: "test",
   environment: "test",
   isDev: false,

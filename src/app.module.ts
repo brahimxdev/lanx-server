@@ -2,6 +2,8 @@ import { Module } from "@nestjs/common";
 import { AppConfigModule } from "./config/config.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
 import { DatabaseModule } from "./core/database/database.module.js";
+import { HealthModule } from "./core/health/index.js";
+import { observeModule } from "./core/observability/observe.js";
 import { ErrorsModule } from "./core/errors/index.js";
 import { HttpCoreModule, ThrottlingModule } from "./core/http/index.js";
 import { MailModule } from "./core/mail/index.js";
@@ -18,6 +20,8 @@ import { UsersModule } from "./modules/users/users.module.js";
 @Module({
   imports: [
     AppConfigModule,
+    // First after config: before every BullMQ module, so jobs running at shutdown are reported.
+    observeModule("lanx-api"),
     TimeModule,
     HttpCoreModule,
     // The authentication guard must run before the throttler's: its `user` set reads
@@ -32,6 +36,7 @@ import { UsersModule } from "./modules/users/users.module.js";
     IdempotencyCoreModule.forRoot("api"),
     AppStorageModule.forRoot("api"),
     MailModule,
+    HealthModule,
     FilesModule,
     UsersModule,
     ClientsModule,

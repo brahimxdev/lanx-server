@@ -61,7 +61,7 @@ describe("ClientsRepository", () => {
       expect(row).toMatchObject({
         ownerId: ownerA.id,
         status: "active",
-        name: "Acme Ltd",
+        companyName: "Acme Ltd",
         email: "ada@acme.example",
         country: "NG",
         archivedAt: null,
@@ -69,9 +69,26 @@ describe("ClientsRepository", () => {
       expect(row.createdAt).toBeInstanceOf(Date);
     });
 
-    it("needs only a name", async () => {
-      const row = await repository.insert(db, { ownerId: ownerA.id, name: "Solo" });
-      expect(row).toMatchObject({ name: "Solo", contactName: null, email: null, notes: null });
+    it("needs only a company name, or only a first name", async () => {
+      const company = await repository.insert(db, { ownerId: ownerA.id, companyName: "Solo" });
+      expect(company).toMatchObject({
+        companyName: "Solo",
+        firstName: null,
+        lastName: null,
+        displayName: "Solo",
+        email: null,
+        notes: null,
+      });
+
+      const person = await repository.insert(db, { ownerId: ownerA.id, firstName: "Ada" });
+      expect(person).toMatchObject({ companyName: null, firstName: "Ada", displayName: "Ada" });
+    });
+
+    it("refuses a client without a company name or a first name", async () => {
+      await expectConstraintViolation(
+        repository.insert(db, { ownerId: ownerA.id, lastName: "Obi" }),
+        "clients_name_required_check",
+      );
     });
 
     it("refuses an owner that doesn't exist", async () => {
@@ -95,7 +112,7 @@ describe("ClientsRepository", () => {
       const client = await insertClient(db, ownerA.id);
 
       expect(
-        await repository.updateForOwner(db, ownerB.id, client.id, { name: "Hijack" }),
+        await repository.updateForOwner(db, ownerB.id, client.id, { companyName: "Hijack" }),
       ).toBeNull();
       expect(await repository.findByIdForOwner(ownerA.id, client.id)).toEqual(client);
     });
@@ -121,13 +138,14 @@ describe("ClientsRepository", () => {
       const client = await insertClient(db, ownerA.id, { updatedAt: minutesAgo(5) });
 
       const row = await repository.updateForOwner(db, ownerA.id, client.id, {
-        name: "Acme Holdings",
+        companyName: "Acme Holdings",
         phone: null,
       });
 
       expect(row).toMatchObject({
         id: client.id,
-        name: "Acme Holdings",
+        companyName: "Acme Holdings",
+        displayName: "Acme Holdings",
         phone: null,
         email: client.email,
       });
@@ -147,7 +165,9 @@ describe("ClientsRepository", () => {
     });
 
     it("returns null for an unknown id", async () => {
-      expect(await repository.updateForOwner(db, ownerA.id, UNKNOWN_ID, { name: "X" })).toBeNull();
+      expect(
+        await repository.updateForOwner(db, ownerA.id, UNKNOWN_ID, { companyName: "X" }),
+      ).toBeNull();
     });
   });
 
@@ -262,22 +282,38 @@ describe("ClientsRepository", () => {
     });
 
     it.each([
-      ["an empty name", ""],
-      ["a 201-character name", "a".repeat(201)],
-    ])("rejects %s", async (_label, name) => {
+      ["an empty company name", { companyName: "" }, "company_name"],
+      ["a 201-character company name", { companyName: "a".repeat(201) }, "company_name"],
+      ["an empty first name", { firstName: "" }, "first_name"],
+      ["a 101-character first name", { firstName: "a".repeat(101) }, "first_name"],
+    ])("rejects %s", async (_label, overrides, column) => {
       await expectConstraintViolation(
-        insertClient(db, ownerA.id, { name }),
-        "clients_name_length_check",
+        insertClient(db, ownerA.id, overrides),
+        `clients_${column}_length_check`,
       );
     });
 
-    it("accepts a 200-character name", async () => {
-      const row = await insertClient(db, ownerA.id, { name: "a".repeat(200) });
-      expect(row.name).toHaveLength(200);
+    it("accepts the longest names", async () => {
+      const row = await insertClient(db, ownerA.id, {
+        companyName: "a".repeat(200),
+        firstName: "b".repeat(100),
+        lastName: "c".repeat(100),
+      });
+      expect(row.displayName).toHaveLength(200);
+    });
+
+    it("sets display_name itself: the full name without a company", async () => {
+      const row = await insertClient(db, ownerA.id, { companyName: null });
+      expect(row.displayName).toBe("Ada Obi");
+
+      const updated = await repository.updateForOwner(db, ownerA.id, row.id, {
+        lastName: null,
+      });
+      expect(updated?.displayName).toBe("Ada");
     });
 
     it.each([
-      ["contact_name", { contactName: "a".repeat(201) }],
+      ["last_name", { lastName: "a".repeat(101) }],
       ["email", { email: `${"a".repeat(250)}@x.io` }],
       ["phone", { phone: "1".repeat(41) }],
       ["postal_code", { postalCode: "1".repeat(21) }],

@@ -12,7 +12,8 @@ http:
       {
         "email": "{{authEmail}}",
         "password": "{{authPassword}}",
-        "name": "{{authName}}",
+        "firstName": "{{authFirstName}}",
+        "lastName": "{{authLastName}}",
         "timezone": "{{authTimezone}}"
       }
 
@@ -40,6 +41,6 @@ docs: |-
 
   `POST /auth/sign-up` (public). Always `202 { "status": "pending_verification" }`, whether the email is new or already has an account, so it reveals nothing. A new account gets a verification email; an existing one gets an "account exists" email.
 
-  Password: 10 to 128 characters. `timezone` is optional.
+  Password: 10 to 128 characters. `firstName` is required (1 to 100 characters); `lastName` (up to 100) and `timezone` are optional.
 
   Errors: `422 VALIDATION_FAILED`, `429 TOO_MANY_REQUESTS`.

@@ -42,11 +42,11 @@ lanx/
 │   │   ├── queues/                # BullMQ connection, defineQueue, QueueProducer/QueueProcessor, CompletedJobs
 │   │   ├── outbox/                # OutboxCoreModule, DomainEvents, defineTopic, outbox maintenance
 │   │   ├── idempotency/           # IdempotencyCoreModule, DrizzleIdempotencyStore, idempotency_keys table, prune job
-│   │   ├── observability/         # throttled-log.ts (Observe planned)
+│   │   ├── observability/         # NestJS Observe wiring, process logger, throttled-log.ts
 │   │   ├── money/                 # planned — 04 Proposals
 │   │   ├── public-links/          # planned — 04 Proposals
 │   │   ├── pdf/                   # planned — 05 Contracts
-│   │   └── health/                # planned — 00 remainder
+│   │   └── health/                # built: /health/live, /health/ready (api only)
 │   └── modules/
 │       ├── files/                 # built: the reference module
 │       ├── users/                 # built: tables, repository, service, /me controller, templates/ (02)
@@ -198,17 +198,66 @@ throw new AppException(PlatformErrors.NOT_FOUND, { detail: "Invoice not found." 
 
 - Use Nest's `Logger` (`private readonly logger = new Logger(FilesService.name)`). Log ids (`fileId`, `ownerId`, job id) and state changes, not payloads.
 - For errors that can repeat many times a second (a Redis outage seen by every job), use `core/observability/throttled-log.ts` so one line per interval is logged.
-- **Planned (00 remainder):** structured logs collected by NestJS Observe, and `requestId` added to every line from the request context. Neither exists yet.
+- Outside development every line is JSON with the `traceId` of the request or job that wrote it (NestJS Observe). Log with `new Logger(Class.name)` and structured params (`this.logger.log("Captured", { invoiceId })`), never a secret in the message string.
+- Errors that escape a controller or a job are reported to Observe on their own. When you catch an error and carry on (a fallback, a best-effort side effect) and someone should still know, inject `TracerService` from `@nestjs/observe` and `await this.tracer.captureError(err, { … })`. Not on fail-open paths that already log through `throttledWarn`.
+- An outbox handler that enqueues a job passes `traceId: traceIdOf(message)` ([09](./09-events-and-jobs.md#tracing-through-events)).
 - **Never log** passwords, tokens (JWT, refresh, public link), signed URLs, API keys and webhook secrets, full card data (we never see it anyway), file contents, or email bodies.
 
 ## Branches, commits and PRs
 
-- One branch per ticket, cut from an up-to-date `main`. Name it `<type>/<feature>-<ticket>-<slug>`, using the folder and file numbers: `feat/02-07-auth-guard`, `fix/01-04-upload-completion`.
+### Types and scopes
+
+Branches and commits share one vocabulary:
+
+- **Type:** `feat` (new behaviour), `fix` (a bug), `refactor` (no behaviour change), `test` (tests only), `docs` (docs only), `chore` (tooling, dependencies, collections), `perf` (faster, same behaviour).
+- **Scope:** the module (`src/modules/<name>`: `auth`, `users`, `files`, `clients`, `projects`, `invoices`, `payments`, …) or an area (`core`, `outbox`, `deps`, `readme`, `bruno`, `docker`). Use the module the change is mostly about. If it is spread evenly across several, use the area they share, such as `core`.
+
+### Branches
+
+- One branch per ticket, or per piece of work when there is no ticket, cut from an up-to-date `main`.
+- Name it `<type>/<scope>/<task>`, where `<task>` names the specific job in kebab-case. No ticket numbers:
+
+  ```
+  feat/auth/sign-up
+  feat/auth/sign-in
+  feat/auth/refresh-tokens
+  feat/files/private-upload
+  feat/files/generate-download-url
+  fix/auth/refresh-token-expiration
+  refactor/projects/project-service
+  test/invoices/invoice-service
+  ```
+
+- The branch's type and scope match its commit's: `feat/auth/sign-up` gives `feat(auth): implement sign-up`.
+- Every branch has all three parts. Git can't hold `feat/auth` next to `feat/auth/sign-up` (a ref can't be both a file and a folder), so a branch named only `<type>/<scope>` blocks every other branch under it.
 - Keep branches short-lived: rebase on `main` while you work (no merge commits from `main`), and merge within a day or two.
 - When a ticket depends on another one, wait for that one to merge and branch from `main` afterwards. Branching off an unmerged ticket branch (stacking) is only for when you're blocked, and it is rebased onto `main` as soon as its parent merges.
 - Never commit straight to `main`.
-- Conventional Commits: `feat(invoices): create invoice from completed milestone`.
-- One ticket per PR. The PR description links the ticket file. Squash-merge, so each ticket becomes one Conventional Commit on `main`, and delete the branch afterwards.
+
+### Commits
+
+Conventional Commits: `<type>(<scope>): <subject>`.
+
+- The subject is imperative and lowercase ("add", "implement", "handle", not "added" or "adds"), at most 72 characters, with no trailing period.
+- The body, when there is one, says why, and names the ticket the commit belongs to.
+
+```
+feat(auth): implement email verification
+feat(files): add private file upload support
+feat(invoices): implement invoice generation
+feat(payments): integrate payment processing
+fix(files): handle failed presigned uploads
+fix(outbox): prevent duplicate event processing
+refactor(projects): extract project validation logic
+test(auth): add refresh token integration tests
+docs(readme): document local development setup
+chore(deps): update nestjs dependencies
+```
+
+### Pull requests
+
+- One ticket per PR. Branch names carry no ticket number, so the PR description is where the ticket is linked: it links the ticket file.
+- The PR title follows the commit format. Squash-merge, so each ticket becomes one Conventional Commit on `main`, and delete the branch afterwards.
 - Docs that the change makes outdated are updated **in the same PR**.
 
 ## TypeScript & Code Style

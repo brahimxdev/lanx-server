@@ -16,7 +16,7 @@ Before editing anything, put the work on its own branch (04-code-conventions "Br
 
 1. `git status`: the tree must be clean. If it holds uncommitted work from something else, stop and ask what to do with it. Don't carry it into the ticket's branch.
 2. Switch to `main` and bring it up to date (`git pull --ff-only` when a remote exists).
-3. `git switch -c <type>/<feature>-<ticket>-<slug>`, e.g. `feat/02-07-auth-guard`. Never work on `main`.
+3. `git switch -c <type>/<scope>/<task>`, e.g. `feat/auth/auth-guard`. The scope is the ticket's module, and the task is a kebab-case name for the ticket's title, with no ticket number. Never work on `main`.
 
 If the ticket's branch already exists, switch to it instead of making a new one.
 
@@ -106,7 +106,7 @@ Don't commit unless the user asks. The work stays on the ticket's branch, uncomm
 When asked to commit:
 - Commit on the ticket's branch, never on `main`.
 - Stage only this ticket's changes, and never secrets (`.env`, credentials).
-- One Conventional Commit: `feat(<module>): <what>`. The body names the ticket, any flagged conventions, and the migration's reversibility and deploy safety.
+- One Conventional Commit: `<type>(<scope>): <subject>`, with the same type and scope as the branch (`feat/auth/sign-up` gives `feat(auth): implement sign-up`). The subject is imperative and lowercase, at most 72 characters, with no trailing period. The body names the ticket, any flagged conventions, and the migration's reversibility and deploy safety.
 - If a check is still failing, say so before committing.
 
 Don't push or open a PR unless asked. If asked, push the branch and write a PR description that links the ticket file and lists any flagged conventions.

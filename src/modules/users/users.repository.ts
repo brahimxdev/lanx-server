@@ -15,13 +15,14 @@ import {
 
 export interface NewUser {
   email: string;
-  name: string;
+  firstName: string;
+  lastName?: string | null;
   timezone?: string;
   passwordHash: string | null;
   emailVerifiedAt: Date | null;
 }
 
-export type UserProfilePatch = Partial<Pick<UserRow, "name" | "timezone">>;
+export type UserProfilePatch = Partial<Pick<UserRow, "firstName" | "lastName" | "timezone">>;
 
 export type BusinessProfilePatch = Partial<
   Omit<NewBusinessProfileRow, "ownerId" | "logoFileId" | "createdAt" | "updatedAt">
@@ -41,7 +42,7 @@ export interface PreviousFile {
 
 /** A user and their business profile, as one row (`business` is null without a profile). */
 export interface SenderProfileRow {
-  user: Pick<UserRow, "id" | "name" | "email" | "timezone">;
+  user: Pick<UserRow, "id" | "firstName" | "lastName" | "email" | "timezone">;
   business: BusinessProfileRow | null;
 }
 
@@ -73,7 +74,6 @@ export class UsersRepository {
       .returning();
     return row ?? null;
   }
-
 
   async markEmailVerified(tx: DbExecutor, id: string, email: string, at: Date): Promise<boolean> {
     const rows = await tx
@@ -117,7 +117,6 @@ export class UsersRepository {
     return row ?? null;
   }
 
-
   async upsertBusinessProfile(
     tx: DbExecutor,
     ownerId: string,
@@ -134,7 +133,6 @@ export class UsersRepository {
     if (!row) throw new Error("Upsert into business_profiles returned no row");
     return row;
   }
-
 
   async setLogo(tx: DbExecutor, ownerId: string, fileId: string | null): Promise<PreviousFile> {
     const { rows } = await tx.execute<{ previous_file_id: string | null }>(sql`
@@ -162,7 +160,6 @@ export class UsersRepository {
     return row ?? null;
   }
 
-
   async linkIdentity(tx: DbExecutor, data: NewUserIdentity): Promise<UserIdentityRow> {
     await tx
       .insert(userIdentities)
@@ -179,7 +176,13 @@ export class UsersRepository {
   ): Promise<SenderProfileRow | null> {
     const [row] = await tx
       .select({
-        user: { id: users.id, name: users.name, email: users.email, timezone: users.timezone },
+        user: {
+          id: users.id,
+          firstName: users.firstName,
+          lastName: users.lastName,
+          email: users.email,
+          timezone: users.timezone,
+        },
         business: businessProfiles,
       })
       .from(users)

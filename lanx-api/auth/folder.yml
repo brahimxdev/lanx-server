@@ -18,7 +18,7 @@ docs:
 
     **Typical run:** Sign up → Verify email (paste the token from the email into `emailVerificationToken`) → Sign in → anything else.
 
-    Credentials and link tokens are environment variables: `authName`, `authEmail`, `authPassword`, `newPassword`, `authTimezone`, `emailVerificationToken`, `passwordResetToken`, `oidcProvider`, `oidcRedirectTo`.
+    Credentials and link tokens are environment variables: `authFirstName`, `authLastName`, `authEmail`, `authPassword`, `newPassword`, `authTimezone`, `emailVerificationToken`, `passwordResetToken`, `oidcProvider`, `oidcRedirectTo`.
 
     **Expired token.** Access tokens last 15 minutes. An owner route then answers `401 EXPIRED_TOKEN`: run **Refresh session**, which spends the cookie and saves a new `accessToken`.
   type: text/markdown

@@ -112,12 +112,11 @@ Cross-cutting infrastructure lives in `src/core/`, and configuration in `src/con
 
 | `src/core/` folder | Status |
 |---|---|
-| `database`, `errors`, `http`, `cache`, `queues`, `outbox`, `storage`, `mail`, `time`, `idempotency` | Built |
-| `observability` | Partly built: `throttled-log.ts` only. Observe and a request-aware logger are planned. |
+| `database`, `errors`, `http`, `cache`, `queues`, `outbox`, `storage`, `mail`, `time`, `idempotency`, `health` | Built |
+| `observability` | Built: NestJS Observe wiring (`observe.ts`), the process logger (`logger.ts`), `throttled-log.ts`. |
 | `money` | Planned — 04 Proposals |
 | `public-links` | Planned — 04 Proposals |
 | `pdf` | Planned — 05 Contracts |
-| `health` | Planned — 00 remainder |
 
 ### Module boundary rules
 
@@ -141,7 +140,8 @@ HTTP request
    (app.enableCsrfProtection(): cross-origin writes → 403 FORBIDDEN), before any middleware
  → CORS (FRONTEND_DOMAIN only, credentials; other origins get no CORS headers)
  → global prefix /api/v1
- → requestIdMiddleware: X-Request-Id reused if well-formed, else a new UUID; echoed in the response
+ → NestJS Observe opens the trace: X-Request-Id reused if well-formed, else a new UUIDv7, written back
+   to the request (the trace id); requestIdMiddleware echoes it in the response
  → AuthenticationGuard (@nestjs/authentication, global; AuthModule): Bearer JWT → LanxJwtProvider
    loads the user → request.user; @Public() routes skip it; no/bad token → 401 + WWW-Authenticate
  → AppThrottlerGuard (APP_GUARD, after the authentication guard): sets default / account / user counted

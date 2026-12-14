@@ -11,7 +11,8 @@ import {
 const validSignUp = {
   email: "ada@example.com",
   password: "correct horse battery",
-  name: "Ada Lovelace",
+  firstName: "Ada",
+  lastName: "Lovelace",
 };
 
 describe("signUpRequestSchema", () => {
@@ -61,9 +62,24 @@ describe("signUpRequestSchema", () => {
     ).toBe(true);
   });
 
-  it("trims the name and refuses an empty one", () => {
-    expect(signUpRequestSchema.parse({ ...validSignUp, name: "  Ada " }).name).toBe("Ada");
-    expect(signUpRequestSchema.safeParse({ ...validSignUp, name: "   " }).success).toBe(false);
+  it("trims the first name and refuses an empty or missing one", () => {
+    expect(signUpRequestSchema.parse({ ...validSignUp, firstName: "  Ada " }).firstName).toBe(
+      "Ada",
+    );
+    expect(signUpRequestSchema.safeParse({ ...validSignUp, firstName: "   " }).success).toBe(false);
+    const { firstName: _first, ...noFirstName } = validSignUp;
+    expect(signUpRequestSchema.safeParse(noFirstName).success).toBe(false);
+  });
+
+  it("makes the last name optional, and trims it", () => {
+    const { lastName: _last, ...noLastName } = validSignUp;
+    expect(signUpRequestSchema.safeParse(noLastName).success).toBe(true);
+    expect(signUpRequestSchema.parse({ ...validSignUp, lastName: " Lovelace " }).lastName).toBe(
+      "Lovelace",
+    );
+    expect(
+      signUpRequestSchema.safeParse({ ...validSignUp, lastName: "x".repeat(101) }).success,
+    ).toBe(false);
   });
 
   it("accepts a known timezone and refuses an unknown one", () => {

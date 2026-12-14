@@ -4,10 +4,16 @@ import { isSupportedTimezone } from "./domain/timezones.js";
 
 export const timezone = z.string().max(64).refine(isSupportedTimezone, "Unknown timezone");
 
+/** `users_first_name_length_check`: required, 1 to 100 characters after trimming. */
+export const firstName = z.string().trim().min(1).max(100);
+/** Optional. `null` or `""` (after trimming) clears it. */
+export const lastName = z.string().trim().max(100).nullable().optional();
+
 export const userResponseSchema = z.object({
   id: z.uuid(),
   email: z.email(),
-  name: z.string(),
+  firstName: z.string(),
+  lastName: z.string().nullable(),
   timezone: z.string(),
   emailVerified: z.boolean(),
   emailVerifiedAt: z.iso.datetime().nullable(),
@@ -18,10 +24,14 @@ export const userResponseSchema = z.object({
 });
 export type UserResponse = z.infer<typeof userResponseSchema>;
 
-/** `PATCH /me` (TRD §6). `avatarFileId: null` removes the avatar. */
+/**
+ * `PATCH /me` (TRD §6). `firstName` can't be cleared; `lastName: null` (or `""`) clears it.
+ * `avatarFileId: null` removes the avatar.
+ */
 export const updateProfileRequestSchema = z
   .strictObject({
-    name: z.string().trim().min(1).max(100).optional(),
+    firstName: firstName.optional(),
+    lastName,
     timezone: timezone.optional(),
     avatarFileId: uuid.nullable().optional(),
   })

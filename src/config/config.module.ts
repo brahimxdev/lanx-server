@@ -5,6 +5,7 @@ import { authConfig } from "./auth.config.js";
 import { dbConfig } from "./database.config.js";
 import { emailConfig } from "./email.config.js";
 import { filesConfig } from "./files.config.js";
+import { observeConfig } from "./observe.config.js";
 import { redisConfig } from "./redis.config.js";
 import { storageConfig } from "./storage.config.js";
 
@@ -16,7 +17,16 @@ const nodeEnv = process.env.NODE_ENV ?? "development";
       isGlobal: true,
       cache: true,
       ignoreEnvFile: nodeEnv === "production",
-      load: [appConfig, dbConfig, redisConfig, authConfig, emailConfig, storageConfig, filesConfig],
+      load: [
+        appConfig,
+        dbConfig,
+        redisConfig,
+        authConfig,
+        emailConfig,
+        storageConfig,
+        filesConfig,
+        observeConfig,
+      ],
     }),
   ],
 })

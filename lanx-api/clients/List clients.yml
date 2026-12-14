@@ -28,13 +28,13 @@ runtime:
       description: active | archived | all
     - name: clientsSort
       value: name
-      description: name | -name | createdAt | -createdAt
+      description: name | -name (by displayName) | createdAt | -createdAt
     - name: clientsLimit
       value: "25"
       description: 1 to 100
     - name: clientsQuery
       value: acme
-      description: 1 to 100 characters, matched anywhere in name, contact name or email. Remove the q param to list everything
+      description: 1 to 100 characters, matched anywhere in companyName, firstName, lastName, displayName or email. Remove the q param to list everything
   scripts:
     - type: after-response
       code: |-

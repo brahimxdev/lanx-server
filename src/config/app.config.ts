@@ -16,6 +16,9 @@ const appEnvSchema = z.object({
     .string()
     .regex(/^v\d+$/, 'Expected something like "v1"')
     .default("v1"),
+
+  /** After SIGTERM, how long `/health/ready` answers 503 before the api closes (LB drain). */
+  SHUTDOWN_DRAIN_MS: z.coerce.number().int().min(0).max(60_000).default(3_000),
 });
 
 export const appConfig = registerAs("app", () => {
@@ -27,6 +30,7 @@ export const appConfig = registerAs("app", () => {
     frontEndDomain: env.FRONTEND_DOMAIN,
     apiDomain: env.API_DOMAIN,
     apiVersion: env.API_VERSION,
+    shutdownDrainMs: env.SHUTDOWN_DRAIN_MS,
     nodeEnv: env.NODE_ENV,
     environment,
     isDev: environment === "development",

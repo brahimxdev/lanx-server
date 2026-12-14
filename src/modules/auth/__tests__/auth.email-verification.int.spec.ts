@@ -117,14 +117,14 @@ describe("Email verification", () => {
   const signUp = (email = "ada@example.com") =>
     http()
       .post("/auth/sign-up")
-      .send({ email, password: "correct horse battery", name: "Ada Lovelace" });
+      .send({ email, password: "correct horse battery", firstName: "Ada", lastName: "Lovelace" });
 
   describe("sign-up", () => {
     it("enqueues send-verify-email with a link to the web app's verify page, keyed by the link", async () => {
       expect((await signUp()).status).toBe(202);
 
       const [job] = verifyJobs();
-      expect(job).toMatchObject({ to: "ada@example.com", name: "Ada Lovelace" });
+      expect(job).toMatchObject({ to: "ada@example.com", name: "Ada" });
       expect(job?.url).toMatch(new RegExp(`^${VERIFY_PAGE}\\?token=[A-Za-z0-9_-]{43}$`));
 
       const [jobId] = [...mail.jobs].find(([, j]) => j.name === "send-verify-email") ?? [];
@@ -253,7 +253,7 @@ describe("Email verification", () => {
 
   describe("POST /auth/email/verification", () => {
     it("mails a new, working link to an unverified owner: 202", async () => {
-      const user = await insertUser(db, { email: "ada@example.com", name: "Ada" });
+      const user = await insertUser(db, { email: "ada@example.com", firstName: "Ada" });
 
       const res = await resend(user);
 

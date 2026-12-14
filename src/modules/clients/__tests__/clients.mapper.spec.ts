@@ -10,8 +10,10 @@ const row = (overrides: Partial<ClientRow> = {}): ClientRow => ({
   id: randomUUID(),
   ownerId: randomUUID(),
   status: "active",
-  name: "Acme Ltd",
-  contactName: "Ada Obi",
+  companyName: "Acme Ltd",
+  firstName: "Ada",
+  lastName: "Obi",
+  displayName: "Acme Ltd",
   email: "ada@acme.example",
   phone: "+234 801 234 5678",
   addressLine1: "12 Marina Road",
@@ -35,8 +37,10 @@ describe("toClientResponse", () => {
     expect(toClientResponse(client)).toEqual({
       id: client.id,
       status: "active",
-      name: "Acme Ltd",
-      contactName: "Ada Obi",
+      companyName: "Acme Ltd",
+      firstName: "Ada",
+      lastName: "Obi",
+      displayName: "Acme Ltd",
       email: "ada@acme.example",
       phone: "+234 801 234 5678",
       addressLine1: "12 Marina Road",
@@ -56,13 +60,13 @@ describe("toClientResponse", () => {
   it("maps an archived client's archivedAt and keeps null fields null", () => {
     const archivedAt = new Date("2026-12-14T11:30:00.000Z");
     const response = toClientResponse(
-      row({ status: "archived", archivedAt, contactName: null, email: null, notes: null }),
+      row({ status: "archived", archivedAt, lastName: null, email: null, notes: null }),
     );
 
     expect(response).toMatchObject({
       status: "archived",
       archivedAt: "2026-12-14T11:30:00.000Z",
-      contactName: null,
+      lastName: null,
       email: null,
       notes: null,
     });
@@ -71,10 +75,10 @@ describe("toClientResponse", () => {
 
 describe("toClientPatch", () => {
   it("stores an empty string as null", () => {
-    expect(toClientPatch({ contactName: "", city: "", name: "Acme" })).toEqual({
-      contactName: null,
+    expect(toClientPatch({ firstName: "", city: "", companyName: "Acme" })).toEqual({
+      firstName: null,
       city: null,
-      name: "Acme",
+      companyName: "Acme",
     });
   });
 
@@ -91,7 +95,7 @@ describe("toClientPatch", () => {
 
   it("passes every other value through as it is", () => {
     const body = {
-      name: "Acme Ltd",
+      companyName: "Acme Ltd",
       country: "NG",
       email: "ada@acme.example",
       notes: "Prefers invoices on the 1st.",

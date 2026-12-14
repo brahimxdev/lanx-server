@@ -57,7 +57,8 @@ describe("POST /auth/sign-in", () => {
   const insertPasswordUser = async (email = "ada@example.com", password = PASSWORD) =>
     insertVerifiedUser(db, {
       email,
-      name: "Ada Lovelace",
+      firstName: "Ada",
+      lastName: "Lovelace",
       passwordHash: await hasher.hash(password),
     });
 
@@ -75,7 +76,8 @@ describe("POST /auth/sign-in", () => {
         user: {
           id: user.id,
           email: "ada@example.com",
-          name: "Ada Lovelace",
+          firstName: "Ada",
+          lastName: "Lovelace",
           timezone: "UTC",
           emailVerified: true,
           emailVerifiedAt: user.emailVerifiedAt?.toISOString(),

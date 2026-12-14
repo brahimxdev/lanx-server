@@ -1,4 +1,5 @@
 import { Logger } from "@nestjs/common";
+import { JOB_TRACE_OPTION_KEY } from "@nestjs/observe";
 import type { Job, JobsOptions, Queue, RepeatOptions } from "bullmq";
 import { throttledWarn } from "@/core/observability/throttled-log.js";
 import { isConnectionError } from "./connection-errors.js";
@@ -11,6 +12,12 @@ const IDEMPOTENCY_KEY = /^[\w.@-]{1,200}$/;
 
 export interface EnqueueOptions extends Omit<JobsOptions, "jobId"> {
   readonly idempotencyKey: string;
+  /**
+   * The NestJS Observe trace the job joins. Not needed inside a request or a job: Observe
+   * stamps the current trace itself. Pass it where the trace arrived some other way, such as
+   * an outbox handler continuing the event's `traceId` header.
+   */
+  readonly traceId?: string | undefined;
 }
 
 export type ScheduleRepeat = Omit<RepeatOptions, "key">;
@@ -74,7 +81,11 @@ export class QueueProducer<Q extends QueueDefinition> {
     return schema.parse(data);
   }
 
-  private prepare(name: JobName<Q>, data: unknown, { idempotencyKey, ...opts }: EnqueueOptions) {
+  private prepare(
+    name: JobName<Q>,
+    data: unknown,
+    { idempotencyKey, traceId, ...opts }: EnqueueOptions,
+  ) {
     if (!IDEMPOTENCY_KEY.test(idempotencyKey)) {
       throw new Error(
         `Invalid idempotencyKey "${idempotencyKey}": use letters, digits, ".", "@", "_" or "-"`,
@@ -84,7 +95,11 @@ export class QueueProducer<Q extends QueueDefinition> {
     return {
       name,
       data: this.parse(name, data),
-      opts: { ...opts, jobId: `${name}-${idempotencyKey}` },
+      opts: {
+        ...opts,
+        jobId: `${name}-${idempotencyKey}`,
+        ...(traceId === undefined ? {} : { [JOB_TRACE_OPTION_KEY]: traceId }),
+      } as JobsOptions,
     };
   }
 

@@ -21,6 +21,10 @@ services:
 
     command: node dist/worker.js
 
+    # The image's HEALTHCHECK probes the api's /health/live; the worker has no HTTP server.
+    healthcheck:
+      disable: true
+
     env_file:
       - .env.production
 

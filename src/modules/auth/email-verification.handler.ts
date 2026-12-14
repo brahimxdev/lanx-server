@@ -29,7 +29,7 @@ export class LanxEmailVerificationHandler extends EmailVerificationHandler {
   /** Enqueues the mail. A jobs Redis outage throws `QueueUnavailableError` to the caller. */
   async send({ userId, email, url }: EmailVerificationLink): Promise<void> {
     const user = await this.usersService.getById(userId);
-    await this.mail.sendVerifyEmail({ to: email, name: user.name, url });
+    await this.mail.sendVerifyEmail({ to: email, name: user.firstName, url });
   }
 
   markVerified(userId: string, email: string): Promise<boolean> {

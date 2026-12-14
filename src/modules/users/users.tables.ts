@@ -31,7 +31,8 @@ export const users = pgTable(
       .primaryKey()
       .default(sql`uuidv7()`),
     email: citext("email").notNull().unique("users_email_key"),
-    name: text("name").notNull(),
+    firstName: text("first_name").notNull(),
+    lastName: text("last_name"),
     timezone: text("timezone").notNull().default("UTC"),
     passwordHash: text("password_hash"),
     emailVerifiedAt: timestamptz("email_verified_at"),
@@ -41,7 +42,8 @@ export const users = pgTable(
   },
   (t) => [
     check("users_email_length_check", sql`char_length(${t.email}) <= 254`),
-    check("users_name_length_check", sql`char_length(${t.name}) BETWEEN 1 AND 100`),
+    check("users_first_name_length_check", sql`char_length(${t.firstName}) BETWEEN 1 AND 100`),
+    maxLength("users", "last_name", t.lastName, 100),
     check("users_timezone_length_check", sql`char_length(${t.timezone}) <= 64`),
   ],
 );

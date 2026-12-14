@@ -8,6 +8,7 @@ import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
+import { observeModule } from "./core/observability/observe.js";
 import { AuthWorkerModule } from "./modules/auth/auth-worker.module.js";
 import { AccountExistsMail } from "./modules/auth/templates/account-exists.mail.js";
 import { PasswordResetMail } from "./modules/auth/templates/password-reset.mail.js";
@@ -18,6 +19,8 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
 @Module({
   imports: [
     AppConfigModule,
+    // First after config: before every BullMQ module, so jobs running at shutdown are reported.
+    observeModule("lanx-worker"),
     TimeModule,
     DatabaseModule.forRoot("worker"),
     AppCacheModule.forRoot("worker"),

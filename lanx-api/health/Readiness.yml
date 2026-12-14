@@ -1,0 +1,43 @@
+info:
+  name: Readiness
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{serverUrl}}/health/ready"
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("reports Postgres up", () => {
+          expect(body.details.database.status).to.equal("up");
+        });
+
+        test("reports both Redis instances", () => {
+          expect(body.details).to.have.all.keys("database", "cache", "jobs");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Readiness
+
+  `GET /health/ready` (public, outside `/api/v1`). Terminus' body: `status` (`ok`, `degraded`, `error`, `shutting_down`), `info`, `error`, `details`, with one entry each for `database`, `cache` (`REDIS_URL`) and `jobs` (`JOBS_REDIS_URL`).
+
+  - `200` `ok`: everything answers.
+  - `200` `degraded`: a Redis is unreachable. The cache and throttler fail open, and the outbox keeps events until the jobs Redis is back.
+  - `503` `error`: Postgres is unreachable. Plain JSON, not problem+json.
+  - `503` `shutting_down`: draining after `SIGTERM` for `SHUTDOWN_DRAIN_MS`.

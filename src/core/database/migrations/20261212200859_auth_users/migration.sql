@@ -12,7 +12,9 @@ ALTER TABLE "users" DROP COLUMN "avatar_key";
 --> statement-breakpoint
 ALTER TABLE "users" ADD CONSTRAINT "users_email_length_check" CHECK (char_length("email") <= 254);
 --> statement-breakpoint
-ALTER TABLE "users" ADD CONSTRAINT "users_name_length_check" CHECK (char_length("name") BETWEEN 1 AND 100);
+ALTER TABLE "users" ADD CONSTRAINT "users_first_name_length_check" CHECK (char_length("first_name") BETWEEN 1 AND 100);
+--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_last_name_length_check" CHECK (char_length("last_name") <= 100);
 --> statement-breakpoint
 ALTER TABLE "users" ADD CONSTRAINT "users_timezone_length_check" CHECK (char_length("timezone") <= 64);
 --> statement-breakpoint

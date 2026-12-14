@@ -50,6 +50,14 @@ export const isForeignKeyViolation = (err: unknown, constraint?: string): boolea
   );
 };
 
+export const isCheckViolation = (err: unknown, constraint?: string): boolean => {
+  const pg = getPgError(err);
+  return (
+    pg?.code === PgErrorCode.CheckViolation &&
+    (constraint === undefined || pg.constraint === constraint)
+  );
+};
+
 export const isQueryTimeout = (err: unknown): boolean =>
   getPgError(err)?.code === PgErrorCode.QueryCanceled;
 
@@ -74,6 +82,6 @@ export const isDatabaseUnavailable = (err: unknown): boolean => {
   if (code && (UNAVAILABLE_NETWORK_CODES.has(code) || UNAVAILABLE_PG_CODES.has(code))) {
     return true;
   }
-  
+
   return /timeout exceeded when trying to connect|Connection terminated/i.test(cause.message);
 };

@@ -24,14 +24,28 @@ describe("updateProfileRequestSchema", () => {
   });
 
   it("refuses an unknown field", () => {
-    expect(accepts({ name: "Ada", email: "ada@example.com" })).toBe(false);
+    expect(accepts({ firstName: "Ada", email: "ada@example.com" })).toBe(false);
   });
 
-  it("trims the name, and refuses a blank one or one over 100 characters", () => {
-    expect(updateProfileRequestSchema.parse({ name: "  Ada  " })).toEqual({ name: "Ada" });
-    expect(accepts({ name: "   " })).toBe(false);
-    expect(accepts({ name: "a".repeat(100) })).toBe(true);
-    expect(accepts({ name: "a".repeat(101) })).toBe(false);
+  it("trims the first name, and refuses a blank, null or over-100-character one", () => {
+    expect(updateProfileRequestSchema.parse({ firstName: "  Ada  " })).toEqual({
+      firstName: "Ada",
+    });
+    expect(accepts({ firstName: "   " })).toBe(false);
+    expect(accepts({ firstName: null })).toBe(false);
+    expect(accepts({ firstName: "a".repeat(100) })).toBe(true);
+    expect(accepts({ firstName: "a".repeat(101) })).toBe(false);
+  });
+
+  it("trims the last name, accepts null or blank to clear it, and refuses one over 100", () => {
+    expect(updateProfileRequestSchema.parse({ lastName: " King " })).toEqual({ lastName: "King" });
+    expect(updateProfileRequestSchema.parse({ lastName: "  " })).toEqual({ lastName: "" });
+    expect(accepts({ lastName: null })).toBe(true);
+    expect(accepts({ lastName: "a".repeat(101) })).toBe(false);
+  });
+
+  it("refuses the old name field", () => {
+    expect(accepts({ name: "Ada" })).toBe(false);
   });
 
   it("accepts an avatar id or null, and refuses anything else", () => {

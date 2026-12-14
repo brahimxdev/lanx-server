@@ -14,7 +14,8 @@ http:
     type: json
     data: |-
       {
-        "contactName": "Grace Hopper",
+        "firstName": "Grace",
+        "lastName": "Hopper",
         "email": "grace@acme.example",
         "notes": null
       }
@@ -32,7 +33,8 @@ runtime:
 
         test("saves the changes", () => {
           expect(body.id).to.equal(bru.getEnvVar("clientId"));
-          expect(body.contactName).to.equal("Grace Hopper");
+          expect(body.firstName).to.equal("Grace");
+          expect(body.lastName).to.equal("Hopper");
           expect(body.notes).to.equal(null);
         });
 
@@ -48,6 +50,6 @@ docs: |-
 
   `PATCH /clients/:clientId` (owner). Partial update, allowed on active and archived clients. Edit the sample values in the body.
 
-  A missing field stays unchanged, `null` clears it, and `""` is saved as `null`. `name` can change but can't be cleared. An empty body is refused ("Nothing to update"). Status changes go through **Archive client** and **Restore client**.
+  A missing field stays unchanged, `null` clears it, and `""` is saved as `null`. A client keeps `companyName` or `firstName`: clearing the last of them is refused. An empty body is refused ("Nothing to update"). Status changes go through **Archive client** and **Restore client**.
 
-  Errors: `404 NOT_FOUND` (unknown or another owner's client), `422 VALIDATION_FAILED` (empty body, `name: null`, lowercase country, unknown field).
+  Errors: `404 NOT_FOUND` (unknown or another owner's client), `422 VALIDATION_FAILED` (empty body, clearing both `companyName` and `firstName`, lowercase country, unknown field).

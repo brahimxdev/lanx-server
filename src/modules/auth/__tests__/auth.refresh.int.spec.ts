@@ -86,7 +86,7 @@ describe("refresh and sign-out", () => {
 
   describe("POST /auth/refresh", () => {
     it("rotates: 200 with a new access token and cookie, and the old value then fails", async () => {
-      const user = await insertVerifiedUser(db, { email: "ada@example.com", name: "Ada" });
+      const user = await insertVerifiedUser(db, { email: "ada@example.com", firstName: "Ada" });
       const first = await signedIn(user.id);
 
       const res = await refresh(first);

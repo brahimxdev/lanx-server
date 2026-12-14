@@ -18,7 +18,8 @@ export const insertUser = async (
     .insert(users)
     .values({
       email: `user-${randomUUID()}@example.test`,
-      name: "Test User",
+      firstName: "Test",
+      lastName: "User",
       emailVerifiedAt: null,
       passwordHash: null,
       ...overrides,

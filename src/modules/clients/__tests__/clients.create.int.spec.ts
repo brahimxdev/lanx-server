@@ -23,7 +23,6 @@ import { ClientsModule } from "../clients.module.js";
 import { clients } from "../clients.tables.js";
 
 const EMPTY_FIELDS = {
-  contactName: null,
   email: null,
   phone: null,
   addressLine1: null,
@@ -37,8 +36,9 @@ const EMPTY_FIELDS = {
 };
 
 const FULL_BODY = {
-  name: "Acme Ltd",
-  contactName: "Ada Obi",
+  companyName: "Acme Ltd",
+  firstName: "Ada",
+  lastName: "Obi",
   email: "ada@acme.example",
   phone: "+234 801 234 5678",
   addressLine1: "12 Marina Road",
@@ -102,14 +102,17 @@ describe("Create and get clients", () => {
   };
 
   describe("POST /clients", () => {
-    it("creates an active client from a name alone, every optional field null", async () => {
-      const res = await createClient({ name: "Acme" });
+    it("creates an active client from a company name alone, every optional field null", async () => {
+      const res = await createClient({ companyName: "Acme" });
 
       expect(res.status).toBe(201);
       expect(res.body).toEqual({
         id: expect.any(String),
         status: "active",
-        name: "Acme",
+        companyName: "Acme",
+        firstName: null,
+        lastName: null,
+        displayName: "Acme",
         ...EMPTY_FIELDS,
         archivedAt: null,
         createdAt: expect.any(String),
@@ -120,11 +123,31 @@ describe("Create and get clients", () => {
       expect(rows[0]).toMatchObject({ id: res.body.id, ownerId: ownerA.id, status: "active" });
     });
 
+    it.each([
+      ["a first name alone", { firstName: "Ada" }, "Ada"],
+      ["a person", { firstName: "Ada", lastName: "Obi" }, "Ada Obi"],
+      [
+        "a company and a person",
+        { companyName: "Acme", firstName: "Ada", lastName: "Obi" },
+        "Acme",
+      ],
+    ])("creates a client from %s, displayed as %j", async (_label, body, displayName) => {
+      const res = await createClient(body);
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({ companyName: null, lastName: null, ...body, displayName });
+    });
+
     it("round-trips a full body through GET /clients/:id", async () => {
       const created = await createClient(FULL_BODY);
 
       expect(created.status).toBe(201);
-      expect(created.body).toMatchObject({ ...FULL_BODY, status: "active", archivedAt: null });
+      expect(created.body).toMatchObject({
+        ...FULL_BODY,
+        displayName: "Acme Ltd",
+        status: "active",
+        archivedAt: null,
+      });
 
       const fetched = await getClient(created.body.id);
       expect(fetched.status).toBe(200);
@@ -133,8 +156,9 @@ describe("Create and get clients", () => {
 
     it("trims text and stores empty strings as null", async () => {
       const created = await createClient({
-        name: "  Acme  ",
-        contactName: "",
+        companyName: "  Acme  ",
+        firstName: "",
+        lastName: "   ",
         phone: "   ",
         city: "",
         notes: "",
@@ -142,8 +166,9 @@ describe("Create and get clients", () => {
 
       expect(created.status).toBe(201);
       expect(created.body).toMatchObject({
-        name: "Acme",
-        contactName: null,
+        companyName: "Acme",
+        firstName: null,
+        lastName: null,
         phone: null,
         city: null,
         notes: null,
@@ -152,19 +177,28 @@ describe("Create and get clients", () => {
     });
 
     it("answers 401 without a token", async () => {
-      expectProblem(await http().post("/clients").send({ name: "Acme" }), "UNAUTHORIZED", 401);
+      expectProblem(
+        await http().post("/clients").send({ companyName: "Acme" }),
+        "UNAUTHORIZED",
+        401,
+      );
     });
 
     // §9 row 1
     it.each([
-      ["a lowercase country", { name: "Acme", country: "ng" }],
-      ["a bad email", { name: "Acme", email: "not-an-email" }],
-      ["a 201-character name", { name: "a".repeat(201) }],
-      ["an empty name", { name: "   " }],
-      ["a missing name", { contactName: "Ada" }],
-      ["an unknown field", { name: "Acme", website: "https://acme.example" }],
-      ["a status", { name: "Acme", status: "archived" }],
-      ["an overlong note", { name: "Acme", notes: "n".repeat(5001) }],
+      ["a lowercase country", { companyName: "Acme", country: "ng" }],
+      ["a bad email", { companyName: "Acme", email: "not-an-email" }],
+      ["a 201-character company name", { companyName: "a".repeat(201) }],
+      ["a 101-character first name", { firstName: "a".repeat(101) }],
+      ["a 101-character last name", { firstName: "Ada", lastName: "a".repeat(101) }],
+      ["neither company nor first name", { lastName: "Obi", email: "obi@example.test" }],
+      ["a blank company and first name", { companyName: "   ", firstName: "" }],
+      ["an empty body", {}],
+      ["the old name field", { name: "Acme" }],
+      ["the old contactName field", { companyName: "Acme", contactName: "Ada" }],
+      ["an unknown field", { companyName: "Acme", website: "https://acme.example" }],
+      ["a status", { companyName: "Acme", status: "archived" }],
+      ["an overlong note", { companyName: "Acme", notes: "n".repeat(5001) }],
     ])("refuses %s: 422 VALIDATION_FAILED with errors[]", async (_label, body) => {
       const res = await createClient(body);
 
@@ -190,7 +224,10 @@ describe("Create and get clients", () => {
       it("refuses the same key with a different body: 422 IDEMPOTENCY_KEY_REUSED", async () => {
         expect((await createClient(FULL_BODY, { key: "client-1" })).status).toBe(201);
 
-        const reused = await createClient({ ...FULL_BODY, name: "Other" }, { key: "client-1" });
+        const reused = await createClient(
+          { ...FULL_BODY, companyName: "Other" },
+          { key: "client-1" },
+        );
 
         expectProblem(reused, "IDEMPOTENCY_KEY_REUSED", 422);
         expect(await clientRowsOf(ownerA.id)).toHaveLength(1);
@@ -271,13 +308,15 @@ describe("Create and get clients", () => {
       const patch = document.paths["/clients/{id}"].patch;
 
       const createBody = schemaOf(create.requestBody.content);
-      expect(createBody).toHaveProperty("required", ["name"]);
+      expect(createBody).not.toHaveProperty("required");
+      expect(createBody).toHaveProperty("properties.companyName");
+      expect(createBody).toHaveProperty("properties.firstName");
       expect(createBody).toHaveProperty("properties.country");
       expect(schemaOf(create.responses["201"].content)).toHaveProperty("properties.notes");
 
       expect(schemaOf(get.responses["200"].content)).toHaveProperty("properties.status");
 
-      expect(schemaOf(patch.requestBody.content)).toHaveProperty("properties.name");
+      expect(schemaOf(patch.requestBody.content)).toHaveProperty("properties.lastName");
       expect(schemaOf(patch.responses["200"].content)).toHaveProperty("properties.archivedAt");
 
       for (const operation of [create, get, patch]) {

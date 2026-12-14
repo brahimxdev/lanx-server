@@ -2,16 +2,18 @@ import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { z } from "zod";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { isCheckViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { decodeCursor, encodeCursor, type Page, toPage } from "@/core/http/index.js";
 import { Clock } from "@/core/time/index.js";
 import { toClientPatch } from "./clients.mapper.js";
 import { type ClientListRow, ClientsRepository } from "./clients.repository.js";
-import type {
-  ClientSort,
-  CreateClientRequest,
-  ListClientsQuery,
-  UpdateClientRequest,
+import {
+  CLIENT_NAME_REQUIRED,
+  type ClientSort,
+  type CreateClientRequest,
+  type ListClientsQuery,
+  type UpdateClientRequest,
 } from "./clients.schemas.js";
 import type { ClientRow } from "./clients.tables.js";
 import { ClientsErrors } from "./clients.errors.js";
@@ -20,7 +22,16 @@ import { allowedFrom, type ClientAction, targetOf } from "./domain/client-status
 const clientNotFound = () =>
   new AppException(PlatformErrors.NOT_FOUND, { detail: "Client not found." });
 
-/** The `name` sorts carry `lower(name)` in the cursor; the `createdAt` sorts carry the id alone. */
+/** Set by the database: the update would leave neither `company_name` nor `first_name`. */
+const NAME_REQUIRED_CONSTRAINT = "clients_name_required_check";
+
+/** The same `422` the create schema gives when both are missing. */
+const nameRequired = () =>
+  new AppException(PlatformErrors.VALIDATION_FAILED, {
+    extensions: { errors: [{ path: "companyName", message: CLIENT_NAME_REQUIRED }] },
+  });
+
+/** The `name` sorts carry `lower(display_name)` in the cursor; the `createdAt` sorts carry the id alone. */
 const isKeyedSort = (sort: ClientSort): boolean => sort === "name" || sort === "-name";
 
 /** Create, read, update (03-03), list (03-04), archive, restore and the consumer API (03-05). */
@@ -36,7 +47,7 @@ export class ClientsService {
 
   async create(ownerId: string, body: CreateClientRequest): Promise<ClientRow> {
     return this.db.transaction((tx) =>
-      this.clientsRepository.insert(tx, { ...toClientPatch(body), name: body.name, ownerId }),
+      this.clientsRepository.insert(tx, { ...toClientPatch(body), ownerId }),
     );
   }
 
@@ -85,11 +96,19 @@ export class ClientsService {
     );
   }
 
-  /** Partial update, in either status. Never touches `status` or `archivedAt` (§9 row 5). */
+  /**
+   * Partial update, in either status. Never touches `status` or `archivedAt` (§9 row 5). Leaving
+   * the client without `companyName` and `firstName` is a `422`: the database's name check decides,
+   * against the row as it is, so a concurrent update can't slip past it.
+   */
   async update(ownerId: string, id: string, body: UpdateClientRequest): Promise<ClientRow> {
-    const client = await this.db.transaction((tx) =>
-      this.clientsRepository.updateForOwner(tx, ownerId, id, toClientPatch(body)),
-    );
+    const client = await this.db
+      .transaction((tx) =>
+        this.clientsRepository.updateForOwner(tx, ownerId, id, toClientPatch(body)),
+      )
+      .catch((err: unknown) => {
+        throw isCheckViolation(err, NAME_REQUIRED_CONSTRAINT) ? nameRequired() : err;
+      });
     if (!client) throw clientNotFound();
     return client;
   }

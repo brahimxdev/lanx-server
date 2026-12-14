@@ -10,7 +10,8 @@ import type { BusinessProfileRow, UserRow } from "./users.tables.js";
 export const toUserResponse = (row: UserRow, avatarUrl: string | null): UserResponse => ({
   id: row.id,
   email: row.email,
-  name: row.name,
+  firstName: row.firstName,
+  lastName: row.lastName,
   timezone: row.timezone,
   emailVerified: row.emailVerifiedAt !== null,
   emailVerifiedAt: row.emailVerifiedAt?.toISOString() ?? null,

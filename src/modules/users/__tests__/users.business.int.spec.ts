@@ -66,7 +66,11 @@ describe("Business settings and logo", () => {
   beforeEach(async () => {
     await truncateAllTables(db);
     await flushTestRedis(redis);
-    owner = await insertUser(db, { name: "Ada Lovelace", email: "ada@example.com" });
+    owner = await insertUser(db, {
+      firstName: "Ada",
+      lastName: "Lovelace",
+      email: "ada@example.com",
+    });
     token = await issueAccessToken(app, owner.id);
   });
 

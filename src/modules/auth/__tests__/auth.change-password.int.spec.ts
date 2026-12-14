@@ -61,7 +61,7 @@ describe("Change password", () => {
   };
 
   const userWithPassword = async (email = "ada@example.com"): Promise<UserRow> =>
-    insertUser(db, { email, name: "Ada", passwordHash: await hash(OLD_PASSWORD) });
+    insertUser(db, { email, firstName: "Ada", passwordHash: await hash(OLD_PASSWORD) });
 
   /** A new refresh family for the user, as a sign-in on another device starts one. */
   const otherDevice = async (userId: string): Promise<string> =>

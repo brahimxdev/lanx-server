@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { timezone, userResponseSchema } from "@/modules/users/users.schemas.js";
+import {
+  firstName,
+  lastName,
+  timezone,
+  userResponseSchema,
+} from "@/modules/users/users.schemas.js";
 import {
   isAcceptablePassword,
   isCheckablePassword,
@@ -25,7 +30,8 @@ const existingPassword = z
 export const signUpRequestSchema = z.strictObject({
   email,
   password,
-  name: z.string().trim().min(1).max(100),
+  firstName,
+  lastName,
   timezone: timezone.optional(),
 });
 export type SignUpRequest = z.infer<typeof signUpRequestSchema>;

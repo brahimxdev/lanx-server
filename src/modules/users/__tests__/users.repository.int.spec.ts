@@ -62,7 +62,8 @@ describe("UsersRepository", () => {
     it("inserts a user and finds it by id", async () => {
       const user = await repository.insert(db, {
         email: "ada@example.com",
-        name: "Ada",
+        firstName: "Ada",
+        lastName: "Lovelace",
         timezone: "Africa/Lagos",
         passwordHash: "$scrypt$ln=17$x",
         emailVerifiedAt: null,
@@ -70,7 +71,8 @@ describe("UsersRepository", () => {
 
       expect(await repository.findById(user.id)).toMatchObject({
         email: "ada@example.com",
-        name: "Ada",
+        firstName: "Ada",
+        lastName: "Lovelace",
         timezone: "Africa/Lagos",
         passwordHash: "$scrypt$ln=17$x",
         emailVerifiedAt: null,
@@ -92,7 +94,7 @@ describe("UsersRepository", () => {
       await expectUniqueViolation(
         repository.insert(db, {
           email: "Ada@example.com",
-          name: "Ada again",
+          firstName: "Ada again",
           passwordHash: null,
           emailVerifiedAt: null,
         }),
@@ -105,17 +107,27 @@ describe("UsersRepository", () => {
         insertUser(db, { email: `${"a".repeat(243)}@example.com` }),
         "users_email_length_check",
       );
-      await expectCheckViolation(insertUser(db, { name: "" }), "users_name_length_check");
       await expectCheckViolation(
-        insertUser(db, { name: "n".repeat(101) }),
-        "users_name_length_check",
+        insertUser(db, { firstName: "" }),
+        "users_first_name_length_check",
+      );
+      await expectCheckViolation(
+        insertUser(db, { firstName: "n".repeat(101) }),
+        "users_first_name_length_check",
+      );
+      await expectCheckViolation(
+        insertUser(db, { lastName: "n".repeat(101) }),
+        "users_last_name_length_check",
       );
       await expectCheckViolation(
         insertUser(db, { timezone: "t".repeat(65) }),
         "users_timezone_length_check",
       );
 
-      await expect(insertUser(db, { name: "n".repeat(100) })).resolves.toBeDefined();
+      await expect(
+        insertUser(db, { firstName: "n".repeat(100), lastName: "n".repeat(100) }),
+      ).resolves.toBeDefined();
+      await expect(insertUser(db, { lastName: null })).resolves.toBeDefined();
     });
 
     it("updates the password hash and the profile", async () => {
@@ -123,13 +135,15 @@ describe("UsersRepository", () => {
 
       await repository.updatePasswordHash(db, user.id, "$scrypt$new");
       const updated = await repository.updateProfile(db, user.id, {
-        name: "Grace",
+        firstName: "Grace",
+        lastName: "Hopper",
         timezone: "Europe/London",
       });
 
       expect(updated).toMatchObject({
         passwordHash: "$scrypt$new",
-        name: "Grace",
+        firstName: "Grace",
+        lastName: "Hopper",
         timezone: "Europe/London",
       });
       expect(updated!.updatedAt.getTime()).toBeGreaterThanOrEqual(user.updatedAt.getTime());
@@ -213,7 +227,7 @@ describe("UsersRepository", () => {
     let owner: UserRow;
 
     beforeEach(async () => {
-      owner = await insertUser(db, { name: "Ada" });
+      owner = await insertUser(db, { firstName: "Ada" });
     });
 
     it("has no profile until one is written", async () => {

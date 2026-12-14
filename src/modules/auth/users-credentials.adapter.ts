@@ -4,7 +4,8 @@ import { UsersService } from "@/modules/users/users.service.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 
 export interface RegisterProfile {
-  name: string;
+  firstName: string;
+  lastName: string | null;
   timezone?: string;
 }
 

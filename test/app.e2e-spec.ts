@@ -1,6 +1,7 @@
 import { Test } from "@nestjs/testing";
 import { Public } from "@nestjs/authentication";
 import { Body, Controller, Get, type INestApplication, Param, Post } from "@nestjs/common";
+import { TracerService } from "@nestjs/observe";
 import { NodeAdapter } from "@nestjs/platform-node";
 import { minutes, Throttle } from "@nestjs/throttler";
 import request from "supertest";
@@ -11,6 +12,7 @@ import { AppModule } from "../src/app.module.js";
 import { appConfig, type AppConfig } from "../src/config/index.js";
 import { AppException, PlatformErrors } from "../src/core/errors/index.js";
 import { configureHttp, TRUSTED_PROXIES } from "../src/core/http/index.js";
+import { ObserveInstrument } from "../src/core/observability/observe.js";
 
 const createWidgetSchema = z.strictObject({
   name: z.string().trim().min(1),
@@ -54,6 +56,18 @@ class ProtectedProbeController {
   }
 }
 
+/** A test-only route that reports the NestJS Observe trace the request runs in. */
+@Public()
+@Controller("trace-probe")
+class TraceProbeController {
+  constructor(private readonly tracer: TracerService) {}
+
+  @Get()
+  probe() {
+    return { traceId: this.tracer.currentTraceId() };
+  }
+}
+
 /**
  * A fresh client address per run, from the IPv6 documentation range (counted per /64): the
  * counters live in the shared dev Redis, and a rerun within a minute must not start blocked.
@@ -68,10 +82,19 @@ describe("Platform HTTP behaviour (e2e)", () => {
   let frontEndOrigin: string;
 
   beforeAll(async () => {
-    const moduleRef = await Test.createTestingModule({
-      imports: [AppModule],
-      controllers: [WidgetsProbeController, ThrottleProbeController, ProtectedProbeController],
-    }).compile();
+    // As main.ts: instrumented, so requests run in a NestJS Observe trace (reporting is off).
+    const moduleRef = await Test.createTestingModule(
+      {
+        imports: [AppModule],
+        controllers: [
+          WidgetsProbeController,
+          ThrottleProbeController,
+          ProtectedProbeController,
+          TraceProbeController,
+        ],
+      },
+      ObserveInstrument ? { instrument: ObserveInstrument } : {},
+    ).compile();
     // As main.ts: the loopback test client is a trusted proxy, so X-Forwarded-For is the client.
     app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }));
     const config = app.get<AppConfig>(appConfig.KEY);
@@ -129,6 +152,19 @@ describe("Platform HTTP behaviour (e2e)", () => {
   it("returns NOT_FOUND for an unknown route", async () => {
     const res = await request(app.getHttpServer()).get("/nope");
     expectProblem(res, "NOT_FOUND", 404);
+  });
+
+  it("uses the request id as the NestJS Observe trace id", async () => {
+    const minted = await request(app.getHttpServer()).get("/trace-probe");
+    expect(minted.status).toBe(200);
+    expect(minted.body.traceId).toBeTruthy();
+    expect(minted.body.traceId).toBe(minted.headers["x-request-id"]);
+
+    const adopted = await request(app.getHttpServer())
+      .get("/trace-probe")
+      .set("X-Request-Id", "lb-req-42");
+    expect(adopted.body.traceId).toBe("lb-req-42");
+    expect(adopted.headers["x-request-id"]).toBe("lb-req-42");
   });
 
   it("echoes a well-formed incoming request id and replaces a malformed one", async () => {

@@ -4,8 +4,9 @@ import { type ClientRow, clients, type NewClientRow } from "@/modules/clients/cl
 
 /** Input for `ClientsRepository.insert`: a client with every contact field filled in. */
 export const buildClient = (ownerId: string, overrides: Partial<NewClient> = {}): NewClient => ({
-  name: "Acme Ltd",
-  contactName: "Ada Obi",
+  companyName: "Acme Ltd",
+  firstName: "Ada",
+  lastName: "Obi",
   email: "ada@acme.example",
   phone: "+234 801 234 5678",
   addressLine1: "12 Marina Road",

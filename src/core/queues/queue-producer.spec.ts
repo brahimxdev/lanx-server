@@ -43,6 +43,29 @@ describe("QueueProducer", () => {
     );
   });
 
+  it("joins the given NestJS Observe trace through the observeTraceId job option", async () => {
+    const { producer, queue } = setup();
+
+    await producer.enqueue("greet", { name: "Ada", at }, { idempotencyKey: "u", traceId: "t-1" });
+
+    expect(queue.add).toHaveBeenCalledWith("greet", expect.anything(), {
+      jobId: "greet-u",
+      observeTraceId: "t-1",
+    });
+  });
+
+  it("leaves observeTraceId to Observe when no trace is given", async () => {
+    const { producer, queue } = setup();
+
+    await producer.enqueue(
+      "greet",
+      { name: "Ada", at },
+      { idempotencyKey: "u", traceId: undefined },
+    );
+
+    expect(queue.add.mock.calls[0]?.[2]).not.toHaveProperty("observeTraceId");
+  });
+
   it("rejects an invalid payload without touching the queue", () => {
     const { producer, queue } = setup();
 

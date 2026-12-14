@@ -45,7 +45,8 @@ describe("Profile and avatar", () => {
     await truncateAllTables(db);
     await flushTestRedis(redis);
     owner = await insertUser(db, {
-      name: "Ada Lovelace",
+      firstName: "Ada",
+      lastName: "Lovelace",
       email: "ada@example.com",
       timezone: "Europe/London",
       passwordHash: "scrypt$not-a-real-hash",
@@ -89,7 +90,8 @@ describe("Profile and avatar", () => {
       expect(res.body).toEqual({
         id: owner.id,
         email: "ada@example.com",
-        name: "Ada Lovelace",
+        firstName: "Ada",
+        lastName: "Lovelace",
         timezone: "Europe/London",
         emailVerified: false,
         emailVerifiedAt: null,
@@ -108,12 +110,25 @@ describe("Profile and avatar", () => {
   });
 
   describe("PATCH /me", () => {
-    it("updates name and timezone", async () => {
-      const res = await patchMe({ name: "  Ada King ", timezone: "Africa/Lagos" });
+    it("updates the names and timezone", async () => {
+      const res = await patchMe({
+        firstName: "  Augusta ",
+        lastName: "King",
+        timezone: "Africa/Lagos",
+      });
 
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ name: "Ada King", timezone: "Africa/Lagos" });
-      expect(await reloadUser()).toMatchObject({ name: "Ada King", timezone: "Africa/Lagos" });
+      const changed = { firstName: "Augusta", lastName: "King", timezone: "Africa/Lagos" };
+      expect(res.body).toMatchObject(changed);
+      expect(await reloadUser()).toMatchObject(changed);
+    });
+
+    it.each([null, ""])("clears the last name with %j", async (lastName) => {
+      const res = await patchMe({ lastName });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ firstName: "Ada", lastName: null });
+      expect(await reloadUser()).toMatchObject({ firstName: "Ada", lastName: null });
     });
 
     it("accepts UTC", async () => {
@@ -127,10 +142,16 @@ describe("Profile and avatar", () => {
       ["an unknown timezone", { timezone: "Mars/Olympus_Mons" }],
       ["an empty body", {}],
       ["an unknown field", { email: "eve@example.com" }],
-      ["a blank name", { name: "  " }],
+      ["a blank first name", { firstName: "  " }],
+      ["a null first name", { firstName: null }],
+      ["the old name field", { name: "Ada" }],
     ])("refuses %s with 422 VALIDATION_FAILED", async (_, body) => {
       expectProblem(await patchMe(body), "VALIDATION_FAILED", 422);
-      expect(await reloadUser()).toMatchObject({ name: "Ada Lovelace", timezone: "Europe/London" });
+      expect(await reloadUser()).toMatchObject({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        timezone: "Europe/London",
+      });
     });
 
     it("claims a ready avatar and returns its URL", async () => {
@@ -182,10 +203,10 @@ describe("Profile and avatar", () => {
       const avatar = await readyAvatar();
       await patchMe({ avatarFileId: avatar.id }).expect(200);
 
-      const res = await patchMe({ avatarFileId: avatar.id, name: "Ada King" });
+      const res = await patchMe({ avatarFileId: avatar.id, firstName: "Augusta" });
 
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ name: "Ada King", avatarFileId: avatar.id });
+      expect(res.body).toMatchObject({ firstName: "Augusta", avatarFileId: avatar.id });
       expect(await reloadFile(avatar)).toMatchObject({
         status: "ready",
         attachedToType: "user_avatar",
@@ -202,7 +223,8 @@ describe("Profile and avatar", () => {
     describe("claim errors roll back the whole update (§9 row 25)", () => {
       const expectUnchanged = async (previousAvatar: string | null = null) => {
         expect(await reloadUser()).toMatchObject({
-          name: "Ada Lovelace",
+          firstName: "Ada",
+          lastName: "Lovelace",
           timezone: "Europe/London",
           avatarFileId: previousAvatar,
         });
@@ -213,7 +235,7 @@ describe("Profile and avatar", () => {
         const theirs = await readyAvatar(other.id);
 
         expectProblem(
-          await patchMe({ name: "Mallory", avatarFileId: theirs.id }),
+          await patchMe({ firstName: "Mallory", avatarFileId: theirs.id }),
           "NOT_FOUND",
           404,
         );
@@ -223,7 +245,7 @@ describe("Profile and avatar", () => {
 
       it("an unknown file → 404 NOT_FOUND", async () => {
         expectProblem(
-          await patchMe({ name: "Ada King", avatarFileId: randomUUID() }),
+          await patchMe({ firstName: "Augusta", avatarFileId: randomUUID() }),
           "NOT_FOUND",
           404,
         );
@@ -234,7 +256,7 @@ describe("Profile and avatar", () => {
         const receipt = await insertReadyFile(db, owner.id, "receipt");
 
         expectProblem(
-          await patchMe({ name: "Ada King", avatarFileId: receipt.id }),
+          await patchMe({ firstName: "Augusta", avatarFileId: receipt.id }),
           "FILE_PURPOSE_MISMATCH",
           422,
         );
@@ -250,7 +272,7 @@ describe("Profile and avatar", () => {
         });
 
         expectProblem(
-          await patchMe({ name: "Ada King", avatarFileId: processing.id }),
+          await patchMe({ firstName: "Augusta", avatarFileId: processing.id }),
           "FILE_NOT_READY",
           409,
         );
@@ -267,7 +289,7 @@ describe("Profile and avatar", () => {
         });
 
         expectProblem(
-          await patchMe({ name: "Ada King", avatarFileId: attached.id }),
+          await patchMe({ firstName: "Augusta", avatarFileId: attached.id }),
           "FILE_ALREADY_ATTACHED",
           409,
         );
