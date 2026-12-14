@@ -28,13 +28,13 @@ lanx/
 │   │                              #   duration.ts, config.module.ts, index.ts barrel
 │   ├── core/                      # cross-cutting infrastructure, no business rules
 │   │   ├── database/              # DatabaseModule, Database/Transaction/DbExecutor types, pg error helpers,
-│   │   │   │                      #   migrate.ts, migrations/
+│   │   │   │                      #   keyset.ts (keyset pagination SQL), migrate.ts, migrations/
 │   │   │   ├── schema.ts          # re-exports every module's tables (for drizzle-kit)
 │   │   │   └── relations.ts       # defineRelations() over schema.ts (Drizzle relational queries)
 │   │   ├── errors/                # AppException, defineErrors/defineModuleErrors, PlatformErrors,
 │   │   │                          #   problem+json filter, infrastructure error mappers
 │   │   ├── http/                  # configureHttp (CORS, headers, CSRF), request ID, validation pipe, @CurrentOwner,
-│   │   │                      #   shared Zod schemas
+│   │   │                      #   shared Zod schemas, pagination.ts (list query/response, cursor codec)
 │   │   ├── cache/                 # Redis-backed CacheService, never a source of truth
 │   │   ├── time/                  # Clock abstraction (SystemClock), TimeModule
 │   │   ├── storage/               # @nestjs/storage disks, purpose registry, storage keys, processing/ (worker)

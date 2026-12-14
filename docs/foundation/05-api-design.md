@@ -50,14 +50,21 @@ Actions that create something other than the resource itself (a signed URL, a co
 - Every body, query and param is validated with a **Zod** schema through the global `StandardSchemaValidationPipe` (`core/http/validation.ts`): `@Body({ schema: createUploadRequestSchema })`, `@Param("id", { schema: uuid })`.
 - Body schemas are strict: unknown fields are rejected (`z.strictObject` / `.strict()`).
 - Request and response types are inferred from the schemas in `<module>.schemas.ts` (`z.infer` / `z.input`).
-- Shared primitives live in `core/http/schemas.ts`. Today: `uuid`. Planned with the features that need them: `currencyCode`, `minorAmount` (non-negative safe integer), `isoDate`, `pagination`.
+- Shared primitives live in `core/http/schemas.ts`. Today: `uuid`. Planned with the features that need them: `currencyCode`, `minorAmount` (non-negative safe integer), `isoDate`.
+- Shared list schemas live in `core/http/pagination.ts`:
+  - `paginationQuery`: `z.strictObject({ limit, cursor })`. `limit` is `z.coerce.number().int().min(1).max(100).default(25)`; `cursor` is a string of 1–512 characters. A list endpoint spreads `paginationQuery.shape` into its own `z.strictObject` query schema.
+  - `listResponseSchema(item)`: `{ data: item[], nextCursor: string | null }`, for the endpoint's `standardSchema` response.
+- Query strings arrive as strings, so numeric query params use `z.coerce.number()`. It still documents as `integer` in `/docs-json`.
 
 ## Pagination, filtering, sorting
 
-**Planned — 03 Client Management** (no list endpoint exists yet; `INVALID_CURSOR` is already defined):
+**Planned — 03 Client Management**. The shared pieces are built (`core/http/pagination.ts`, `core/database/keyset.ts`, 03-01), but no list endpoint uses them yet; 03-04 flips this to **Built**:
 
 - Cursor-based: `?limit=25&cursor=<opaque>`. Default 25, max 100.
 - The cursor encodes `(sortKey, id)`. Clients treat it as opaque.
+- **Cursor format** (`core/http/pagination.ts`): base64url of `{"v":1,"s":"<sort>","k":<sort value>,"id":"<uuid>"}`, made by `encodeCursor(sort, { key, id })`. `k` is left out when the sort is `id` alone (the `createdAt` sorts, which use the time-ordered UUIDv7 `id`). The cursor binds the sort, but not the filters: changing a filter with an old cursor gives a valid but arbitrary page, so clients start over without a cursor. It is not signed: the owner filter always applies, so a forged cursor only moves within the caller's own rows.
+- **Decoding:** `decodeCursor(raw, sort, keySchema)` parses the payload with one Zod schema. Bad base64url or JSON, `v` ≠ 1, `s` ≠ the request's `sort`, an `id` that isn't a uuid, or a `k` that fails `keySchema` (or is present when the sort has no key) → `400 INVALID_CURSOR`. A cursor over 512 characters fails the query schema first → `422 VALIDATION_FAILED`.
+- **Querying** (`core/database/keyset.ts`, imported by path): the repository adds `afterKey({ key, id }, direction, cursor)` to its `WHERE` (`(key, id) > ($k, $id)`, `<` when descending, or `id > $id` with no key) and orders by `...keysetOrder({ key, id }, direction)`. `key` may be SQL such as `lower(name)`. It fetches `limit + 1` rows, and `toPage(rows, limit, cursorOf)` drops the extra row and encodes `nextCursor` from the last row kept, or returns `null` when there was no extra row.
 - Filters are explicit query params defined per endpoint: `?status=open&clientId=...`. Query strings are parsed with `qs`, so nested params work.
 - Sorting: `?sort=-createdAt`, limited to fields each endpoint allows.
 
