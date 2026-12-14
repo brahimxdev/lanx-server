@@ -1,0 +1,80 @@
+info:
+  name: Create upload
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/files/uploads"
+  body:
+    type: json
+    data: |-
+      {
+        "purpose": "{{uploadPurpose}}",
+        "fileName": "{{uploadFileName}}",
+        "contentType": "{{uploadDeclaredType}}",
+        "sizeBytes": {{uploadSizeBytes}}
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: uploadPurpose
+      value: avatar
+      description: avatar | logo | receipt
+    - name: uploadFileName
+      value: full-port.jpeg
+    - name: uploadDeclaredType
+      value: image/jpeg
+      description: Must be allowed for the purpose (avatar/logo take jpeg, png, webp)
+    - name: uploadSizeBytes
+      value: "60588"
+      description: Exact size of the file selected in "Upload to storage"
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 201) return;
+
+        const { file, upload } = res.getBody();
+
+        bru.setEnvVar("fileId", file.id);
+        bru.setEnvVar("uploadUrl", upload.url);
+        bru.setEnvVar("uploadContentType", upload.headers["Content-Type"]);
+        bru.setEnvVar("uploadContentLength", upload.headers["Content-Length"]);
+        bru.setEnvVar("uploadExpiresAt", upload.expiresAt);
+
+        console.log(`Upload intent ${file.id} created; URL expires at ${upload.expiresAt}`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 201 Created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+        test("file starts as pending", () => {
+          expect(body.file.status).to.equal("pending");
+          expect(body.file.purpose).to.equal(bru.getRequestVar("uploadPurpose"));
+        });
+
+        test("returns a presigned PUT", () => {
+          expect(body.upload.method).to.equal("PUT");
+          expect(body.upload.url).to.be.a("string");
+          expect(body.upload.headers).to.have.property("Content-Type");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create upload
+
+  `POST /files/uploads`. Registers a pending file and returns a presigned URL to `PUT` the bytes to.
+
+  Edit the values on the **Vars** tab. `uploadSizeBytes` must match the file selected in **Upload to storage** exactly, or completion rejects it with `upload_mismatch`.
+
+  Errors: `422 VALIDATION_FAILED` (unknown purpose, type not allowed, too large).

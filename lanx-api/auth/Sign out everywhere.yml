@@ -1,0 +1,37 @@
+info:
+  name: Sign out everywhere
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/sign-out-everywhere"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 204) {
+          bru.setEnvVar("accessToken", "");
+          console.log("Every session revoked; accessToken cleared.");
+        }
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Sign out everywhere
+
+  `POST /auth/sign-out-everywhere` (owner). Revokes every refresh family and session of the user, on every device, and clears the cookie.
+
+  Errors: `401 UNAUTHORIZED`, `401 EXPIRED_TOKEN` (run Refresh session).

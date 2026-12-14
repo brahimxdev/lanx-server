@@ -1,0 +1,41 @@
+info:
+  name: Delete file
+  type: http
+  seq: 6
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/files/:fileId"
+  params:
+    - name: fileId
+      value: "{{fileId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+
+        for (const name of ["fileId", "uploadUrl", "uploadExpiresAt", "downloadUrl"]) {
+          bru.setEnvVar(name, "");
+        }
+        console.log("File deleted; saved file variables cleared.");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Delete file
+
+  `DELETE /files/:fileId`. Clears `fileId`, `uploadUrl`, `uploadExpiresAt` and `downloadUrl` on success, so later requests fail clearly instead of hitting a deleted file.

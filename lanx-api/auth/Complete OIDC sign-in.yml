@@ -1,0 +1,39 @@
+info:
+  name: Complete OIDC sign-in
+  type: http
+  seq: 13
+
+http:
+  method: GET
+  url: "{{baseUrl}}/auth/oidc/complete"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const location = res.getHeader("location") ?? "";
+        if (location.includes("error=")) {
+          console.warn("OIDC exchange failed:", location);
+        } else {
+          console.log("Signed in; refresh cookie set. Run Refresh session to get an accessToken.");
+        }
+    - type: tests
+      code: |-
+        test("redirects to the web app without an error", () => {
+          expect(res.getStatus()).to.equal(302);
+          expect(res.getHeader("location")).to.not.include("error=");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+  maxRedirects: 0
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Complete OIDC sign-in
+
+  `GET /auth/oidc/complete` (session). Swaps the short OIDC session for tokens: sets the `refreshToken` cookie, ends the session, and `302`s to `FRONTEND_DOMAIN/auth/callback?redirectTo=…`.
+
+  It returns no access token in the body: the web app calls **Refresh session** next. With no session it redirects with `error=auth_oidc_failed`.

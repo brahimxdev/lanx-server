@@ -1,0 +1,31 @@
+info:
+  name: Resend verification email
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/email/verification"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("responds 202 Accepted", () => {
+          expect(res.getStatus()).to.equal(202);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Resend verification email
+
+  `POST /auth/email/verification` (owner). Sends a new verification link. Limited to 3 per 15 minutes per user.
+
+  Errors: `409 AUTH_EMAIL_ALREADY_VERIFIED`, `429 TOO_MANY_REQUESTS`.

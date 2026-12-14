@@ -1,0 +1,49 @@
+info:
+  name: Get file
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{baseUrl}}/files/:fileId"
+  params:
+    - name: fileId
+      value: "{{fileId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const file = res.getBody();
+        if (file.status === "rejected") {
+          console.warn(`File rejected: ${file.rejectionReason}`);
+        } else if (file.status !== "ready") {
+          console.log(`File is still ${file.status}. Send again in a moment.`);
+        }
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns the saved file", () => {
+          expect(res.getBody().id).to.equal(bru.getEnvVar("fileId"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get file
+
+  `GET /files/:fileId`. Poll this after **Complete upload** until `status` is `ready`. A `ready` public file (avatar, logo) has a `url`.
+
+  Errors: `404 NOT_FOUND` (unknown or another owner's file).

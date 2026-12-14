@@ -1,0 +1,53 @@
+info:
+  name: Create download URL
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/files/:fileId/download-url"
+  params:
+    - name: fileId
+      value: "{{fileId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "disposition": "inline"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { url, expiresAt } = res.getBody();
+        bru.setEnvVar("downloadUrl", url);
+        console.log(`Download URL saved; expires at ${expiresAt}`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a signed URL with an expiry", () => {
+          expect(res.getBody().url).to.be.a("string");
+          expect(Date.parse(res.getBody().expiresAt)).to.be.above(Date.now());
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create download URL
+
+  `POST /files/:fileId/download-url`. Returns a short-lived signed URL, saved as `downloadUrl`.
+
+  `disposition` is `inline` (view in the browser) or `attachment` (download).

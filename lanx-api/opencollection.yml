@@ -1,0 +1,49 @@
+opencollection: 1.0.0
+
+info:
+  name: lanx-api
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
+
+request:
+  auth:
+    type: bearer
+    token: "{{accessToken}}"
+  scripts:
+    - type: after-response
+      code: |-
+        // Log problem+json errors in one readable line for every request.
+        const status = res.getStatus();
+        if (status >= 400) {
+          const body = res.getBody() ?? {};
+          const code = body.code ?? body.title ?? "";
+          console.warn(`${req.getMethod()} ${req.getUrl()} -> ${status} ${code}`, body.detail ?? body);
+        }
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+docs:
+  content: |-
+    # lanx-api
+
+    Requests for the Lanx backend (`/api/v1`). Pick the **local** environment.
+
+    - **auth**: sign-up, sign-in, sessions, email verification, passwords, OIDC. Run **Sign in** first; it saves `accessToken`.
+    - **files**: the direct-to-storage upload flow, in order.
+
+    Owner routes inherit `Authorization: Bearer {{accessToken}}` from here. Public routes and the presigned storage upload send no auth. The access token lasts 15 minutes; on `401 EXPIRED_TOKEN`, run **auth / Refresh session**.
+
+    Every error response is logged to the console with its status and code.
+  type: text/markdown

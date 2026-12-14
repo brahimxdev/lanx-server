@@ -1,0 +1,45 @@
+info:
+  name: Sign up
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/sign-up"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{authEmail}}",
+        "password": "{{authPassword}}",
+        "name": "{{authName}}",
+        "timezone": "{{authTimezone}}"
+      }
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("responds 202 Accepted", () => {
+          expect(res.getStatus()).to.equal(202);
+        });
+
+        test("asks the user to verify their email", () => {
+          expect(res.getBody().status).to.equal("pending_verification");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Sign up
+
+  `POST /auth/sign-up` (public). Always `202 { "status": "pending_verification" }`, whether the email is new or already has an account, so it reveals nothing. A new account gets a verification email; an existing one gets an "account exists" email.
+
+  Password: 10 to 128 characters. `timezone` is optional.
+
+  Errors: `422 VALIDATION_FAILED`, `429 TOO_MANY_REQUESTS`.

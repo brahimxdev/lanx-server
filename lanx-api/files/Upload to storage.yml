@@ -1,0 +1,54 @@
+info:
+  name: Upload to storage
+  type: http
+  seq: 2
+
+http:
+  method: PUT
+  url: "{{uploadUrl}}"
+  headers:
+    - name: Content-Type
+      value: "{{uploadContentType}}"
+    - name: Content-Length
+      value: "{{uploadContentLength}}"
+  body:
+    type: file
+    data:
+      - filePath: /Users/ibrahimyusuf/Downloads/full-port.jpeg
+        contentType: image/jpeg
+        selected: true
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        const uploadUrl = bru.getEnvVar("uploadUrl");
+        if (!uploadUrl) {
+          throw new Error('No uploadUrl saved. Run "Create upload" first.');
+        }
+
+        const expiresAt = bru.getEnvVar("uploadExpiresAt");
+        if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
+          throw new Error(`The upload URL expired at ${expiresAt}. Run "Create upload" again.`);
+        }
+    - type: tests
+      code: |-
+        test("storage accepted the bytes (200)", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+settings:
+  encodeUrl: false
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Upload to storage
+
+  `PUT {{uploadUrl}}`, straight to R2, not the API. No auth: the presigned URL is the credential. `encodeUrl` is off so the signature isn't re-encoded.
+
+  `Content-Type` and `Content-Length` are signed, so they come from the **Create upload** response. Pick the file on the **Body** tab.
+
+  The pre-request script stops the request if there's no URL or it has expired.

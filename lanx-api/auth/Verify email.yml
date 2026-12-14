@@ -1,0 +1,52 @@
+info:
+  name: Verify email
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/email/verify"
+  body:
+    type: json
+    data: |-
+      {
+        "token": "{{emailVerificationToken}}"
+      }
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getEnvVar("emailVerificationToken")) {
+          throw new Error("Set emailVerificationToken to the token from the verification link (verify-email?token=…).");
+        }
+    - type: after-response
+      code: |-
+        if (res.getStatus() === 200) {
+          bru.setEnvVar("emailVerificationToken", "");
+        }
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("user is now verified", () => {
+          expect(res.getBody().emailVerified).to.be.true;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Verify email
+
+  `POST /auth/email/verify` (public). Takes the `token` from the email link `FRONTEND_DOMAIN/verify-email?token=…`. Paste it into `emailVerificationToken`. Links last 24 hours and work once; the token is cleared after success.
+
+  Returns the user. Using a still-valid link on a verified account also returns `200`.
+
+  Errors: `400 AUTH_LINK_INVALID` (unknown, used, expired, or for another address).

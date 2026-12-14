@@ -1,0 +1,63 @@
+info:
+  name: Sign in
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/sign-in"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "{{authEmail}}",
+        "password": "{{authPassword}}"
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { accessToken, expiresIn, user } = res.getBody();
+        bru.setEnvVar("accessToken", accessToken);
+
+        console.log(`Signed in as ${user.email}; access token valid for ${expiresIn}s`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a bearer access token", () => {
+          expect(body.tokenType).to.equal("Bearer");
+          expect(body.accessToken).to.be.a("string").and.not.be.empty;
+        });
+
+        test("returns the signed-in user", () => {
+          expect(body.user.email).to.equal(bru.getEnvVar("authEmail"));
+        });
+
+        test("sets the refresh cookie", () => {
+          const cookies = [].concat(res.getHeader("set-cookie") ?? []);
+          expect(cookies.some((c) => c.startsWith("refreshToken="))).to.be.true;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Sign in
+
+  `POST /auth/sign-in` (public). Email and password give an access token (15 min) plus the `refreshToken` cookie (30 days).
+
+  Saves `accessToken`. Every owner route (here and in **files**) is scoped to this user.
+
+  Errors: `401 INVALID_CREDENTIALS`, `422`, `429`.

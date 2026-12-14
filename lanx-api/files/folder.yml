@@ -1,0 +1,23 @@
+info:
+  name: files
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # Files
+
+    Direct-to-storage uploads. Run the requests in order:
+
+    1. **Create upload** registers the file and returns a presigned `PUT` URL. Saves `fileId`, `uploadUrl`, `uploadContentType`, `uploadContentLength` and `uploadExpiresAt`.
+    2. **Upload to storage** sends the bytes straight to R2. It carries no API auth: the URL is the credential, and it expires after 10 minutes.
+    3. **Complete upload** tells the API the bytes are there, and processing starts.
+    4. **Get file** polls until `status` is `ready` (or `rejected`).
+    5. **Create download URL** returns a short-lived signed URL (saved as `downloadUrl`).
+    6. **Delete file** removes it and clears the saved file variables.
+
+    The file sent in step 2 is set on that request's Body tab. Keep it matching the values in **Create upload** → Vars.
+  type: text/markdown

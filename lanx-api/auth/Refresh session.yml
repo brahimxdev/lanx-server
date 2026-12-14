@@ -1,0 +1,56 @@
+info:
+  name: Refresh session
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/refresh"
+  headers:
+    - name: X-Requested-With
+      value: lanx
+      description: CSRF header the refresh route requires
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const status = res.getStatus();
+
+        if (status === 200) {
+          bru.setEnvVar("accessToken", res.getBody().accessToken);
+          console.log("Access token refreshed; refresh cookie rotated.");
+        } else if (status === 401) {
+          bru.setEnvVar("accessToken", "");
+          console.warn("Refresh token missing, expired or reused. Run Sign in again.");
+        }
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a new access token", () => {
+          expect(res.getBody().accessToken).to.be.a("string").and.not.be.empty;
+        });
+
+        test("rotates the refresh cookie", () => {
+          const cookies = [].concat(res.getHeader("set-cookie") ?? []);
+          expect(cookies.some((c) => c.startsWith("refreshToken="))).to.be.true;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Refresh session
+
+  `POST /auth/refresh` (public, refresh cookie). No body. Needs `X-Requested-With: lanx`, else `403 AUTH_CSRF_HEADER_REQUIRED`.
+
+  Spends the refresh token and returns its successor (same response as Sign in). Sending a spent token revokes the whole family.
+
+  Errors: `401 UNAUTHORIZED` (no cookie), `401 INVALID_TOKEN` (invalid, expired or reused), `403 AUTH_CSRF_HEADER_REQUIRED`.

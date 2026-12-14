@@ -1,0 +1,45 @@
+info:
+  name: Start OIDC sign-in
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{baseUrl}}/auth/oidc/:provider/login?redirectTo={{oidcRedirectTo}}"
+  params:
+    - name: redirectTo
+      value: "{{oidcRedirectTo}}"
+      type: query
+    - name: provider
+      value: "{{oidcProvider}}"
+      type: path
+      description: google | github
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const location = res.getHeader("location");
+        if (location) {
+          console.log("Open this in a browser to finish signing in:", location);
+        }
+    - type: tests
+      code: |-
+        test("redirects to the provider (302)", () => {
+          expect(res.getStatus()).to.equal(302);
+          expect(res.getHeader("location")).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+  maxRedirects: 0
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Start OIDC sign-in
+
+  `GET /auth/oidc/:provider/login` (public). `provider` is `google` or `github`; anything else is `404`. `redirectTo` must be a relative path.
+
+  Redirects are off, so you see the `302` and its `Location` (logged to the console). OIDC is a browser flow: it sets the `oidc_tx` cookie and needs the provider's consent screen, so finish it in a browser.

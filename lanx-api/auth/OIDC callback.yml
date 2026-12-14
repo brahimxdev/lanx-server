@@ -1,0 +1,51 @@
+info:
+  name: OIDC callback
+  type: http
+  seq: 12
+
+http:
+  method: GET
+  url: "{{baseUrl}}/auth/oidc/:provider/callback?code=&state="
+  params:
+    - name: code
+      value: ""
+      type: query
+      description: From the provider's redirect
+    - name: state
+      value: ""
+      type: query
+      description: From the provider's redirect
+    - name: provider
+      value: "{{oidcProvider}}"
+      type: path
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        console.log("Redirected to:", res.getHeader("location"));
+    - type: tests
+      code: |-
+        test("redirects (302)", () => {
+          expect(res.getStatus()).to.equal(302);
+        });
+
+        test("continues to oidc/complete, not to an error", () => {
+          expect(res.getHeader("location")).to.include("/auth/oidc/complete");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: false
+  maxRedirects: 0
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # OIDC callback
+
+  `GET /auth/oidc/:provider/callback` (public). The provider calls this; it's here for reference and debugging.
+
+  It only succeeds with the `code` and `state` from a real provider redirect **and** the `oidc_tx` cookie set by **Start OIDC sign-in** in the same client, so it normally runs in a browser.
+
+  Success: `302` to `/api/v1/auth/oidc/complete`. Failure: `302` to `FRONTEND_DOMAIN/auth/callback?error=auth_oidc_failed` (or `auth_oidc_email_unverified`, `auth_oidc_account_not_linkable`).
