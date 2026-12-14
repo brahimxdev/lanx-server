@@ -20,10 +20,11 @@ FROM node:24-alpine AS runner
 
 WORKDIR /app
 
-# The release NestJS Observe reports (.git is not in the image):
-#   docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .
+# The release NestJS Observe reports (.git is not in the image). Railway passes
+# RAILWAY_GIT_COMMIT_SHA; elsewhere: docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .
 ARG GIT_SHA
-ENV OBSERVE_SERVICE_VERSION=$GIT_SHA
+ARG RAILWAY_GIT_COMMIT_SHA
+ENV OBSERVE_SERVICE_VERSION=${GIT_SHA:-$RAILWAY_GIT_COMMIT_SHA}
 
 # Create non-root user (security best practice)
 RUN addgroup -S lanx && adduser -S lanx -G lanx

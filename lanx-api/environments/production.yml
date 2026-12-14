@@ -1,0 +1,46 @@
+name: production
+variables:
+  - name: baseUrl
+    value: https://api.example.com/api/v1
+    description: "Replace with API_DOMAIN + /api/v1."
+  - name: serverUrl
+    value: https://api.example.com
+    description: "Without the /api/v1 prefix: health probes."
+  - name: fileId
+    value: ""
+  - name: uploadUrl
+    value: ""
+  - name: uploadContentType
+    value: image/jpeg
+  - name: uploadContentLength
+    value: ""
+  - name: uploadExpiresAt
+    value: ""
+  - name: downloadUrl
+    value: ""
+  - name: clientId
+    value: ""
+  - name: clientsNextCursor
+    value: ""
+  - name: accessToken
+    value: ""
+  - name: authFirstName
+    value: ""
+  - name: authLastName
+    value: ""
+  - name: authEmail
+    value: ""
+  - name: authPassword
+    value: ""
+  - name: newPassword
+    value: ""
+  - name: authTimezone
+    value: Africa/Lagos
+  - name: emailVerificationToken
+    value: ""
+  - name: passwordResetToken
+    value: ""
+  - name: oidcProvider
+    value: google
+  - name: oidcRedirectTo
+    value: /dashboard
