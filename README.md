@@ -148,22 +148,6 @@ docker build --build-arg GIT_SHA=$(git rev-parse HEAD) -t lanx .
 
 Passing `GIT_SHA` tags telemetry with the release, so NestJS Observe can compare releases. See [12 — Infrastructure](docs/foundation/12-infrastructure.md) for the full picture.
 
-## Documentation
-
-The design is written down in [`docs/`](docs/README.md) and kept in sync with the code:
-
-- [Product overview](docs/foundation/01-product-overview.md) and [roadmap](docs/roadmap.md)
-- [Foundation](docs/foundation/): architecture, conventions, API design, data model, security, events and jobs, testing, infrastructure
-- [Architecture decision records](docs/decisions/)
-- [Feature TRDs and tickets](docs/features/)
-- [Runbooks](docs/runbooks/)
-
-## Contributing
-
-1. Pick the next feature from the [roadmap](docs/roadmap.md) and write its TRD from the [templates](docs/features/_templates/).
-2. Break it into tickets; one ticket is roughly one PR.
-3. Change docs and code in the same PR. When they disagree, the code is the truth and the docs get fixed.
-
 ## License
 
 Proprietary. All rights reserved.
