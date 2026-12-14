@@ -3,23 +3,23 @@ variables:
   - name: baseUrl
     value: http://localhost:3000/api/v1
   - name: fileId
-    value: 01a26b9a-21e7-7d94-b08a-a97f5e1cc985
+    value: 01a2742c-bd2b-79df-982c-c6ee2b6073e2
   - name: uploadUrl
-    value: https://lanx-private-documents.9eeb65596faed5a317d66e639528528c.r2.cloudflarestorage.com/staging/01a25b71-acf3-7aed-ae30-eb815c2a5035/01a26b9a-21e7-7d94-b08a-a97f5e1cc985?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=50fb403828313817c705375037a14a9f%2F20261212%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261212T185313Z&X-Amz-Expires=600&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=d66a3db1e7583a261f36701163cd6df57298381403b2dceff03aaad39541f8e9
+    value: https://lanx-private-documents.9eeb65596faed5a317d66e639528528c.r2.cloudflarestorage.com/staging/01a27427-3932-7222-a162-ed6ba7958a7a/01a2742c-bd2b-79df-982c-c6ee2b6073e2?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=50fb403828313817c705375037a14a9f%2F20261214%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261214T105018Z&X-Amz-Expires=600&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=1f5711651685c8c0962bcc1cc6f795978187cca83a84b9a3e2e7bd8744b8c553
   - name: uploadContentType
     value: image/jpeg
   - name: uploadContentLength
     value: "60588"
   - name: uploadExpiresAt
-    value: 2026-12-12T19:03:13.043Z
+    value: 2026-12-14T11:00:18.787Z
   - name: downloadUrl
     value: ""
   - name: accessToken
-    value: ""
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6ImQtWXlsdERKblpwQldrSWprS0dqdEEiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NDI3LTM5MzItNzIyMi1hMTYyLWVkNmJhNzk1OGE3YSIsImlhdCI6MTc5NzI0NTE0OCwiZXhwIjoxNzk3MjQ2MDQ4fQ.tM1UU10bb7zYG7bcgjOD4hrQN_7pNjD2gsdLc-wYB6k
   - name: authName
     value: Ibrahim Yusuf
   - name: authEmail
-    value: ibrahim@lanx.test
+    value: ibrahimyusuf1304@gmail.com
   - name: authPassword
     value: local-dev-password
   - name: newPassword

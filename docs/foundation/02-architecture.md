@@ -7,7 +7,7 @@ Lanx is **one NestJS codebase** built into **one Docker image**, run as **two pr
 | Process | Entrypoint | Root module | Responsibilities |
 |---|---|---|---|
 | **api** | `src/main.ts` | `src/app.module.ts` | HTTP API. Writes data and outbox messages, enqueues jobs. Never does slow work inline. Planned: public routes, Bachs webhooks. |
-| **worker** | `src/worker.ts` | `src/worker.module.ts` | Outbox relay and event handlers, BullMQ processors and job schedulers. Today: mail, file processing, file and outbox maintenance. Planned: PDF, invoicing, payments sync and reconciliation, reminders. |
+| **worker** | `src/worker.ts` | `src/worker.module.ts` | Outbox relay and event handlers, BullMQ processors and job schedulers. Today: mail, file processing, file, outbox, idempotency and auth maintenance. Planned: PDF, invoicing, payments sync and reconciliation, reminders. |
 
 A third command, `src/core/database/migrate.ts`, applies migrations as a one-off before either process starts.
 
@@ -38,7 +38,7 @@ Core modules take a role, `forRoot("api" | "worker")`, and wire only what that p
 
 ```mermaid
 flowchart LR
-  F[Freelancer<br/>web app] -->|auth (planned)| API
+  F[Freelancer<br/>web app] -->|bearer JWT + refresh cookie| API
   C[Client<br/>public pages] -.->|public token (planned)| API
   Bachs -.->|webhooks (planned)| API
 
@@ -66,10 +66,10 @@ flowchart LR
 | Dependency | Used for | Status |
 |---|---|---|
 | **PostgreSQL 18** | Source of truth for all business data, plus the outbox tables (`nest_outbox` schema). | Built |
-| **Redis: cache** (`REDIS_URL`) | `CacheService` (`core/cache`). Evicts (`allkeys-lru`). **Not** a source of truth. Planned: rate-limit counters. | Built |
+| **Redis: cache** (`REDIS_URL`) | `CacheService` (`core/cache`). Evicts (`allkeys-lru`). **Not** a source of truth. Also holds the rate-limit counters (`RedisThrottlerStorage`). | Built |
 | **Redis: jobs** (`JOBS_REDIS_URL`) | BullMQ queues, job schedulers, `CompletedJobs` markers. Runs with `maxmemory-policy noeviction`. | Built |
 | **S3-compatible object storage (Cloudflare R2)** | Private bucket (receipts, PDFs, `staging/` quarantine) + public bucket behind a CDN (avatars, logos). The api reaches the private bucket only; the worker reaches both. See [ADR-0013](../decisions/0013-two-buckets-quarantine-pipeline.md). | Built |
-| **Resend** | Transactional email (`MAIL_TRANSPORT=resend`). | Built (one template so far) |
+| **Resend** | Transactional email (`MAIL_TRANSPORT=resend`). | Built (welcome, account-exists, verify-email, password-reset) |
 | **Bachs** | Freelancer onboarding (connected accounts) and client payments: card, bank transfer, mobile money. | Planned — 08 Payments |
 
 ## Module map
@@ -101,7 +101,8 @@ flowchart TD
 | Module | Status |
 |---|---|
 | `files` | **Built.** The reference implementation for module shape. |
-| `users` | **Built** (02-05): `users`, `business_profiles`, `user_identities`; `UsersService` (`getById`, `getTimezone`, `getSenderProfile`) exported from `UsersModule`, which imports `FilesModule`. Templates in `templates/` (`WelcomeMail`). |
+| `users` | **Built** (02-05): `users`, `business_profiles`, `user_identities`; `UsersService` (`getById`, `getTimezone`, `getSenderProfile`) exported from `UsersModule`, which imports `FilesModule`. Profile and business routes `GET`/`PATCH /me` and `/me/business` with avatar and logo claims (02-13, 02-14). Templates in `templates/` (`WelcomeMail`). |
+| `auth` | **Built** (02-06 … 02-12): `@nestjs/authentication` setup with the global guard, `DrizzleAuthenticationStore` and its tables, sign-up/sign-in, refresh and sign-out, email verification, password reset and change, Google and GitHub sign-in (`AuthController`, `OidcController`), the `auth-maintenance` prune job. |
 | All others | Planned (see [roadmap](../roadmap.md)). |
 
 The `projects` module owns both `projects` and `milestones`: a project and its milestone schedule are created and checked together ([ADR-0011](../decisions/0011-fixed-and-milestone-billing.md)). `invoices` links and unlinks milestones through `ProjectsService`; `projects` tells `invoices` about completed milestones through the `milestone.completed` event.
@@ -110,7 +111,7 @@ Cross-cutting infrastructure lives in `src/core/`, and configuration in `src/con
 
 | `src/core/` folder | Status |
 |---|---|
-| `database`, `errors`, `http`, `cache`, `queues`, `outbox`, `storage`, `mail`, `time` | Built |
+| `database`, `errors`, `http`, `cache`, `queues`, `outbox`, `storage`, `mail`, `time`, `idempotency` | Built |
 | `observability` | Partly built: `throttled-log.ts` only. Observe and a request-aware logger are planned. |
 | `money` | Planned — 04 Proposals |
 | `public-links` | Planned — 04 Proposals |

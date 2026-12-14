@@ -49,15 +49,16 @@ lanx/
 │   │   └── health/                # planned — 00 remainder
 │   └── modules/
 │       ├── files/                 # built: the reference module
-│       ├── users/                 # built: tables, repository, service, templates/ (02-05)
-│       ├── auth/                  # built so far: tables, DrizzleAuthenticationStore, prune queue,
-│       │                          #   processor, scheduler, worker module (02-06)
+│       ├── users/                 # built: tables, repository, service, /me controller, templates/ (02)
+│       ├── auth/                  # built: auth and OIDC controllers, service, DrizzleAuthenticationStore,
+│       │                          #   handlers, domain/, templates/, prune queue and worker module (02)
 │       └── …                      # clients, proposals, contracts, projects, invoices, payments,
 │                                  #   expenses, reports, notifications (planned)
 └── test/
     ├── setup/                     # postgres.global.ts (Testcontainers), database.ts, migrations.ts
     ├── factories/                 # insert/build helpers per entity (users, files)
-    ├── fakes/                     # FakeClock, FakeQueueProducer, TEST_STORAGE_CONFIG
+    ├── fakes/                     # FakeClock, FakeQueueProducer, TEST_STORAGE_CONFIG, auth config, OIDC providers
+    ├── helpers/                   # auth.ts (issueAccessToken, authHeader), auth-app.ts (auth integration app)
     ├── fixtures/                  # binary fixtures (images, PDFs) and their generator
     ├── e2e/                       # full-app HTTP tests, one file per feature flow
     ├── app.e2e-spec.ts            # platform behaviour over HTTP (validation, errors)
