@@ -1,4 +1,14 @@
-import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from "@nestjs/common";
 import { Idempotent } from "@nestjs/idempotency";
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse } from "@nestjs/swagger";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
@@ -61,6 +71,28 @@ export class ClientsController {
     @Body({ schema: updateClientRequestSchema }) body: UpdateClientRequest,
   ): Promise<ClientResponse> {
     const client = await this.clientsService.update(ownerId, clientId, body);
+    return toClientResponse(client);
+  }
+
+  @Post(":id/archive")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: clientResponseSchema })
+  async archiveClient(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) clientId: string,
+  ): Promise<ClientResponse> {
+    const client = await this.clientsService.archive(ownerId, clientId);
+    return toClientResponse(client);
+  }
+
+  @Post(":id/restore")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: clientResponseSchema })
+  async restoreClient(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) clientId: string,
+  ): Promise<ClientResponse> {
+    const client = await this.clientsService.restore(ownerId, clientId);
     return toClientResponse(client);
   }
 }

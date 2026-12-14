@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { z } from "zod";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
@@ -14,6 +14,8 @@ import type {
   UpdateClientRequest,
 } from "./clients.schemas.js";
 import type { ClientRow } from "./clients.tables.js";
+import { ClientsErrors } from "./clients.errors.js";
+import { allowedFrom, type ClientAction, targetOf } from "./domain/client-status.js";
 
 const clientNotFound = () =>
   new AppException(PlatformErrors.NOT_FOUND, { detail: "Client not found." });
@@ -24,11 +26,12 @@ const isKeyedSort = (sort: ClientSort): boolean => sort === "name" || sort === "
 /** Create, read, update (03-03), list (03-04), archive, restore and the consumer API (03-05). */
 @Injectable()
 export class ClientsService {
+  private readonly logger = new Logger(ClientsService.name);
+
   constructor(
     @InjectDrizzle() private readonly db: Database,
     private readonly clientsRepository: ClientsRepository,
-    // `protected` until 03-05 reads it: `noUnusedLocals` rejects unread private fields.
-    protected readonly clock: Clock,
+    private readonly clock: Clock,
   ) {}
 
   async create(ownerId: string, body: CreateClientRequest): Promise<ClientRow> {
@@ -44,6 +47,18 @@ export class ClientsService {
   async getForOwner(ownerId: string, id: string, tx?: DbExecutor): Promise<ClientRow> {
     const client = await this.clientsRepository.findByIdForOwner(ownerId, id, tx);
     if (!client) throw clientNotFound();
+    return client;
+  }
+
+  /**
+   * The client, if it is `active`: the check another module makes on a request's `clientId`
+   * before **creating** a document (TRD §15). Pass your `tx`. `404 NOT_FOUND` when it doesn't
+   * exist or belongs to another owner, `409 CLIENT_ARCHIVED` when it's archived. No row lock: an
+   * archive in the same instant is accepted.
+   */
+  async requireActiveForOwner(ownerId: string, id: string, tx?: DbExecutor): Promise<ClientRow> {
+    const client = await this.getForOwner(ownerId, id, tx);
+    if (client.status === "archived") throw new AppException(ClientsErrors.CLIENT_ARCHIVED);
     return client;
   }
 
@@ -77,5 +92,38 @@ export class ClientsService {
     );
     if (!client) throw clientNotFound();
     return client;
+  }
+
+  /** `active` → `archived`. Archiving an archived client returns it unchanged (§5, §9 row 11). */
+  async archive(ownerId: string, id: string): Promise<ClientRow> {
+    return this.transition(ownerId, id, "archive");
+  }
+
+  /** `archived` → `active`. Restoring an active client returns it unchanged (§5, §9 row 11). */
+  async restore(ownerId: string, id: string): Promise<ClientRow> {
+    return this.transition(ownerId, id, "restore");
+  }
+
+  /**
+   * The conditional update is the concurrency guard (§9 rows 3 and 4): when it matches nothing,
+   * the client is already in the target status (a repeat, or a concurrent request that won), so
+   * the reloaded row is the answer. Only a missing row is an error.
+   */
+  private async transition(ownerId: string, id: string, action: ClientAction): Promise<ClientRow> {
+    return this.db.transaction(async (tx) => {
+      const status = targetOf(action);
+      const moved = await this.clientsRepository.updateStatusForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom(action),
+        { status, archivedAt: status === "archived" ? this.clock.now() : null },
+      );
+      if (moved) {
+        this.logger.log(`Client ${id} of owner ${ownerId} ${status}`);
+        return moved;
+      }
+      return this.getForOwner(ownerId, id, tx);
+    });
   }
 }
