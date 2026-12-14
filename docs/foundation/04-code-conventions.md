@@ -52,11 +52,12 @@ lanx/
 │       ├── users/                 # built: tables, repository, service, /me controller, templates/ (02)
 │       ├── auth/                  # built: auth and OIDC controllers, service, DrizzleAuthenticationStore,
 │       │                          #   handlers, domain/, templates/, prune queue and worker module (02)
-│       └── …                      # clients, proposals, contracts, projects, invoices, payments,
+│       ├── clients/               # built: table, repository, domain/ (state machine, search) (03)
+│       └── …                      # proposals, contracts, projects, invoices, payments,
 │                                  #   expenses, reports, notifications (planned)
 └── test/
     ├── setup/                     # postgres.global.ts (Testcontainers), database.ts, migrations.ts
-    ├── factories/                 # insert/build helpers per entity (users, files)
+    ├── factories/                 # insert/build helpers per entity (users, files, clients)
     ├── fakes/                     # FakeClock, FakeQueueProducer, TEST_STORAGE_CONFIG, auth config, OIDC providers
     ├── helpers/                   # auth.ts (issueAccessToken, authHeader), auth-app.ts (auth integration app)
     ├── fixtures/                  # binary fixtures (images, PDFs) and their generator

@@ -103,6 +103,7 @@ flowchart TD
 | `files` | **Built.** The reference implementation for module shape. |
 | `users` | **Built** (02-05): `users`, `business_profiles`, `user_identities`; `UsersService` (`getById`, `getTimezone`, `getSenderProfile`) exported from `UsersModule`, which imports `FilesModule`. Profile and business routes `GET`/`PATCH /me` and `/me/business` with avatar and logo claims (02-13, 02-14). Templates in `templates/` (`WelcomeMail`). |
 | `auth` | **Built** (02-06 … 02-12): `@nestjs/authentication` setup with the global guard, `DrizzleAuthenticationStore` and its tables, sign-up/sign-in, refresh and sign-out, email verification, password reset and change, Google and GitHub sign-in (`AuthController`, `OidcController`), the `auth-maintenance` prune job. |
+| `clients` | **Built** (03-02): `clients` table, `ClientsRepository` (owner-scoped only), the `active`/`archived` state machine (`domain/client-status.ts`), `toLikePattern` (`domain/search.ts`), `CLIENT_ARCHIVED`. API only, no worker module. Routes and the exported consumer methods arrive in 03-03 … 03-05. |
 | All others | Planned (see [roadmap](../roadmap.md)). |
 
 The `projects` module owns both `projects` and `milestones`: a project and its milestone schedule are created and checked together ([ADR-0011](../decisions/0011-fixed-and-milestone-billing.md)). `invoices` links and unlinks milestones through `ProjectsService`; `projects` tells `invoices` about completed milestones through the `milestone.completed` event.

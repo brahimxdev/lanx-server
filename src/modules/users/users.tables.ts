@@ -10,7 +10,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { citext } from "@/core/database/column-types.js";
+import { citext, maxLength } from "@/core/database/column-types.js";
 import { AUTH_PROVIDERS } from "./domain/identity.js";
 
 export const authProviderEnum = pgEnum("auth_provider", AUTH_PROVIDERS);
@@ -48,9 +48,6 @@ export const users = pgTable(
 
 export type UserRow = typeof users.$inferSelect;
 export type NewUserRow = typeof users.$inferInsert;
-
-const maxLength = (table: string, column: string, value: unknown, max: number) =>
-  check(`${table}_${column}_length_check`, sql`char_length(${value}) <= ${sql.raw(String(max))}`);
 
 export const businessProfiles = pgTable(
   "business_profiles",

@@ -34,6 +34,7 @@ const tableNames = (url: string, schema = "public") =>
 
 const APP_TABLES = [
   "business_profiles",
+  "clients",
   "email_tokens",
   "files",
   "idempotency_keys",

@@ -11,6 +11,7 @@ import { QueueCoreModule } from "./core/queues/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
 import { AuthModule } from "./modules/auth/auth.module.js";
+import { ClientsModule } from "./modules/clients/clients.module.js";
 import { FilesModule } from "./modules/files/files.module.js";
 import { UsersModule } from "./modules/users/users.module.js";
 
@@ -33,6 +34,7 @@ import { UsersModule } from "./modules/users/users.module.js";
     MailModule,
     FilesModule,
     UsersModule,
+    ClientsModule,
   ],
 })
 export class AppModule {}
