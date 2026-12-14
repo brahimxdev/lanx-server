@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { listResponseSchema, paginationQuery } from "@/core/http/index.js";
 import { CLIENT_STATUSES } from "./domain/client-status.js";
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
@@ -63,3 +64,19 @@ export const updateClientRequestSchema = z
   })
   .refine((body) => Object.keys(body).length > 0, "Nothing to update");
 export type UpdateClientRequest = z.infer<typeof updateClientRequestSchema>;
+
+/** The sorts `GET /clients` accepts (TRD §6). `createdAt` sorts order by the UUIDv7 `id`. */
+export const CLIENT_SORTS = ["name", "-name", "createdAt", "-createdAt"] as const;
+export type ClientSort = (typeof CLIENT_SORTS)[number];
+
+/** `GET /clients` (TRD §6). Strict: an unknown parameter (`?stauts=`) is a `422`. */
+export const listClientsQuerySchema = z.strictObject({
+  ...paginationQuery.shape,
+  status: z.enum([...CLIENT_STATUSES, "all"]).default("active"),
+  q: z.string().trim().min(1).max(100).optional(),
+  sort: z.enum(CLIENT_SORTS).default("name"),
+});
+export type ListClientsQuery = z.infer<typeof listClientsQuerySchema>;
+
+export const listClientsResponseSchema = listResponseSchema(clientResponseSchema);
+export type ListClientsResponse = z.infer<typeof listClientsResponseSchema>;

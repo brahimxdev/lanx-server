@@ -1,6 +1,8 @@
+import type { Page } from "@/core/http/index.js";
 import type { ClientPatch } from "./clients.repository.js";
 import type {
   ClientResponse,
+  ListClientsResponse,
   CreateClientRequest,
   UpdateClientRequest,
 } from "./clients.schemas.js";
@@ -25,6 +27,12 @@ export const toClientResponse = (row: ClientRow): ClientResponse => ({
   archivedAt: row.archivedAt?.toISOString() ?? null,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
+});
+
+/** A page of clients, as `GET /clients` returns it. */
+export const toClientListResponse = (page: Page<ClientRow>): ListClientsResponse => ({
+  data: page.data.map(toClientResponse),
+  nextCursor: page.nextCursor,
 });
 
 /**

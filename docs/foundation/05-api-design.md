@@ -58,13 +58,17 @@ Actions that create something other than the resource itself (a signed URL, a co
 
 ## Pagination, filtering, sorting
 
-**Planned — 03 Client Management**. The shared pieces are built (`core/http/pagination.ts`, `core/database/keyset.ts`, 03-01), but no list endpoint uses them yet; 03-04 flips this to **Built**:
+**Built — 03 Client Management** (`core/http/pagination.ts`, `core/database/keyset.ts`, [03-01](../features/03-client-management/tickets/01-cursor-pagination.md)). First used by `GET /api/v1/clients` ([03-04](../features/03-client-management/tickets/04-list-and-search.md)), the reference list endpoint: `clients.schemas.ts` (`listClientsQuerySchema`), `ClientsRepository.listForOwner`, `ClientsService.list`.
 
 - Cursor-based: `?limit=25&cursor=<opaque>`. Default 25, max 100.
+- Query schemas are strict (`z.strictObject({ ...paginationQuery.shape, ... })`), so an unknown parameter (`?stauts=`) is `422 VALIDATION_FAILED`. Numbers are `z.coerce`d. An over-long cursor is `422`; one that is the right length but invalid is `400 INVALID_CURSOR`.
 - The cursor encodes `(sortKey, id)`. Clients treat it as opaque.
 - **Cursor format** (`core/http/pagination.ts`): base64url of `{"v":1,"s":"<sort>","k":<sort value>,"id":"<uuid>"}`, made by `encodeCursor(sort, { key, id })`. `k` is left out when the sort is `id` alone (the `createdAt` sorts, which use the time-ordered UUIDv7 `id`). The cursor binds the sort, but not the filters: changing a filter with an old cursor gives a valid but arbitrary page, so clients start over without a cursor. It is not signed: the owner filter always applies, so a forged cursor only moves within the caller's own rows.
 - **Decoding:** `decodeCursor(raw, sort, keySchema)` parses the payload with one Zod schema. Bad base64url or JSON, `v` ≠ 1, `s` ≠ the request's `sort`, an `id` that isn't a uuid, or a `k` that fails `keySchema` (or is present when the sort has no key) → `400 INVALID_CURSOR`. A cursor over 512 characters fails the query schema first → `422 VALIDATION_FAILED`.
 - **Querying** (`core/database/keyset.ts`, imported by path): the repository adds `afterKey({ key, id }, direction, cursor)` to its `WHERE` (`(key, id) > ($k, $id)`, `<` when descending, or `id > $id` with no key) and orders by `...keysetOrder({ key, id }, direction)`. `key` may be SQL such as `lower(name)`. It fetches `limit + 1` rows, and `toPage(rows, limit, cursorOf)` drops the extra row and encodes `nextCursor` from the last row kept, or returns `null` when there was no extra row.
+- **Sort keys computed in SQL:** when the key is an expression such as `lower(name)`, the repository selects it as an extra column (`sortKey`) and the cursor carries that value. Never recompute it in JS: `toLowerCase()` and Postgres `lower()` can disagree on some unicode, and the cursor must match the index exactly. Keep the `ORDER BY` the same expression as the index (`clients_owner_name_idx` on `(owner_id, lower(name), id)`) so an index scan serves the page.
+- **`createdAt` sorts use `id`:** UUIDv7 ids are time-ordered, so `?sort=-createdAt` orders by `id` alone. A `created_at` key would lose its microseconds in a JS `Date` and skip or repeat rows.
+- **Search** (`?q=`): `ILIKE … ESCAPE '\'` on each searched column, combined with `OR`, with a pattern from a `toLikePattern` that escapes `\`, `%` and `_` (`modules/clients/domain/search.ts`). Write `ESCAPE` explicitly with `sql`, because Drizzle's `ilike()` leaves it out. It is one more `AND` predicate, so search results page the same way.
 - Filters are explicit query params defined per endpoint: `?status=open&clientId=...`. Query strings are parsed with `qs`, so nested params work.
 - Sorting: `?sort=-createdAt`, limited to fields each endpoint allows.
 

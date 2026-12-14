@@ -1,13 +1,17 @@
-import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query } from "@nestjs/common";
 import { Idempotent } from "@nestjs/idempotency";
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse } from "@nestjs/swagger";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
-import { toClientResponse } from "./clients.mapper.js";
+import { toClientListResponse, toClientResponse } from "./clients.mapper.js";
 import {
   type ClientResponse,
   clientResponseSchema,
   type CreateClientRequest,
   createClientRequestSchema,
+  type ListClientsQuery,
+  type ListClientsResponse,
+  listClientsQuerySchema,
+  listClientsResponseSchema,
   type UpdateClientRequest,
   updateClientRequestSchema,
 } from "./clients.schemas.js";
@@ -27,6 +31,16 @@ export class ClientsController {
   ): Promise<ClientResponse> {
     const client = await this.clientsService.create(ownerId, body);
     return toClientResponse(client);
+  }
+
+  @Get()
+  @ApiOkResponse({ standardSchema: listClientsResponseSchema })
+  async listClients(
+    @CurrentOwner() ownerId: string,
+    @Query({ schema: listClientsQuerySchema }) query: ListClientsQuery,
+  ): Promise<ListClientsResponse> {
+    const page = await this.clientsService.list(ownerId, query);
+    return toClientListResponse(page);
   }
 
   @Get(":id")

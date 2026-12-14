@@ -1,9 +1,19 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, eq, inArray } from "drizzle-orm";
+import { type SQL, and, eq, getColumns, inArray, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import {
+  type KeysetColumns,
+  type KeysetCursor,
+  type KeysetDirection,
+  afterKey,
+  keysetOrder,
+} from "@/core/database/keyset.js";
+import type { ClientSort } from "./clients.schemas.js";
 import { type ClientRow, clients, type NewClientRow } from "./clients.tables.js";
 import type { ClientStatus } from "./domain/client-status.js";
+import { toLikePattern } from "./domain/search.js";
 
 /** Input for `insert`: a new client always starts `active`, unarchived. */
 export type NewClient = Omit<
@@ -23,6 +33,32 @@ export interface ClientStatusPatch {
   status: ClientStatus;
   archivedAt: Date | null;
 }
+
+export interface ListClientsOptions {
+  status: ClientStatus | "all";
+  q?: string | undefined;
+  sort: ClientSort;
+  limit: number;
+  /** The decoded cursor: rows strictly after it in the sort order. */
+  after?: KeysetCursor | undefined;
+}
+
+/** A listed client with `sortKey`, Postgres' `lower(name)`, for the `name` sorts' cursor. */
+export type ClientListRow = ClientRow & { sortKey: string };
+
+/** `lower(name)`: the same expression as `clients_owner_name_idx`, so the index serves the sort. */
+const lowerName = sql<string>`lower(${clients.name})`;
+
+const SORTS: Record<ClientSort, { columns: KeysetColumns; direction: KeysetDirection }> = {
+  name: { columns: { key: lowerName, id: clients.id }, direction: "asc" },
+  "-name": { columns: { key: lowerName, id: clients.id }, direction: "desc" },
+  createdAt: { columns: { id: clients.id }, direction: "asc" },
+  "-createdAt": { columns: { id: clients.id }, direction: "desc" },
+};
+
+/** `ILIKE` with the escape character spelled out: Drizzle's `ilike()` leaves `ESCAPE` off. */
+const ilikeEscaped = (column: AnyPgColumn, pattern: string): SQL =>
+  sql`${column} ILIKE ${pattern} ESCAPE '\\'`;
 
 @Injectable()
 export class ClientsRepository {
@@ -81,5 +117,38 @@ export class ClientsRepository {
       )
       .returning();
     return row ?? null;
+  }
+
+  /**
+   * Up to `limit + 1` of the owner's clients in `sort` order, after `options.after`. The owner
+   * filter always applies, so a cursor carrying another owner's id only moves within these rows.
+   */
+  async listForOwner(
+    ownerId: string,
+    options: ListClientsOptions,
+    tx: DbExecutor = this.db,
+  ): Promise<ClientListRow[]> {
+    const { columns, direction } = SORTS[options.sort];
+    const pattern = options.q === undefined ? undefined : toLikePattern(options.q);
+
+    return tx
+      .select({ ...getColumns(clients), sortKey: lowerName })
+      .from(clients)
+      .where(
+        and(
+          eq(clients.ownerId, ownerId),
+          options.status === "all" ? undefined : eq(clients.status, options.status),
+          pattern === undefined
+            ? undefined
+            : or(
+                ilikeEscaped(clients.name, pattern),
+                ilikeEscaped(clients.contactName, pattern),
+                ilikeEscaped(clients.email, pattern),
+              ),
+          options.after === undefined ? undefined : afterKey(columns, direction, options.after),
+        ),
+      )
+      .orderBy(...keysetOrder(columns, direction))
+      .limit(options.limit + 1);
   }
 }
