@@ -18,11 +18,11 @@ variables:
   - name: downloadUrl
     value: ""
   - name: clientId
-    value: 01a2757e-6eca-7e88-b436-74af700d5f5b
+    value: 01a27591-06ee-74f3-a625-b37039239f6f
   - name: clientsNextCursor
     value: ""
   - name: accessToken
-    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6IlIyZ2w2TFFfbENyNzRFMWpaZXJibEEiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NTdhLTQ1ZmMtN2U1OS1iZjc2LTgyZTFjNTdiNmVlZCIsImlhdCI6MTc5NzI2NzUyNiwiZXhwIjoxNzk3MjY4NDI2fQ.Jq21b7JkZnFooJHqj1X1IQ_8_ry_bkJJyH9p6ByL2E8
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6ImVueW5EZGdZVGFlaEt1bnFmcGROX3ciLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NThmLWYxY2MtNzhiMC1iNGZjLTg5MDEyOWIwYjk4YiIsImlhdCI6MTc5NzI2ODc2NCwiZXhwIjoxNzk3MjY5NjY0fQ.V3E4wAL2he1mewObeJRsjGnobIOcEBHmVHxYUKd_4zM
   - name: authFirstName
     value: Ibrahim
   - name: authLastName

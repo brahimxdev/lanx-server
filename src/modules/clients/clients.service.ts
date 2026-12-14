@@ -47,14 +47,12 @@ export class ClientsService {
     );
   }
 
-  // Also the consumer API for existing documents (TRD §15): pass your tx.
   async getForOwner(ownerId: string, id: string, tx?: DbExecutor): Promise<ClientRow> {
     const client = await this.clientsRepository.findByIdForOwner(ownerId, id, tx);
     if (!client) throw clientNotFound();
     return client;
   }
 
-  // Consumer API before creating a document (TRD §15): pass your tx. No row lock: a simultaneous archive is accepted.
   async requireActiveForOwner(ownerId: string, id: string, tx?: DbExecutor): Promise<ClientRow> {
     const client = await this.getForOwner(ownerId, id, tx);
     if (client.status === "archived") throw new AppException(ClientsErrors.CLIENT_ARCHIVED);
