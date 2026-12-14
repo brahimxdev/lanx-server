@@ -159,6 +159,7 @@ describe("Update clients", () => {
       ["the old name field", { name: "Acme" }],
       ["the old contactName field", { contactName: "Ada" }],
       ["a lowercase country", { country: "gb" }],
+      ["a country that is not an ISO code", { country: "UK" }],
       ["a bad email", { email: "nope" }],
       ["a 201-character company name", { companyName: "a".repeat(201) }],
       ["a 101-character first name", { firstName: "a".repeat(101) }],

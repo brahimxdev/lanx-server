@@ -70,6 +70,7 @@ describe("UsersService sender profile and timezone", () => {
       businessName: "Ada Lovelace",
       legalName: null,
       taxId: null,
+      profession: null,
       address: {
         line1: null,
         line2: null,
@@ -120,6 +121,7 @@ describe("UsersService sender profile and timezone", () => {
       region: "Lagos State",
       postalCode: "101001",
       country: "NG",
+      profession: "photographer",
       logoFileId: logo.id,
     });
 
@@ -129,6 +131,7 @@ describe("UsersService sender profile and timezone", () => {
       businessName: "Ada Studio",
       legalName: "Ada Studio Ltd",
       taxId: "VAT-1",
+      profession: "Photographer",
       address: {
         line1: "1 Marina",
         line2: "Floor 2",
@@ -140,6 +143,13 @@ describe("UsersService sender profile and timezone", () => {
       logoUrl: publicUrl(TEST_STORAGE_CONFIG.buckets.public.baseUrl, logo.storageKey!),
       logoFileId: logo.id,
     });
+  });
+
+  it("prints the owner's own words for other", async () => {
+    const owner = await insertUser(db, { firstName: "Ada" });
+    await insertBusinessProfile(db, owner.id, { profession: "other", professionOther: "Florist" });
+
+    expect(await service.getSenderProfile(owner.id)).toMatchObject({ profession: "Florist" });
   });
 
   it("has no logo URL while the logo file isn't ready", async () => {

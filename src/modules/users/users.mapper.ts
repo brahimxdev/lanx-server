@@ -1,3 +1,4 @@
+import { OTHER_PROFESSION, professionLabel } from "@/core/reference/index.js";
 import type { BusinessProfilePatch } from "./users.repository.js";
 import type {
   BusinessProfileResponse,
@@ -37,6 +38,9 @@ export const toBusinessProfileResponse = (
   country: row?.country ?? null,
   phone: row?.phone ?? null,
   website: row?.website ?? null,
+  profession: row?.profession ?? null,
+  professionOther: row?.professionOther ?? null,
+  professionLabel: professionLabel(row?.profession ?? null, row?.professionOther ?? null),
   logoUrl,
   logoFileId: row?.logoFileId ?? null,
   updatedAt: row?.updatedAt.toISOString() ?? null,
@@ -46,13 +50,25 @@ export const toBusinessProfileResponse = (
  * The text columns of a `PATCH /me/business` body, for `upsertBusinessProfile`. Only the fields
  * present are set; `""` (after the schema's trim) is stored as `null`. `logoFileId` is handled
  * apart, through `setLogo`.
+ *
+ * Choosing a profession other than `other` (or clearing it) clears `professionOther` too, unless
+ * the body sets it: then `business_profiles_profession_other_check` refuses the pair.
  */
 export const toBusinessProfilePatch = ({
   logoFileId: _logo,
   ...fields
-}: UpdateBusinessProfileRequest): BusinessProfilePatch =>
-  Object.fromEntries(
+}: UpdateBusinessProfileRequest): BusinessProfilePatch => {
+  const patch = Object.fromEntries(
     Object.entries(fields)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => [key, value === "" ? null : value]),
   ) as BusinessProfilePatch;
+  if (
+    patch.profession !== undefined &&
+    patch.profession !== OTHER_PROFESSION &&
+    patch.professionOther === undefined
+  ) {
+    patch.professionOther = null;
+  }
+  return patch;
+};

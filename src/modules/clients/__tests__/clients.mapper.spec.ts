@@ -99,7 +99,7 @@ describe("toClientPatch", () => {
       country: "NG",
       email: "ada@acme.example",
       notes: "Prefers invoices on the 1st.",
-    };
+    } as const;
 
     expect(toClientPatch(body)).toEqual(body);
   });

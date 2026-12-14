@@ -1,132 +1,169 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Lanx
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+**A business operating system for freelancers.** Proposals, contracts, projects and milestones, invoicing and payments in one connected platform, where each step feeds the next.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
-
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
-
-```bash
-$ npm install
+```
+Client ─► Proposal ─accepted─► Contract ─signed─► Project ─► Milestones ─► Invoice ─paid─► Reports
+                                                     └──► Expenses ───────────────────────┘
 ```
 
-## Compile and run the project
+Freelancers usually run their business across three or four disconnected tools and re-type data between them. In Lanx, an accepted proposal drafts a contract, a signed contract creates a project, milestones generate invoices, and paid invoices flow into reports. Clients never need an account: they view, accept, sign and pay through secure public links.
 
-```bash
-# development
-$ npm run start
+This repository is the **backend API and background worker**. The web app is a separate project that consumes this API.
 
-# watch mode
-$ npm run start:dev
+## Status
 
-# production mode
-$ npm run start:prod
+| Area | State |
+|---|---|
+| Platform (config, database, errors, HTTP, cache, queues, mail, outbox, storage, health) | ✅ Built |
+| Files: presigned uploads, quarantine → processing → promote pipeline | ✅ Built |
+| Authentication: email/password, Google and GitHub sign-in, refresh rotation, email verification, password reset | ✅ Built |
+| Users: profile and business settings, avatars and logos | ✅ Built |
+| Client management: CRUD, search, cursor pagination, archive and restore | ✅ Built |
+| Proposals, contracts, projects, invoices, payments, expenses, reports, email automation | 🗓️ Planned, see the [roadmap](docs/roadmap.md) |
+
+## Tech stack
+
+- **[NestJS 12](https://nestjs.com)** (ESM) on the `NodeAdapter`, TypeScript
+- **PostgreSQL 18** with **[Drizzle ORM](https://orm.drizzle.team)** and Drizzle Kit migrations
+- **Redis** twice over: one instance for caching and rate limiting, one (`noeviction`) for **BullMQ** jobs
+- **Transactional outbox** for reliable domain events, processed by a separate worker
+- **S3-compatible object storage** (Cloudflare R2), with private and public buckets
+- **Resend** for email
+- **Zod** for validation, **Swagger/OpenAPI** for API docs
+- **Vitest**, Supertest and **Testcontainers** for tests, **oxlint** and Prettier for code quality
+- **NestJS Observe** for traces, errors, logs and metrics in production
+
+## Architecture
+
+Lanx is a modular monolith ([ADR-0001](docs/decisions/0001-modular-monolith.md)) that runs as two processes from one codebase:
+
+- **API** (`src/main.ts`): the HTTP server.
+- **Worker** (`src/worker.ts`): consumes BullMQ queues and relays the outbox (file processing, emails, maintenance jobs).
+
+```
+src/
+  main.ts, app.module.ts        API entrypoint
+  worker.ts, worker.module.ts   Worker entrypoint
+  config/                       Typed, validated configuration
+  core/                         Shared infrastructure (database, http, errors, cache,
+                                queues, outbox, mail, storage, health, observability…)
+  modules/                      Feature modules: auth, users, clients, files
 ```
 
-## Run tests
+The `files` module is the reference implementation that other modules copy. Every business record belongs to one owner, and every owner route is scoped to the signed-in user.
+
+## Getting started
+
+### Prerequisites
+
+- Node.js **24** (see [`.nvmrc`](.nvmrc))
+- Docker and Docker Compose
+- An S3-compatible bucket pair for file features (see the [storage runbook](docs/runbooks/storage.md))
+- A [Resend](https://resend.com) API key, or set `MAIL_TRANSPORT=log` to print emails to the console
+
+### 1. Install and configure
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+git clone <your-repo-url> lanx
+cd lanx
+npm install
+cp .env.example .env
 ```
+
+Fill in `.env`. At minimum: the database credentials (`DB_USERNAME`, `DB_PASSWORD`, `DB_NAME`) and `JWT_SECRET`:
+
+```bash
+openssl rand -base64 48
+```
+
+Every variable is documented in [`.env.example`](.env.example). Google and GitHub sign-in turn on only when both the provider's client ID and secret are set.
+
+### 2a. Run everything in Docker
+
+```bash
+docker compose up
+```
+
+This starts Postgres, both Redis instances, a one-shot `migrate` service, then the API and the worker in watch mode. The API is at `http://localhost:3000`.
+
+### 2b. Or run the app on your machine
+
+Start only the infrastructure in Docker, then run the API and worker locally:
+
+```bash
+docker compose up -d postgres redis redis-jobs
+npm run db:migrate
+npm run start:dev      # API
+npm run start:worker   # worker, in a second terminal
+```
+
+When running on the host, point `DB_URL` at `localhost:5432`, `REDIS_URL` at `localhost:6379` and `JOBS_REDIS_URL` at `localhost:6380`.
+
+## API
+
+| URL | What |
+|---|---|
+| `http://localhost:3000/api/v1/...` | Versioned API routes |
+| `http://localhost:3000/docs` | Swagger UI (OpenAPI) |
+| `http://localhost:3000/health/live` | Liveness probe |
+| `http://localhost:3000/health/ready` | Readiness probe (database and Redis) |
+
+Owner routes need a bearer access token: sign up or sign in through `/api/v1/auth/*` and send `Authorization: Bearer <token>`. Errors use `application/problem+json`.
+
+A [Bruno](https://www.usebruno.com) collection with a request for every endpoint is in [`lanx-api/`](lanx-api/).
+
+## Scripts
+
+| Command | Does |
+|---|---|
+| `npm run start:dev` | API in watch mode |
+| `npm run start:worker` | Worker in watch mode |
+| `npm run build` | Compile to `dist/` |
+| `npm run start:prod` / `npm run start:worker:prod` | Run the compiled API / worker |
+| `npm run db:generate` | Generate a migration from schema changes |
+| `npm run db:migrate` | Apply pending migrations |
+| `npm run db:studio` | Open Drizzle Studio |
+| `npm run lint` | Lint with oxlint (type-aware) |
+| `npm run format` | Format with Prettier |
+
+## Testing
+
+```bash
+npm test              # unit tests
+npm run test:int      # integration tests (Postgres and Redis via Testcontainers; needs Docker)
+npm run test:e2e      # end-to-end tests over HTTP (needs a migrated database, Redis and storage from .env)
+npm run test:cov      # coverage
+```
+
+Integration and e2e tests run against real Postgres and Redis; the database is never mocked. Before opening a PR, run `npm run lint`, `npm test` and `npm run test:int`.
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+The production [`Dockerfile`](Dockerfile) builds one image for both processes. [`docker-compose.prod.yml`](docker-compose.prod.yml) runs the `app` and `worker` services from it with `.env.production`. Migrations are not run automatically in production: run `npm run db:migrate:prod` before starting a new release.
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+docker build --build-arg GIT_SHA=$(git rev-parse HEAD) -t lanx .
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Passing `GIT_SHA` tags telemetry with the release, so NestJS Observe can compare releases. See [12 — Infrastructure](docs/foundation/12-infrastructure.md) for the full picture.
 
-## Observability
+## Documentation
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+The design is written down in [`docs/`](docs/README.md) and kept in sync with the code:
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+- [Product overview](docs/foundation/01-product-overview.md) and [roadmap](docs/roadmap.md)
+- [Foundation](docs/foundation/): architecture, conventions, API design, data model, security, events and jobs, testing, infrastructure
+- [Architecture decision records](docs/decisions/)
+- [Feature TRDs and tickets](docs/features/)
+- [Runbooks](docs/runbooks/)
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+## Contributing
 
-To add it to this project, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It installs `@nestjs/observe`, wires it into `AppModule` and `main.ts`, and writes the app key and secret into `.env`, which every `nest start` script (`start`, `start:dev`, `start:debug`) then loads. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand:
-
-```bash
-$ npm install @nestjs/observe
-```
-
-Then follow the [setup guide](https://docs.nestjs.com/observability/sdk) - it takes a single import and an app key.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+1. Pick the next feature from the [roadmap](docs/roadmap.md) and write its TRD from the [templates](docs/features/_templates/).
+2. Break it into tickets; one ticket is roughly one PR.
+3. Change docs and code in the same PR. When they disagree, the code is the truth and the docs get fixed.
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Proprietary. All rights reserved.

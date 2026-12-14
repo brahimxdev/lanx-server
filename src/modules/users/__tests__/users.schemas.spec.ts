@@ -63,8 +63,24 @@ describe("updateBusinessProfileRequestSchema", () => {
     expect(acceptsBusiness({ country })).toBe(true);
   });
 
-  it.each(["gb", "Gb", "GBR", "G", ""])("refuses country %j", (country) => {
+  it.each(["gb", "Gb", "GBR", "G", "", "UK", "EU", "ZZ"])("refuses country %j", (country) => {
     expect(acceptsBusiness({ country })).toBe(false);
+  });
+
+  it.each(["web_developer", "other", null])("accepts profession %j", (profession) => {
+    expect(acceptsBusiness({ profession })).toBe(true);
+  });
+
+  it.each(["Web developer", "web-developer", "WEB_DEVELOPER", "wizard", ""])(
+    "refuses profession %j",
+    (profession) => {
+      expect(acceptsBusiness({ profession })).toBe(false);
+    },
+  );
+
+  it("caps professionOther at 100 characters", () => {
+    expect(acceptsBusiness({ professionOther: "a".repeat(100) })).toBe(true);
+    expect(acceptsBusiness({ professionOther: "a".repeat(101) })).toBe(false);
   });
 
   it.each(["https://lovelace.dev", "http://lovelace.dev/about"])(

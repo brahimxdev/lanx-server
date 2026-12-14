@@ -2,64 +2,44 @@ name: local
 variables:
   - name: baseUrl
     value: http://localhost:3000/api/v1
-    description: ""
   - name: serverUrl
     value: http://localhost:3000
     description: "Without the /api/v1 prefix: health probes."
   - name: fileId
     value: 01a2742c-bd2b-79df-982c-c6ee2b6073e2
-    description: ""
   - name: uploadUrl
     value: https://lanx-private-documents.9eeb65596faed5a317d66e639528528c.r2.cloudflarestorage.com/staging/01a27427-3932-7222-a162-ed6ba7958a7a/01a2742c-bd2b-79df-982c-c6ee2b6073e2?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=50fb403828313817c705375037a14a9f%2F20261214%2Fauto%2Fs3%2Faws4_request&X-Amz-Date=20261214T105018Z&X-Amz-Expires=600&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost&X-Amz-Signature=1f5711651685c8c0962bcc1cc6f795978187cca83a84b9a3e2e7bd8744b8c553
-    description: ""
   - name: uploadContentType
     value: image/jpeg
-    description: ""
   - name: uploadContentLength
     value: "60588"
-    description: ""
   - name: uploadExpiresAt
     value: 2026-12-14T11:00:18.787Z
-    description: ""
   - name: downloadUrl
     value: ""
-    description: ""
   - name: clientId
-    value: ""
-    description: ""
+    value: 01a274e6-f35b-7d5e-8dec-35de4bcb255b
   - name: clientsNextCursor
     value: ""
-    description: ""
   - name: accessToken
-    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6ImQtWXlsdERKblpwQldrSWprS0dqdEEiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NDI3LTM5MzItNzIyMi1hMTYyLWVkNmJhNzk1OGE3YSIsImlhdCI6MTc5NzI0NTE0OCwiZXhwIjoxNzk3MjQ2MDQ4fQ.tM1UU10bb7zYG7bcgjOD4hrQN_7pNjD2gsdLc-wYB6k
-    description: ""
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6InhjRnRhakZMVF9waXp5dC1pTGhBdkEiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NGUyLTE4ZTEtN2UyYS1iZmMyLWQzZDNhNjIyMWZiZiIsImlhdCI6MTc5NzI2MDkwNCwiZXhwIjoxNzk3MjYxODA0fQ.jrCpbY2PnTjkLpGw09ztfmusaMCrUCXDCKU4CGJ2MVQ
   - name: authFirstName
     value: Ibrahim
-    description: ""
   - name: authLastName
     value: Yusuf
-    description: ""
   - name: authEmail
     value: ibrahimyusuf1304@gmail.com
-    description: ""
   - name: authPassword
-    value: IBRahim123!!!
-    description: ""
+    value: local-dev-password
   - name: newPassword
     value: local-dev-password-2
-    description: ""
   - name: authTimezone
     value: Africa/Lagos
-    description: ""
   - name: emailVerificationToken
-    value: xkKA8b1SdQRCup-plk_56qztZQVKR2TDzia8Lmz1UQI
-    description: ""
+    value: ""
   - name: passwordResetToken
     value: ""
-    description: ""
   - name: oidcProvider
     value: google
-    description: ""
   - name: oidcRedirectTo
     value: /dashboard
-    description: ""

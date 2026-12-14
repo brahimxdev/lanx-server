@@ -1,0 +1,17 @@
+info:
+  name: reference
+  type: folder
+  seq: 6
+
+request:
+  auth:
+    type: none
+
+docs:
+  content: |-
+    # Reference
+
+    The values the API accepts for `country`, `currency` and `profession` (`docs/decisions/0016-iso-reference-lists-in-code.md`). Public, so sign-up and onboarding forms can load them, and sent with `Cache-Control: public, max-age=86400`.
+
+    Names and symbols are English; show localised names with `Intl.DisplayNames`. A code not in these lists is a `422 VALIDATION_FAILED` wherever a country or currency is accepted.
+  type: text/markdown

@@ -10,6 +10,7 @@ import { MailModule } from "./core/mail/index.js";
 import { IdempotencyCoreModule } from "./core/idempotency/index.js";
 import { OutboxCoreModule } from "./core/outbox/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
+import { ReferenceModule } from "./core/reference/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
 import { AuthModule } from "./modules/auth/auth.module.js";
@@ -37,6 +38,7 @@ import { UsersModule } from "./modules/users/users.module.js";
     AppStorageModule.forRoot("api"),
     MailModule,
     HealthModule,
+    ReferenceModule,
     FilesModule,
     UsersModule,
     ClientsModule,

@@ -1,0 +1,42 @@
+info:
+  name: List countries
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reference/countries"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("is cacheable for a day", () => {
+          expect(res.getHeader("cache-control")).to.equal("public, max-age=86400");
+        });
+
+        test("lists every assigned ISO 3166-1 code", () => {
+          expect(body.data).to.have.lengthOf(249);
+          expect(body.data).to.deep.include({ code: "NG", name: "Nigeria", defaultCurrency: "NGN" });
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List countries
+
+  `GET /reference/countries` (public). Every assigned ISO 3166-1 alpha-2 code, sorted by English name: `{ data: [{ code, name, defaultCurrency }] }`.
+
+  `defaultCurrency` is the currency to pre-fill on a new document for a party in that country; any currency is still allowed. `AQ` (Antarctica) has `null`.

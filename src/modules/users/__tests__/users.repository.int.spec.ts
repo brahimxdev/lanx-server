@@ -261,6 +261,43 @@ describe("UsersRepository", () => {
       );
     });
 
+    it("enforces business_profiles_profession_check", async () => {
+      await expectCheckViolation(
+        insertBusinessProfile(db, owner.id, { profession: "Web developer" }),
+        "business_profiles_profession_check",
+      );
+      await expectCheckViolation(
+        insertBusinessProfile(db, owner.id, { profession: "a".repeat(51) }),
+        "business_profiles_profession_length_check",
+      );
+    });
+
+    it.each([null, "illustrator"])(
+      "enforces business_profiles_profession_other_check with profession %j",
+      async (profession) => {
+        await expectCheckViolation(
+          insertBusinessProfile(db, owner.id, { profession, professionOther: "Florist" }),
+          "business_profiles_profession_other_check",
+        );
+      },
+    );
+
+    it("allows profession_other with other, up to 100 characters", async () => {
+      await expectCheckViolation(
+        insertBusinessProfile(db, owner.id, {
+          profession: "other",
+          professionOther: "x".repeat(101),
+        }),
+        "business_profiles_profession_other_length_check",
+      );
+      await expect(
+        insertBusinessProfile(db, owner.id, {
+          profession: "other",
+          professionOther: "x".repeat(100),
+        }),
+      ).resolves.toBeDefined();
+    });
+
     it.each([
       ["business_name", "businessName", 200],
       ["legal_name", "legalName", 200],

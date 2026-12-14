@@ -38,6 +38,9 @@ const EMPTY_PROFILE = {
   country: null,
   phone: null,
   website: null,
+  profession: null,
+  professionOther: null,
+  professionLabel: null,
   logoUrl: null,
   logoFileId: null,
   updatedAt: null,
@@ -176,6 +179,92 @@ describe("Business settings and logo", () => {
       });
     });
 
+    describe("profession", () => {
+      it("stores a listed profession and returns its label", async () => {
+        const res = await patchBusiness({ profession: "ui_ux_designer" });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({
+          profession: "ui_ux_designer",
+          professionOther: null,
+          professionLabel: "UI/UX designer",
+        });
+        expect(await reloadProfile()).toMatchObject({ profession: "ui_ux_designer" });
+      });
+
+      it("labels other with the owner's own words", async () => {
+        const res = await patchBusiness({
+          profession: "other",
+          professionOther: " Tattoo artist ",
+        });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({
+          profession: "other",
+          professionOther: "Tattoo artist",
+          professionLabel: "Tattoo artist",
+        });
+      });
+
+      it("labels other as Other without words", async () => {
+        const res = await patchBusiness({ profession: "other" });
+
+        expect(res.body).toMatchObject({ professionOther: null, professionLabel: "Other" });
+      });
+
+      it("accepts professionOther alone while the profession is other", async () => {
+        await patchBusiness({ profession: "other", professionOther: "Tattoo artist" }).expect(200);
+
+        const res = await patchBusiness({ professionOther: "Florist" });
+
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ profession: "other", professionLabel: "Florist" });
+      });
+
+      it.each(["illustrator", null])(
+        "clears professionOther when the profession becomes %j",
+        async (profession) => {
+          await patchBusiness({ profession: "other", professionOther: "Tattoo artist" }).expect(
+            200,
+          );
+
+          const res = await patchBusiness({ profession });
+
+          expect(res.status).toBe(200);
+          expect(res.body).toMatchObject({ profession, professionOther: null });
+          expect(await reloadProfile()).toMatchObject({ profession, professionOther: null });
+        },
+      );
+
+      it.each([
+        ["alone, with a listed profession", { professionOther: "Florist" }],
+        ["with a listed profession", { profession: "illustrator", professionOther: "Florist" }],
+      ])("refuses professionOther %s with 422 professionOther", async (_, body) => {
+        await patchBusiness({ profession: "copywriter", city: "London" }).expect(200);
+
+        const res = await patchBusiness({ ...body, city: "Lagos" });
+
+        expectProblem(res, "VALIDATION_FAILED", 422);
+        expect(res.body.errors).toEqual([
+          { path: "professionOther", message: 'Only allowed with profession "other"' },
+        ]);
+        expect(await reloadProfile()).toMatchObject({
+          profession: "copywriter",
+          professionOther: null,
+          city: "London",
+        });
+      });
+
+      it("refuses professionOther without any profession", async () => {
+        expectProblem(
+          await patchBusiness({ professionOther: "Florist" }),
+          "VALIDATION_FAILED",
+          422,
+        );
+        expect(await reloadProfile()).toBeNull();
+      });
+    });
+
     it("an empty body creates the empty row", async () => {
       const res = await patchBusiness({});
 
@@ -187,9 +276,16 @@ describe("Business settings and logo", () => {
     it.each([
       ["a lowercase country", { country: "gb" }],
       ["a three-letter country", { country: "GBR" }],
+      ["a country that is not an ISO code", { country: "UK" }],
       ["an ftp website", { website: "ftp://lovelace.dev" }],
       ["a business name over 200 characters", { businessName: "a".repeat(201) }],
       ["an unknown field", { currency: "GBP" }],
+      ["an unknown profession", { profession: "wizard" }],
+      ["a profession label instead of its code", { profession: "Web developer" }],
+      [
+        "a 101-character professionOther",
+        { profession: "other", professionOther: "a".repeat(101) },
+      ],
     ])("refuses %s with 422 VALIDATION_FAILED", async (_, body) => {
       await patchBusiness({ city: "London" }).expect(200);
 

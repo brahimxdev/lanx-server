@@ -17,6 +17,9 @@ describe("toBusinessProfileResponse", () => {
       country: null,
       phone: null,
       website: null,
+      profession: null,
+      professionOther: null,
+      professionLabel: null,
       logoUrl: null,
       logoFileId: null,
       updatedAt: null,
@@ -39,6 +42,8 @@ describe("toBusinessProfileResponse", () => {
       country: "GB",
       phone: "+44 20 0000 0000",
       website: "https://lovelace.dev",
+      profession: "data_analyst",
+      professionOther: null,
       logoFileId,
       createdAt: updatedAt,
       updatedAt,
@@ -56,6 +61,9 @@ describe("toBusinessProfileResponse", () => {
       country: "GB",
       phone: "+44 20 0000 0000",
       website: "https://lovelace.dev",
+      profession: "data_analyst",
+      professionOther: null,
+      professionLabel: "Data analyst",
       logoUrl: "https://cdn.test/logo/x.webp",
       logoFileId,
       updatedAt: "2026-12-14T10:00:00.000Z",
@@ -81,5 +89,30 @@ describe("toBusinessProfilePatch", () => {
 
   it("is empty for an empty body", () => {
     expect(toBusinessProfilePatch({})).toEqual({});
+  });
+
+  it.each(["illustrator", null] as const)(
+    "clears professionOther when profession becomes %j",
+    (profession) => {
+      expect(toBusinessProfilePatch({ profession })).toEqual({ profession, professionOther: null });
+    },
+  );
+
+  it("keeps professionOther as sent with other", () => {
+    expect(
+      toBusinessProfilePatch({ profession: "other", professionOther: "Tattoo artist" }),
+    ).toEqual({ profession: "other", professionOther: "Tattoo artist" });
+  });
+
+  it("leaves professionOther alone when only it is sent", () => {
+    expect(toBusinessProfilePatch({ professionOther: "Tattoo artist" })).toEqual({
+      professionOther: "Tattoo artist",
+    });
+  });
+
+  it("passes professionOther through with another profession, for the database to refuse", () => {
+    expect(
+      toBusinessProfilePatch({ profession: "illustrator", professionOther: "Tattoo artist" }),
+    ).toEqual({ profession: "illustrator", professionOther: "Tattoo artist" });
   });
 });

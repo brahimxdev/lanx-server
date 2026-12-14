@@ -1,15 +1,24 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import type { Database } from "@/core/database/database.types.js";
-import { isUniqueViolation } from "@/core/database/errors/pg-errors.js";
+import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { isCheckViolation, isUniqueViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
+import { OTHER_PROFESSION, professionLabel } from "@/core/reference/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
 import { isEmailVerified } from "./domain/email-verification.js";
 import { fullName } from "./domain/person-name.js";
 import type { AuthProvider } from "./domain/identity.js";
 import { toBusinessProfilePatch } from "./users.mapper.js";
-import { type UserProfilePatch, UsersRepository } from "./users.repository.js";
-import type { UpdateBusinessProfileRequest, UpdateProfileRequest } from "./users.schemas.js";
+import {
+  type BusinessProfilePatch,
+  type UserProfilePatch,
+  UsersRepository,
+} from "./users.repository.js";
+import {
+  PROFESSION_OTHER_NEEDS_OTHER,
+  type UpdateBusinessProfileRequest,
+  type UpdateProfileRequest,
+} from "./users.schemas.js";
 import type { BusinessProfileRow, UserIdentityRow, UserRow } from "./users.tables.js";
 
 export interface SenderAddress {
@@ -29,6 +38,8 @@ export interface SenderProfile {
   businessName: string;
   legalName: string | null;
   taxId: string | null;
+  /** The profession as documents print it (`Web developer`, or the owner's own words). */
+  profession: string | null;
   address: SenderAddress;
   logoUrl: string | null;
   logoFileId: string | null;
@@ -243,30 +254,34 @@ export class UsersService {
     body: UpdateBusinessProfileRequest,
   ): Promise<BusinessProfile> {
     const { logoFileId } = body;
-    const profile = await this.db.transaction(async (tx) => {
-      const current = await this.usersRepository.upsertBusinessProfile(
-        tx,
-        ownerId,
-        toBusinessProfilePatch(body),
-      );
+    const profile = await this.db
+      .transaction(async (tx) => {
+        const current = await this.usersRepository.upsertBusinessProfile(
+          tx,
+          ownerId,
+          await this.withStoredProfession(tx, ownerId, toBusinessProfilePatch(body)),
+        );
 
-      if (logoFileId !== undefined && logoFileId !== current.logoFileId) {
-        if (logoFileId !== null) {
-          await this.filesService.claim(tx, {
-            ownerId,
-            fileId: logoFileId,
-            purpose: "logo",
-            ref: { type: "user_logo", id: ownerId },
-          });
+        if (logoFileId !== undefined && logoFileId !== current.logoFileId) {
+          if (logoFileId !== null) {
+            await this.filesService.claim(tx, {
+              ownerId,
+              fileId: logoFileId,
+              purpose: "logo",
+              ref: { type: "user_logo", id: ownerId },
+            });
+          }
+          const { previousFileId } = await this.usersRepository.setLogo(tx, ownerId, logoFileId);
+          if (previousFileId && previousFileId !== logoFileId) {
+            await this.filesService.release(tx, { ownerId, fileId: previousFileId });
+          }
+          return this.usersRepository.findBusinessProfile(ownerId, tx);
         }
-        const { previousFileId } = await this.usersRepository.setLogo(tx, ownerId, logoFileId);
-        if (previousFileId && previousFileId !== logoFileId) {
-          await this.filesService.release(tx, { ownerId, fileId: previousFileId });
-        }
-        return this.usersRepository.findBusinessProfile(ownerId, tx);
-      }
-      return current;
-    });
+        return current;
+      })
+      .catch((err: unknown) => {
+        throw isCheckViolation(err, PROFESSION_OTHER_CONSTRAINT) ? professionOtherRefused() : err;
+      });
     return { profile, logoUrl: await this.logoUrlFor(ownerId, profile) };
   }
 
@@ -280,6 +295,23 @@ export class UsersService {
 
   async getTimezone(ownerId: string): Promise<string> {
     return (await this.getById(ownerId)).timezone;
+  }
+
+  /**
+   * A `PATCH` may send `professionOther` alone, to reword an `other` profession. Postgres checks
+   * the upsert's INSERT row before it falls back to the update, and that row has no profession, so
+   * add the stored `other` (unchanged by the update). With any other stored profession, refuse.
+   * Every other pairing is refused by `business_profiles_profession_other_check` itself.
+   */
+  private async withStoredProfession(
+    tx: DbExecutor,
+    ownerId: string,
+    patch: BusinessProfilePatch,
+  ): Promise<BusinessProfilePatch> {
+    if (patch.professionOther == null || patch.profession !== undefined) return patch;
+    const stored = await this.usersRepository.findBusinessProfile(ownerId, tx);
+    if (stored?.profession !== OTHER_PROFESSION) throw professionOtherRefused();
+    return { ...patch, profession: OTHER_PROFESSION };
   }
 
   async getSenderProfile(ownerId: string): Promise<SenderProfile> {
@@ -296,6 +328,7 @@ export class UsersService {
       businessName: business?.businessName ?? fullName(user.firstName, user.lastName),
       legalName: business?.legalName ?? null,
       taxId: business?.taxId ?? null,
+      profession: professionLabel(business?.profession ?? null, business?.professionOther ?? null),
       address: {
         line1: business?.addressLine1 ?? null,
         line2: business?.addressLine2 ?? null,
@@ -309,6 +342,17 @@ export class UsersService {
     };
   }
 }
+
+/**
+ * Set by the database: `professionOther` with a stored profession other than `other`. Only the
+ * merged row knows, since a `PATCH` may send `professionOther` alone.
+ */
+const PROFESSION_OTHER_CONSTRAINT = "business_profiles_profession_other_check";
+
+const professionOtherRefused = () =>
+  new AppException(PlatformErrors.VALIDATION_FAILED, {
+    extensions: { errors: [{ path: "professionOther", message: PROFESSION_OTHER_NEEDS_OTHER }] },
+  });
 
 /** `users.email` is citext: compare as Postgres does. */
 const sameEmail = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();

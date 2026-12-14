@@ -68,6 +68,10 @@ export const businessProfiles = pgTable(
     country: char("country", { length: 2 }),
     phone: text("phone"),
     website: text("website"),
+    /** A code from `core/reference/professions.ts`. Plain text so a new profession needs no migration. */
+    profession: text("profession"),
+    /** The owner's own words, only with `profession = 'other'`. */
+    professionOther: text("profession_other"),
     logoFileId: uuid("logo_file_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -84,6 +88,13 @@ export const businessProfiles = pgTable(
     maxLength("business_profiles", "phone", t.phone, 40),
     maxLength("business_profiles", "website", t.website, 200),
     check("business_profiles_country_check", sql`${t.country} ~ '^[A-Z]{2}$'`),
+    maxLength("business_profiles", "profession", t.profession, 50),
+    check("business_profiles_profession_check", sql`${t.profession} ~ '^[a-z][a-z0-9_]*$'`),
+    maxLength("business_profiles", "profession_other", t.professionOther, 100),
+    check(
+      "business_profiles_profession_other_check",
+      sql`${t.professionOther} IS NULL OR ${t.profession} IS NOT DISTINCT FROM 'other'`,
+    ),
   ],
 );
 

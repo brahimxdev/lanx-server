@@ -1,0 +1,50 @@
+info:
+  name: List currencies
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reference/currencies"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("is cacheable for a day", () => {
+          expect(res.getHeader("cache-control")).to.equal("public, max-age=86400");
+        });
+
+        test("gives symbols and minor units", () => {
+          expect(body.data).to.deep.include({
+            code: "NGN",
+            name: "Nigerian Naira",
+            symbol: "NGN",
+            narrowSymbol: "₦",
+            minorUnits: 2,
+          });
+          expect(body.data.find((c) => c.code === "JPY").minorUnits).to.equal(0);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List currencies
+
+  `GET /reference/currencies` (public). Active ISO 4217 currencies, sorted by English name: `{ data: [{ code, name, symbol, narrowSymbol, minorUnits }] }`.
+
+  - `symbol` is unambiguous in English (`$` for USD, `CA$` for CAD, the code when there's no symbol).
+  - `narrowSymbol` is the local glyph (`₦`, `£`). Several currencies share some, so show it only next to a known code.
+  - `minorUnits` is the number of digits in the minor unit: amounts are integers in it (`JPY` 0, `USD` 2, `KWD` 3).

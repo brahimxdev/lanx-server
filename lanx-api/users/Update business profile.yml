@@ -20,7 +20,9 @@ http:
         "postalCode": "100001",
         "country": "NG",
         "phone": "+234 800 000 0000",
-        "website": "https://example.com"
+        "website": "https://example.com",
+        "profession": "web_developer",
+        "professionOther": null
       }
   auth: inherit
 
@@ -39,6 +41,11 @@ runtime:
           expect(body.updatedAt).to.be.a("string");
         });
 
+        test("labels the profession", () => {
+          expect(body.profession).to.equal("web_developer");
+          expect(body.professionLabel).to.equal("Web developer");
+        });
+
 settings:
   encodeUrl: true
   timeout: 0
@@ -53,6 +60,8 @@ docs: |-
 
   A missing field stays unchanged, `null` clears it, and `""` is saved as `null`. `country` is an uppercase ISO 3166-1 alpha-2 code (`NG`, not `ng`). `website` must be `http` or `https`. Unknown fields are refused.
 
+  `profession` is a code from **reference / List professions**. For a profession that isn't listed, send `"profession": "other"` with your own words in `professionOther`; `professionLabel` in the response is what documents print. Choosing another profession clears `professionOther`.
+
   To change the logo, use **Set logo**.
 
-  Errors: `422 VALIDATION_FAILED` (lowercase country, bad URL, too long, unknown field).
+  Errors: `422 VALIDATION_FAILED` (lowercase or unassigned country, unknown profession, `professionOther` without `profession: "other"`, bad URL, too long, unknown field).

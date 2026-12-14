@@ -113,6 +113,7 @@ Cross-cutting infrastructure lives in `src/core/`, and configuration in `src/con
 | `src/core/` folder | Status |
 |---|---|
 | `database`, `errors`, `http`, `cache`, `queues`, `outbox`, `storage`, `mail`, `time`, `idempotency`, `health` | Built |
+| `reference` | Built: ISO country and currency lists (with minor units), `GET /reference/*` ([ADR-0016](../decisions/0016-iso-reference-lists-in-code.md)) |
 | `observability` | Built: NestJS Observe wiring (`observe.ts`), the process logger (`logger.ts`), `throttled-log.ts`. |
 | `money` | Planned — 04 Proposals |
 | `public-links` | Planned — 04 Proposals |
@@ -181,4 +182,4 @@ A job that needs no transactional guarantee (a welcome email) may be enqueued di
 ## Time and money
 
 - All timestamps are stored in UTC (`timestamptz`). Services read the time from the injected `Clock` (`core/time`), never `new Date()`, so tests control it. Each user has an IANA `timezone` (column exists on `users`) used for "today", due dates and report year boundaries.
-- All money is stored as integer **minor units** with an ISO 4217 currency code. No floats, ever. See [ADR-0004](../decisions/0004-money-minor-units.md). `core/money` is planned for 04 Proposals.
+- All money is stored as integer **minor units** with an ISO 4217 currency code. No floats, ever. See [ADR-0004](../decisions/0004-money-minor-units.md). `core/money` is planned for 04 Proposals; it takes currency codes and minor units from `core/reference` ([ADR-0016](../decisions/0016-iso-reference-lists-in-code.md)).

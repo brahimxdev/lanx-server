@@ -1,13 +1,13 @@
 import { z } from "zod";
-import { listResponseSchema, paginationQuery } from "@/core/http/index.js";
+import { countryCode, listResponseSchema, paginationQuery } from "@/core/http/index.js";
 import { CLIENT_STATUSES } from "./domain/client-status.js";
 
 const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
 
 /**
  * The fields shared by create and update (TRD §6). A missing field stays unchanged, `null` clears
- * it and `""` is stored as `null` (`toClientPatch`). `country` must already be uppercase: it is
- * refused, not transformed. A client always keeps `companyName` or `firstName`: create refines
+ * it and `""` is stored as `null` (`toClientPatch`). `country` must be an assigned ISO
+ * code, already uppercase (`countryCode`): `ng` or `UK` is refused, not transformed. A client always keeps `companyName` or `firstName`: create refines
  * it, and an update that would clear both is refused by `clients_name_required_check`.
  */
 const clientFields = {
@@ -21,11 +21,7 @@ const clientFields = {
   city: optionalText(100),
   region: optionalText(100),
   postalCode: optionalText(20),
-  country: z
-    .string()
-    .regex(/^[A-Z]{2}$/, "ISO 3166-1 alpha-2, uppercase")
-    .nullable()
-    .optional(),
+  country: countryCode.nullable().optional(),
   taxId: optionalText(50),
   notes: optionalText(5000),
 };

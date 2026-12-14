@@ -187,6 +187,7 @@ describe("Create and get clients", () => {
     // §9 row 1
     it.each([
       ["a lowercase country", { companyName: "Acme", country: "ng" }],
+      ["a country that is not an ISO code", { companyName: "Acme", country: "ZZ" }],
       ["a bad email", { companyName: "Acme", email: "not-an-email" }],
       ["a 201-character company name", { companyName: "a".repeat(201) }],
       ["a 101-character first name", { firstName: "a".repeat(101) }],

@@ -1,0 +1,46 @@
+info:
+  name: List professions
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/reference/professions"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("is cacheable for a day", () => {
+          expect(res.getHeader("cache-control")).to.equal("public, max-age=86400");
+        });
+
+        test("lists professions with other last", () => {
+          expect(body.data).to.deep.include({
+            code: "web_developer",
+            label: "Web developer",
+            category: "development",
+          });
+          expect(body.data[body.data.length - 1].code).to.equal("other");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List professions
+
+  `GET /reference/professions` (public). The professions a business profile can pick: `{ data: [{ code, label, category }] }`, grouped by category (`development`, `design`, `writing`, `marketing`, `media`, `business`, `education`) then label, with `other` last.
+
+  Send the `code` as `profession` on **users / Update business profile**. With `other`, send the owner's own words as `professionOther`.

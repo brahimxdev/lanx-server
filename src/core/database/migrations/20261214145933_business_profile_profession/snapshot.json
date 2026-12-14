@@ -1,0 +1,198 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bbe20fb0-37a6-4113-8194-376e710dd4a4",
+  "prevIds": [
+    "9504f28c-d22e-40f7-ac65-6cba5feb0026"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "business_profiles",
+        "profession"
+      ],
+      "writes": [
+        "s|col|public.business_profiles.profession",
+        "n|col|public.business_profiles.profession",
+        "e|col|public.business_profiles.profession"
+      ],
+      "reads": [
+        "n|tbl|public.business_profiles",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "business_profiles",
+        "profession_other"
+      ],
+      "writes": [
+        "s|col|public.business_profiles.profession_other",
+        "n|col|public.business_profiles.profession_other",
+        "e|col|public.business_profiles.profession_other"
+      ],
+      "reads": [
+        "n|tbl|public.business_profiles",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "business_profiles"
+      ],
+      "writes": [
+        "s|ck|public.business_profiles.business_profiles_profession_length_check",
+        "n|ck|public.business_profiles.business_profiles_profession_length_check",
+        "e|ck|public.business_profiles.business_profiles_profession_length_check",
+        "n|con|public.business_profiles.business_profiles_profession_length_check"
+      ],
+      "reads": [
+        "n|tbl|public.business_profiles",
+        "n|sch|public",
+        "n|col|public.business_profiles.profession"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "business_profiles"
+      ],
+      "writes": [
+        "s|ck|public.business_profiles.business_profiles_profession_check",
+        "n|ck|public.business_profiles.business_profiles_profession_check",
+        "e|ck|public.business_profiles.business_profiles_profession_check",
+        "n|con|public.business_profiles.business_profiles_profession_check"
+      ],
+      "reads": [
+        "n|tbl|public.business_profiles",
+        "n|sch|public",
+        "n|col|public.business_profiles.profession"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "business_profiles"
+      ],
+      "writes": [
+        "s|ck|public.business_profiles.business_profiles_profession_other_length_check",
+        "n|ck|public.business_profiles.business_profiles_profession_other_length_check",
+        "e|ck|public.business_profiles.business_profiles_profession_other_length_check",
+        "n|con|public.business_profiles.business_profiles_profession_other_length_check"
+      ],
+      "reads": [
+        "n|tbl|public.business_profiles",
+        "n|sch|public",
+        "n|col|public.business_profiles.profession_other"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "business_profiles"
+      ],
+      "writes": [
+        "s|ck|public.business_profiles.business_profiles_profession_other_check",
+        "n|ck|public.business_profiles.business_profiles_profession_other_check",
+        "e|ck|public.business_profiles.business_profiles_profession_other_check",
+        "n|con|public.business_profiles.business_profiles_profession_other_check"
+      ],
+      "reads": [
+        "n|tbl|public.business_profiles",
+        "n|sch|public",
+        "n|col|public.business_profiles.profession_other",
+        "n|col|public.business_profiles.profession"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "business_profiles",
+        "name": "profession",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "business_profiles",
+        "name": "profession_other",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "business_profiles",
+        "name": "business_profiles_profession_length_check",
+        "value": "char_length(\"profession\") <= 50",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "business_profiles",
+        "name": "business_profiles_profession_check",
+        "value": "\"profession\" ~ '^[a-z][a-z0-9_]*$'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "business_profiles",
+        "name": "business_profiles_profession_other_length_check",
+        "value": "char_length(\"profession_other\") <= 100",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "business_profiles",
+        "name": "business_profiles_profession_other_check",
+        "value": "\"profession_other\" IS NULL OR \"profession\" IS NOT DISTINCT FROM 'other'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}
