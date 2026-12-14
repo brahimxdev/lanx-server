@@ -1,0 +1,66 @@
+info:
+  name: Create client
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/clients"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Acme Ltd",
+        "contactName": "Ada Obi",
+        "email": "ada@acme.example",
+        "phone": "+234 801 234 5678",
+        "addressLine1": "12 Marina Road",
+        "addressLine2": null,
+        "city": "Lagos",
+        "region": "Lagos",
+        "postalCode": "101001",
+        "country": "NG",
+        "taxId": "12345678-0001",
+        "notes": "Prefers invoices on the 1st."
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 201) return;
+
+        const client = res.getBody();
+        bru.setEnvVar("clientId", client.id);
+        console.log(`Client ${client.id} created (${client.name}).`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 201 Created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+        test("client starts as active", () => {
+          expect(body.status).to.equal("active");
+          expect(body.archivedAt).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create client
+
+  `POST /clients` (owner). Creates an active client and saves its id as `clientId`. Edit the sample values in the body.
+
+  Only `name` is required (1 to 200 characters). Every other field is optional, and `""` is saved as `null`. `country` is an uppercase ISO 3166-1 alpha-2 code (`NG`, not `ng`). Unknown fields are refused.
+
+  An `Idempotency-Key` header is optional: with one, a repeat with the same body replays the first `201` (`Idempotent-Replayed: true`) instead of creating a second client.
+
+  Errors: `422 VALIDATION_FAILED` (empty name, bad email, lowercase country, unknown field), `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

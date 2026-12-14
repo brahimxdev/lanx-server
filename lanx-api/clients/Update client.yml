@@ -1,0 +1,53 @@
+info:
+  name: Update client
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/clients/:clientId"
+  params:
+    - name: clientId
+      value: "{{clientId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "contactName": "Grace Hopper",
+        "email": "grace@acme.example",
+        "notes": null
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("saves the changes", () => {
+          expect(body.id).to.equal(bru.getEnvVar("clientId"));
+          expect(body.contactName).to.equal("Grace Hopper");
+          expect(body.notes).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update client
+
+  `PATCH /clients/:clientId` (owner). Partial update, allowed on active and archived clients. Edit the sample values in the body.
+
+  A missing field stays unchanged, `null` clears it, and `""` is saved as `null`. `name` can change but can't be cleared. An empty body is refused ("Nothing to update"). Status changes go through **Archive client** and **Restore client**.
+
+  Errors: `404 NOT_FOUND` (unknown or another owner's client), `422 VALIDATION_FAILED` (empty body, `name: null`, lowercase country, unknown field).

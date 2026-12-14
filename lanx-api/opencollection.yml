@@ -43,6 +43,7 @@ docs:
     - **auth**: sign-up, sign-in, sessions, email verification, passwords, OIDC. Run **Sign in** first; it saves `accessToken`.
     - **files**: the direct-to-storage upload flow, in order.
     - **users**: the signed-in user's profile (`/me`) and business settings (`/me/business`), including avatar and logo.
+    - **clients**: the owner's clients: create, list and search, get, update, archive and restore. **Create client** saves `clientId`.
 
     Owner routes inherit `Authorization: Bearer {{accessToken}}` from here. Public routes and the presigned storage upload send no auth. The access token lasts 15 minutes; on `401 EXPIRED_TOKEN`, run **auth / Refresh session**.
 

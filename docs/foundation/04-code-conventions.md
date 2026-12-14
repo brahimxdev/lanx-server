@@ -59,7 +59,8 @@ lanx/
     ├── setup/                     # postgres.global.ts (Testcontainers), database.ts, migrations.ts
     ├── factories/                 # insert/build helpers per entity (users, files, clients)
     ├── fakes/                     # FakeClock, FakeQueueProducer, TEST_STORAGE_CONFIG, auth config, OIDC providers
-    ├── helpers/                   # auth.ts (issueAccessToken, authHeader), auth-app.ts (auth integration app)
+    ├── helpers/                   # auth.ts (issueAccessToken, authHeader), auth-app.ts (auth integration app),
+    │                              #   ownership.ts (expectOwnerIsolation, OwnedRoute)
     ├── fixtures/                  # binary fixtures (images, PDFs) and their generator
     ├── e2e/                       # full-app HTTP tests, one file per feature flow
     ├── app.e2e-spec.ts            # platform behaviour over HTTP (validation, errors)

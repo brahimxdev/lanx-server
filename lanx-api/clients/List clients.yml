@@ -1,0 +1,75 @@
+info:
+  name: List clients
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/clients?status={{clientsStatus}}&sort={{clientsSort}}&limit={{clientsLimit}}&q={{clientsQuery}}"
+  params:
+    - name: status
+      value: "{{clientsStatus}}"
+      type: query
+    - name: sort
+      value: "{{clientsSort}}"
+      type: query
+    - name: limit
+      value: "{{clientsLimit}}"
+      type: query
+    - name: q
+      value: "{{clientsQuery}}"
+      type: query
+  auth: inherit
+
+runtime:
+  variables:
+    - name: clientsStatus
+      value: active
+      description: active | archived | all
+    - name: clientsSort
+      value: name
+      description: name | -name | createdAt | -createdAt
+    - name: clientsLimit
+      value: "25"
+      description: 1 to 100
+    - name: clientsQuery
+      value: acme
+      description: 1 to 100 characters, matched anywhere in name, contact name or email. Remove the q param to list everything
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { data, nextCursor } = res.getBody();
+        bru.setEnvVar("clientsNextCursor", nextCursor ?? "");
+        console.log(`${data.length} client(s); ${nextCursor ? "more pages, cursor saved as clientsNextCursor" : "last page"}.`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a page", () => {
+          expect(body.data).to.be.an("array");
+          expect(body).to.have.property("nextCursor");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List clients
+
+  `GET /clients` (owner). Lists, searches, filters and sorts the owner's clients, a page at a time. Edit the query on the **Vars** tab.
+
+  `q` is case-insensitive and matches `%` and `_` literally. Remove the `q` param to list without a search: an empty `q` is refused.
+
+  The response's `nextCursor` is saved as `clientsNextCursor`. For the next page, add a `cursor` query param with `{{clientsNextCursor}}` and keep the same `sort`. Start again without a cursor when you change `status` or `q`.
+
+  Errors: `400 INVALID_CURSOR` (garbled cursor, or one made for another sort), `422 VALIDATION_FAILED` (bad `limit`, `status` or `sort`, empty or overlong `q`, unknown param).

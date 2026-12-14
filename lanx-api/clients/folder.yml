@@ -1,0 +1,20 @@
+info:
+  name: clients
+  type: folder
+  seq: 4
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # Clients
+
+    The signed-in owner's clients: create, list and search, read, update, archive and restore. Follows `docs/features/03-client-management/trd.md`.
+
+    **Typical run:** sign in (**auth / Sign in**) → **Create client** → **List clients** → **Get client** → **Update client** → **Archive client** → **Restore client**.
+
+    Another owner's client answers `404 NOT_FOUND`, the same as an unknown id.
+
+    Variables these requests read or save: `clientId`, `clientsNextCursor`.
+  type: text/markdown

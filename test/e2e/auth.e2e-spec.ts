@@ -21,6 +21,7 @@ import { MAIL_TEMPLATES, type MailTemplates } from "@/core/mail/index.js";
 import { MailProcessor } from "@/core/mail/mail.processor.js";
 import { mailQueue, type MailQueue } from "@/core/mail/mail.queue.js";
 import { CompletedJobs } from "@/core/queues/completed-jobs.js";
+import { idempotencyKeys } from "@/core/idempotency/idempotency.tables.js";
 import { getProducerToken } from "@/core/queues/index.js";
 import { AppStorageModule, DISKS } from "@/core/storage/index.js";
 import { TimeModule } from "@/core/time/index.js";
@@ -28,6 +29,7 @@ import type { TokenResponse } from "@/modules/auth/auth.schemas.js";
 import { AccountExistsMail } from "@/modules/auth/templates/account-exists.mail.js";
 import { PasswordResetMail } from "@/modules/auth/templates/password-reset.mail.js";
 import { VerifyEmailMail } from "@/modules/auth/templates/verify-email.mail.js";
+import type { ClientResponse, ListClientsResponse } from "@/modules/clients/clients.schemas.js";
 import { FileProcessingService } from "@/modules/files/file-processing.service.js";
 import { FilesRepository } from "@/modules/files/files.repository.js";
 import { files } from "@/modules/files/files.tables.js";
@@ -87,8 +89,8 @@ const refreshCookieOf = (res: request.Response): string | undefined => {
 };
 
 /**
- * TRD §12 E2E, flow 1 of 11 up to the profile (clients join it in 03): sign up → verify from the
- * mail → sign in → refresh → profile and business → sign out. Runs `AppModule` as `main.ts` does
+ * Flow 1 of 11 (02 TRD §12, 03 TRD §12): sign up → verify from the mail → sign in → refresh →
+ * profile and business → create and find a client → sign out. Runs `AppModule` as `main.ts` does
  * (global prefix, CORS, headers, CSRF) against the database in `DB_URL` (migrated) and the
  * throttler's Redis. Mail jobs go to a `FakeQueueProducer`; the worker's `MailProcessor` renders
  * them into an `InMemoryMailTransport`. Cleans up its rows and objects.
@@ -191,6 +193,8 @@ describe("Authentication flow (e2e)", () => {
       // The profile points at its files and the files at the user: unlink before deleting.
       await db.update(users).set({ avatarFileId: null }).where(eq(users.id, userId));
       await db.delete(businessProfiles).where(eq(businessProfiles.ownerId, userId));
+      // Clients go with the user (FK cascade); idempotency records only name their owner.
+      await db.delete(idempotencyKeys).where(eq(idempotencyKeys.owner, userId));
       await db.delete(files).where(eq(files.ownerId, userId));
       await db.delete(users).where(eq(users.id, userId));
     }
@@ -318,6 +322,27 @@ describe("Authentication flow (e2e)", () => {
       businessName: "Analytical Engines",
       country: "GB",
     });
+  });
+
+  it("7c. creates a client with an Idempotency-Key and finds it with ?q=", async () => {
+    const name = `Difference Engines ${randomUUID().slice(0, 8)}`;
+
+    const created = await post("/clients")
+      .set(authHeader(accessToken))
+      .set("Idempotency-Key", randomUUID())
+      .send({ name, email: "charles@engines.example", country: "GB" });
+
+    expect(created.status).toBe(201);
+    const client = created.body as ClientResponse;
+    expect(client).toMatchObject({ name, status: "active", country: "GB" });
+
+    const res = await get("/clients")
+      .query({ q: name.slice("Difference ".length) })
+      .set(authHeader(accessToken));
+
+    expect(res.status).toBe(200);
+    const list = res.body as ListClientsResponse;
+    expect(list.data.map((c) => c.id)).toEqual([client.id]);
   });
 
   it("8. signs out with 204, after which the refresh cookie answers 401 INVALID_TOKEN", async () => {
