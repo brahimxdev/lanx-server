@@ -20,4 +20,6 @@ docs:
     6. **Delete file** removes it and clears the saved file variables.
 
     The file sent in step 2 is set on that request's Body tab. Keep it matching the values in **Create upload** → Vars.
+
+    To use a `ready` avatar or logo, run **users / Set avatar** or **users / Set logo**. Once a file is attached, **Delete file** answers `409 FILE_ATTACHED`; detach it there first.
   type: text/markdown

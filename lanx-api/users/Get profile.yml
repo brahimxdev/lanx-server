@@ -1,0 +1,38 @@
+info:
+  name: Get profile
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/me"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns the signed-in user", () => {
+          expect(body.email).to.equal(bru.getEnvVar("authEmail"));
+          expect(body).to.have.property("hasPassword");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get profile
+
+  `GET /me` (owner). The signed-in user: name, timezone, email verification, whether a password is set, and the avatar (`avatarUrl`, `avatarFileId`).
+
+  Errors: `401 UNAUTHORIZED`, `401 EXPIRED_TOKEN` (run **auth / Refresh session**), `404 NOT_FOUND`.

@@ -1,0 +1,20 @@
+info:
+  name: users
+  type: folder
+  seq: 3
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # Users
+
+    The signed-in user's profile and business settings, from the 02 Authentication TRD (`docs/features/02-authentication/trd.md`). Every route is `/me`: the user comes from the token, never from an id.
+
+    **Typical run:** Sign in → Get profile → Update profile → Get business profile → Update business profile.
+
+    **Avatar and logo.** Upload the image with the **files** requests first: set `uploadPurpose` to `avatar` (or `logo`) in **Create upload** → Vars, run the flow until **Get file** says `ready`, then run **Set avatar** (or **Set logo**). They send the saved `fileId`. An attached file can't be deleted with **Delete file**; send `null` to detach it.
+
+    Variables these requests read: `authName`, `authTimezone`, `authEmail`, `fileId`.
+  type: text/markdown

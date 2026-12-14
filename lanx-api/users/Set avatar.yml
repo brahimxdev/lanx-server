@@ -1,0 +1,56 @@
+info:
+  name: Set avatar
+  type: http
+  seq: 3
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/me"
+  body:
+    type: json
+    data: |-
+      {
+        "avatarFileId": "{{fileId}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getEnvVar("fileId")) {
+          throw new Error('No fileId saved. Upload an image with purpose "avatar" in the files folder first.');
+        }
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        console.log(`Avatar set: ${res.getBody().avatarUrl}`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("attaches the uploaded file", () => {
+          expect(body.avatarFileId).to.equal(bru.getEnvVar("fileId"));
+          expect(body.avatarUrl).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Set avatar
+
+  `PATCH /me` (owner) with `avatarFileId`. Attaches the saved `fileId` as the avatar and releases the previous one. The file must be an `avatar` upload in `ready` status (see the folder docs).
+
+  To remove the avatar, change the body to `{ "avatarFileId": null }`. Sending the current id again changes nothing.
+
+  Errors: `404 NOT_FOUND` (unknown file or another owner's), `409 FILE_NOT_READY`, `409 FILE_ALREADY_ATTACHED`, `422 FILE_PURPOSE_MISMATCH` (not an `avatar` upload), `422 VALIDATION_FAILED`.

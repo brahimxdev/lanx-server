@@ -1,0 +1,55 @@
+info:
+  name: Complete upload
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{baseUrl}}/files/:fileId/complete"
+  params:
+    - name: fileId
+      value: "{{fileId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getEnvVar("fileId")) {
+          throw new Error('No fileId saved. Run "Create upload" first.');
+        }
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const file = res.getBody();
+        console.log(`Upload ${file.id} completed; status is ${file.status}. Poll "Get file" until it's ready.`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns the completed file", () => {
+          expect(body.id).to.equal(bru.getEnvVar("fileId"));
+          expect(body.status).to.be.oneOf(["processing", "ready", "rejected"]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Complete upload
+
+  `POST /files/:fileId/complete` (owner). Run it after **Upload to storage**. The API checks the bytes are in storage and match what **Create upload** declared, then moves the file to `processing`.
+
+  Running it again on a file that is already complete returns the file unchanged. The pre-request script stops the request if no `fileId` is saved.
+
+  Errors: `404 NOT_FOUND`, `409 FILE_UPLOAD_MISSING` (nothing uploaded yet), `409 FILE_INVALID_STATE`, `410 FILE_UPLOAD_EXPIRED` (start a new upload), `422 FILE_UPLOAD_MISMATCH` (size or type differs; the file is rejected), `429`.

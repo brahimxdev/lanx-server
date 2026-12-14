@@ -1,0 +1,47 @@
+info:
+  name: Update profile
+  type: http
+  seq: 2
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/me"
+  body:
+    type: json
+    data: |-
+      {
+        "name": "{{authName}}",
+        "timezone": "{{authTimezone}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("saves the name and timezone", () => {
+          expect(body.name).to.equal(bru.getEnvVar("authName"));
+          expect(body.timezone).to.equal(bru.getEnvVar("authTimezone"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update profile
+
+  `PATCH /me` (owner). Changes `name` (1 to 100 characters) and `timezone` (an IANA name such as `Africa/Lagos`). Send only the fields to change; an empty body is refused. Unknown fields are refused too.
+
+  To change the avatar, use **Set avatar**.
+
+  Errors: `422 VALIDATION_FAILED` (empty body, unknown timezone, unknown field).

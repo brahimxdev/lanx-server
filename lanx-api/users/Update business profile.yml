@@ -1,0 +1,58 @@
+info:
+  name: Update business profile
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/me/business"
+  body:
+    type: json
+    data: |-
+      {
+        "businessName": "Lanx Studio",
+        "legalName": "Lanx Studio Ltd",
+        "taxId": "12345678-0001",
+        "addressLine1": "1 Example Street",
+        "addressLine2": null,
+        "city": "Lagos",
+        "region": "Lagos",
+        "postalCode": "100001",
+        "country": "NG",
+        "phone": "+234 800 000 0000",
+        "website": "https://example.com"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("saves the business profile", () => {
+          expect(body.businessName).to.equal("Lanx Studio");
+          expect(body.updatedAt).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update business profile
+
+  `PATCH /me/business` (owner). Creates the profile on first use, then updates it. Edit the sample values in the body.
+
+  A missing field stays unchanged, `null` clears it, and `""` is saved as `null`. `country` is an uppercase ISO 3166-1 alpha-2 code (`NG`, not `ng`). `website` must be `http` or `https`. Unknown fields are refused.
+
+  To change the logo, use **Set logo**.
+
+  Errors: `422 VALIDATION_FAILED` (lowercase country, bad URL, too long, unknown field).

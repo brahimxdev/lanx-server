@@ -1,0 +1,56 @@
+info:
+  name: Set logo
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/me/business"
+  body:
+    type: json
+    data: |-
+      {
+        "logoFileId": "{{fileId}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getEnvVar("fileId")) {
+          throw new Error('No fileId saved. Upload an image with purpose "logo" in the files folder first.');
+        }
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        console.log(`Logo set: ${res.getBody().logoUrl}`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("attaches the uploaded file", () => {
+          expect(body.logoFileId).to.equal(bru.getEnvVar("fileId"));
+          expect(body.logoUrl).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Set logo
+
+  `PATCH /me/business` (owner) with `logoFileId`. Attaches the saved `fileId` as the business logo and releases the previous one. The file must be a `logo` upload in `ready` status (see the folder docs).
+
+  To remove the logo, change the body to `{ "logoFileId": null }`.
+
+  Errors: `404 NOT_FOUND` (unknown file or another owner's), `409 FILE_NOT_READY`, `409 FILE_ALREADY_ATTACHED`, `422 FILE_PURPOSE_MISMATCH` (not a `logo` upload), `422 VALIDATION_FAILED`.
