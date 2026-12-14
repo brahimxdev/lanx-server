@@ -19,6 +19,35 @@ request:
     type: bearer
     token: "{{accessToken}}"
   scripts:
+    - type: before-request
+      code: |-
+        // Auto-refresh: before an owner request, if the access token expires within 30s,
+        // run auth / Refresh session (it uses the refreshToken cookie from Sign in).
+        const isOwnerRoute = req.getAuthMode() === "inherit";
+        const isRefresh = req.getUrl().endsWith("/auth/refresh");
+        const token = bru.getEnvVar("accessToken");
+
+        const expiresAt = (jwt) => {
+          try {
+            const part = jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+            const json = typeof atob === "function" ? atob(part) : Buffer.from(part, "base64").toString();
+            return JSON.parse(json).exp * 1000;
+          } catch {
+            return 0;
+          }
+        };
+
+        if (isOwnerRoute && !isRefresh && token && expiresAt(token) - Date.now() < 30_000) {
+          const res = await bru.runRequest("auth/Refresh session");
+          const fresh = res?.status === 200 ? res.data?.accessToken : undefined;
+          if (fresh) {
+            bru.setEnvVar("accessToken", fresh);
+            req.setHeader("Authorization", `Bearer ${fresh}`);
+            console.log("Access token expired; refreshed it automatically.");
+          } else {
+            console.warn(`Auto-refresh failed (${res?.status}). Run auth / Sign in again.`);
+          }
+        }
     - type: after-response
       code: |-
         // Log problem+json errors in one readable line for every request.
@@ -28,24 +57,25 @@ request:
           const code = body.code ?? body.title ?? "";
           console.warn(`${req.getMethod()} ${req.getUrl()} -> ${status} ${code}`, body.detail ?? body);
         }
-bundled: false
-extensions:
-  bruno:
-    ignore:
-      - node_modules
-      - .git
+
 docs:
   content: |-
     # lanx-api
 
     Requests for the Lanx backend (`/api/v1`). Pick the **local** environment.
 
-    - **auth**: sign-up, sign-in, sessions, email verification, passwords, OIDC. Run **Sign in** first; it saves `accessToken`.
+    - **auth**: sign-up, sign-in, sessions, email verification, passwords, OIDC. Run **Sign in** first; it saves `accessToken`. For a ready-made verified account, run **Sign in as dev user** (seeded by `npm run db:seed:dev`).
     - **files**: the direct-to-storage upload flow, in order.
     - **users**: the signed-in user's profile (`/me`) and business settings (`/me/business`), including avatar and logo.
     - **clients**: the owner's clients: create, list and search, get, update, archive and restore. **Create client** saves `clientId`.
 
-    Owner routes inherit `Authorization: Bearer {{accessToken}}` from here. Public routes and the presigned storage upload send no auth. The access token lasts 15 minutes; on `401 EXPIRED_TOKEN`, run **auth / Refresh session**.
+    Owner routes inherit `Authorization: Bearer {{accessToken}}` from here. Public routes and the presigned storage upload send no auth. The access token lasts 15 minutes. Before each owner request, a collection script checks it: if it expires within 30 seconds, it runs **auth / Refresh session** first, which uses the `refreshToken` cookie (30 days) and saves a new `accessToken`. Sign in again only when that refresh fails (cookie expired, reused or cleared).
 
     Every error response is logged to the console with its status and code.
   type: text/markdown
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

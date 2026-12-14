@@ -251,7 +251,7 @@ describe("List and search clients", () => {
 
   // §9 rows 22, 26
   describe("search", () => {
-    const contact = { firstName: "Pat", lastName: "Doe", email: "pat@example.test" };
+    const contact = { firstName: "Pat", lastName: "Doe" };
     const names = (res: request.Response) =>
       res.body.data.map((c: { displayName: string }) => c.displayName).sort();
 

@@ -14,7 +14,7 @@ const clientFields = {
   companyName: optionalText(200),
   firstName: optionalText(100),
   lastName: optionalText(100),
-  email: z.email().max(254).nullable().optional(),
+  email: z.email().max(254).optional(),
   phone: optionalText(40),
   addressLine1: optionalText(200),
   addressLine2: optionalText(200),
@@ -35,7 +35,7 @@ export const clientResponseSchema = z.object({
   lastName: z.string().nullable(),
   /** The company, else the person's full name: what lists show and `sort=name` orders by. */
   displayName: z.string(),
-  email: z.email().nullable(),
+  email: z.email(),
   phone: z.string().nullable(),
   addressLine1: z.string().nullable(),
   addressLine2: z.string().nullable(),
@@ -56,7 +56,7 @@ export const CLIENT_NAME_REQUIRED = "Set companyName or firstName";
 
 /** `POST /clients` (TRD §6). A company, a person, or both: `companyName` or `firstName`. */
 export const createClientRequestSchema = z
-  .strictObject(clientFields)
+  .strictObject({ ...clientFields, email: z.email().max(254) })
   .refine((body) => Boolean(body.companyName || body.firstName), {
     message: CLIENT_NAME_REQUIRED,
     path: ["companyName"],

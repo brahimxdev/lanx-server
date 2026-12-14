@@ -47,7 +47,7 @@ export class ClientsService {
 
   async create(ownerId: string, body: CreateClientRequest): Promise<ClientRow> {
     return this.db.transaction((tx) =>
-      this.clientsRepository.insert(tx, { ...toClientPatch(body), ownerId }),
+      this.clientsRepository.insert(tx, { ...toClientPatch(body), email: body.email, ownerId }),
     );
   }
 

@@ -1,0 +1,89 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "beb8ef68-52b8-494c-b73a-cb07736583d8",
+  "prevIds": [
+    "bbe20fb0-37a6-4113-8194-376e710dd4a4"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "clients",
+        "email"
+      ],
+      "writes": [
+        "s|colprop|public.clients.email.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.clients",
+        "n|sch|public",
+        "n|col|public.clients.email"
+      ],
+      "sqlHash": "4a6b69103261c5f1"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "clients",
+        "clients_owner_email_key"
+      ],
+      "writes": [
+        "s|idx|public.clients_owner_email_key",
+        "n|idx|public.clients_owner_email_key",
+        "e|idx|public.clients_owner_email_key",
+        "n|rel|public.clients_owner_email_key"
+      ],
+      "reads": [
+        "n|tbl|public.clients",
+        "n|sch|public",
+        "n|col|public.clients.owner_id",
+        "n|col|public.clients.email"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "clients",
+        "name": "clients_owner_email_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "owner_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "email",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"archived_at\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"clients\",\"email\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}

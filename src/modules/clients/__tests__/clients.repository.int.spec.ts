@@ -62,7 +62,7 @@ describe("ClientsRepository", () => {
         ownerId: ownerA.id,
         status: "active",
         companyName: "Acme Ltd",
-        email: "ada@acme.example",
+        email: expect.stringMatching(/@acme\.example$/),
         country: "NG",
         archivedAt: null,
       });
@@ -70,25 +70,51 @@ describe("ClientsRepository", () => {
     });
 
     it("needs only a company name, or only a first name", async () => {
-      const company = await repository.insert(db, { ownerId: ownerA.id, companyName: "Solo" });
+      const company = await repository.insert(db, {
+        ownerId: ownerA.id,
+        companyName: "Solo",
+        email: "solo@example.test",
+      });
       expect(company).toMatchObject({
         companyName: "Solo",
         firstName: null,
         lastName: null,
         displayName: "Solo",
-        email: null,
+        email: "solo@example.test",
         notes: null,
       });
 
-      const person = await repository.insert(db, { ownerId: ownerA.id, firstName: "Ada" });
+      const person = await repository.insert(db, {
+        ownerId: ownerA.id,
+        firstName: "Ada",
+        email: "ada@example.test",
+      });
       expect(person).toMatchObject({ companyName: null, firstName: "Ada", displayName: "Ada" });
     });
 
     it("refuses a client without a company name or a first name", async () => {
       await expectConstraintViolation(
-        repository.insert(db, { ownerId: ownerA.id, lastName: "Obi" }),
+        repository.insert(db, { ownerId: ownerA.id, lastName: "Obi", email: "obi@example.test" }),
         "clients_name_required_check",
       );
+    });
+
+    it("refuses a second unarchived client with the same email for one owner, any case", async () => {
+      await repository.insert(db, buildClient(ownerA.id, { email: "billing@acme.example" }));
+
+      const err = await repository
+        .insert(db, buildClient(ownerA.id, { email: "BILLING@acme.example" }))
+        .catch((error: unknown) => error);
+      expect(getPgError(err)).toMatchObject({
+        code: PgErrorCode.UniqueViolation,
+        constraint: "clients_owner_email_key",
+      });
+    });
+
+    it("lets another owner, or an archived client's email, be reused", async () => {
+      await insertArchivedClient(db, ownerA.id, { email: "billing@acme.example" });
+      await repository.insert(db, buildClient(ownerA.id, { email: "billing@acme.example" }));
+      await repository.insert(db, buildClient(ownerB.id, { email: "billing@acme.example" }));
     });
 
     it("refuses an owner that doesn't exist", async () => {

@@ -69,12 +69,25 @@ describe("Update clients", () => {
   };
 
   describe("PATCH semantics", () => {
+    it("answers 409 ALREADY_EXISTS for an email another active client of the owner has", async () => {
+      const other = await insertClient(db, ownerA.id, { email: "taken@acme.example" });
+      const client = await insertClient(db, ownerA.id);
+
+      expectProblem(
+        await patchClient(client.id, { email: "TAKEN@acme.example" }),
+        "ALREADY_EXISTS",
+        409,
+      );
+      expect((await reload(client)).email).toBe(client.email);
+      expect(other.email).toBe("taken@acme.example");
+    });
+
     it("changes only the fields sent: missing stays, null clears, empty string → null", async () => {
       const client = await insertClient(db, ownerA.id);
 
       const res = await patchClient(client.id, {
         companyName: "Acme Holdings",
-        email: null,
+        phone: null,
         city: "",
         notes: "  Pays on the 15th.  ",
       });
@@ -83,13 +96,13 @@ describe("Update clients", () => {
       const after = await reload(client);
       expect(after).toMatchObject({
         companyName: "Acme Holdings",
-        email: null,
+        phone: null,
         city: null,
         notes: "Pays on the 15th.",
         // untouched
         firstName: client.firstName,
         lastName: client.lastName,
-        phone: client.phone,
+        email: client.email,
         addressLine1: client.addressLine1,
         region: client.region,
         postalCode: client.postalCode,
@@ -161,6 +174,8 @@ describe("Update clients", () => {
       ["a lowercase country", { country: "gb" }],
       ["a country that is not an ISO code", { country: "UK" }],
       ["a bad email", { email: "nope" }],
+      ["a null email", { email: null }],
+      ["an empty email", { email: "" }],
       ["a 201-character company name", { companyName: "a".repeat(201) }],
       ["a 101-character first name", { firstName: "a".repeat(101) }],
       ["an unknown field", { website: "https://acme.example" }],

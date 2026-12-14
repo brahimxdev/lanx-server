@@ -19,6 +19,7 @@
     "start:worker:prod": "node dist/worker",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/core/database/migrate.ts",
+    "db:seed:dev": "tsx src/core/database/seed-dev.ts",
     "db:migrate:prod": "node dist/core/database/migrate.js",
     "db:check": "drizzle-kit check",
     "db:studio": "drizzle-kit studio",

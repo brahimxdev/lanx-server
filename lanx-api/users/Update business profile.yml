@@ -18,10 +18,10 @@ http:
         "city": "Lagos",
         "region": "Lagos",
         "postalCode": "100001",
-        "country": "NG",
+        "country": "US",
         "phone": "+234 800 000 0000",
         "website": "https://example.com",
-        "profession": "web_developer",
+        "profession": "backend_developer",
         "professionOther": null
       }
   auth: inherit

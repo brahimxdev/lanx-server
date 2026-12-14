@@ -60,14 +60,14 @@ describe("toClientResponse", () => {
   it("maps an archived client's archivedAt and keeps null fields null", () => {
     const archivedAt = new Date("2026-12-14T11:30:00.000Z");
     const response = toClientResponse(
-      row({ status: "archived", archivedAt, lastName: null, email: null, notes: null }),
+      row({ status: "archived", archivedAt, lastName: null, phone: null, notes: null }),
     );
 
     expect(response).toMatchObject({
       status: "archived",
       archivedAt: "2026-12-14T11:30:00.000Z",
       lastName: null,
-      email: null,
+      phone: null,
       notes: null,
     });
   });
@@ -83,7 +83,7 @@ describe("toClientPatch", () => {
   });
 
   it("keeps an explicit null, which clears the column", () => {
-    expect(toClientPatch({ email: null, notes: null })).toEqual({ email: null, notes: null });
+    expect(toClientPatch({ phone: null, notes: null })).toEqual({ phone: null, notes: null });
   });
 
   it("leaves missing and undefined keys out, so they stay unchanged", () => {

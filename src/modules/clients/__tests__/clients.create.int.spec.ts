@@ -23,7 +23,6 @@ import { ClientsModule } from "../clients.module.js";
 import { clients } from "../clients.tables.js";
 
 const EMPTY_FIELDS = {
-  email: null,
   phone: null,
   addressLine1: null,
   addressLine2: null,
@@ -103,7 +102,7 @@ describe("Create and get clients", () => {
 
   describe("POST /clients", () => {
     it("creates an active client from a company name alone, every optional field null", async () => {
-      const res = await createClient({ companyName: "Acme" });
+      const res = await createClient({ companyName: "Acme", email: "acme@example.test" });
 
       expect(res.status).toBe(201);
       expect(res.body).toEqual({
@@ -113,6 +112,7 @@ describe("Create and get clients", () => {
         firstName: null,
         lastName: null,
         displayName: "Acme",
+        email: "acme@example.test",
         ...EMPTY_FIELDS,
         archivedAt: null,
         createdAt: expect.any(String),
@@ -132,7 +132,7 @@ describe("Create and get clients", () => {
         "Acme",
       ],
     ])("creates a client from %s, displayed as %j", async (_label, body, displayName) => {
-      const res = await createClient(body);
+      const res = await createClient({ ...body, email: "ada@example.test" });
 
       expect(res.status).toBe(201);
       expect(res.body).toMatchObject({ companyName: null, lastName: null, ...body, displayName });
@@ -157,6 +157,7 @@ describe("Create and get clients", () => {
     it("trims text and stores empty strings as null", async () => {
       const created = await createClient({
         companyName: "  Acme  ",
+        email: "acme@example.test",
         firstName: "",
         lastName: "   ",
         phone: "   ",
@@ -186,20 +187,40 @@ describe("Create and get clients", () => {
 
     // §9 row 1
     it.each([
-      ["a lowercase country", { companyName: "Acme", country: "ng" }],
-      ["a country that is not an ISO code", { companyName: "Acme", country: "ZZ" }],
+      ["a lowercase country", { companyName: "Acme", country: "ng", email: "a@example.test" }],
+      [
+        "a country that is not an ISO code",
+        { companyName: "Acme", country: "ZZ", email: "a@example.test" },
+      ],
       ["a bad email", { companyName: "Acme", email: "not-an-email" }],
-      ["a 201-character company name", { companyName: "a".repeat(201) }],
-      ["a 101-character first name", { firstName: "a".repeat(101) }],
-      ["a 101-character last name", { firstName: "Ada", lastName: "a".repeat(101) }],
+      ["a 201-character company name", { companyName: "a".repeat(201), email: "a@example.test" }],
+      ["a 101-character first name", { firstName: "a".repeat(101), email: "a@example.test" }],
+      [
+        "a 101-character last name",
+        { firstName: "Ada", lastName: "a".repeat(101), email: "a@example.test" },
+      ],
       ["neither company nor first name", { lastName: "Obi", email: "obi@example.test" }],
-      ["a blank company and first name", { companyName: "   ", firstName: "" }],
+      [
+        "a blank company and first name",
+        { companyName: "   ", firstName: "", email: "a@example.test" },
+      ],
+      ["no email", { companyName: "Acme" }],
+      ["a null email", { companyName: "Acme", email: null }],
       ["an empty body", {}],
-      ["the old name field", { name: "Acme" }],
-      ["the old contactName field", { companyName: "Acme", contactName: "Ada" }],
-      ["an unknown field", { companyName: "Acme", website: "https://acme.example" }],
-      ["a status", { companyName: "Acme", status: "archived" }],
-      ["an overlong note", { companyName: "Acme", notes: "n".repeat(5001) }],
+      ["the old name field", { name: "Acme", email: "a@example.test" }],
+      [
+        "the old contactName field",
+        { companyName: "Acme", contactName: "Ada", email: "a@example.test" },
+      ],
+      [
+        "an unknown field",
+        { companyName: "Acme", website: "https://acme.example", email: "a@example.test" },
+      ],
+      ["a status", { companyName: "Acme", status: "archived", email: "a@example.test" }],
+      [
+        "an overlong note",
+        { companyName: "Acme", notes: "n".repeat(5001), email: "a@example.test" },
+      ],
     ])("refuses %s: 422 VALIDATION_FAILED with errors[]", async (_label, body) => {
       const res = await createClient(body);
 
@@ -248,11 +269,25 @@ describe("Create and get clients", () => {
     // §9 row 7
     it("creates two clients for two requests without a key", async () => {
       const first = await createClient(FULL_BODY);
-      const second = await createClient(FULL_BODY);
+      const second = await createClient({ ...FULL_BODY, email: "billing@acme.example" });
 
       expect([first.status, second.status]).toEqual([201, 201]);
       expect(second.body.id).not.toBe(first.body.id);
       expect(await clientRowsOf(ownerA.id)).toHaveLength(2);
+    });
+
+    it("answers 409 ALREADY_EXISTS for an email another active client of the owner has", async () => {
+      expect((await createClient(FULL_BODY)).status).toBe(201);
+
+      const res = await createClient({ ...FULL_BODY, email: "ADA@acme.example" });
+
+      expectProblem(res, "ALREADY_EXISTS", 409);
+      expect(await clientRowsOf(ownerA.id)).toHaveLength(1);
+    });
+
+    it("lets another owner use the same email", async () => {
+      expect((await createClient(FULL_BODY)).status).toBe(201);
+      expect((await createClient(FULL_BODY, { as: tokenB })).status).toBe(201);
     });
   });
 
@@ -309,7 +344,7 @@ describe("Create and get clients", () => {
       const patch = document.paths["/clients/{id}"].patch;
 
       const createBody = schemaOf(create.requestBody.content);
-      expect(createBody).not.toHaveProperty("required");
+      expect(createBody).toHaveProperty("required", ["email"]);
       expect(createBody).toHaveProperty("properties.companyName");
       expect(createBody).toHaveProperty("properties.firstName");
       expect(createBody).toHaveProperty("properties.country");

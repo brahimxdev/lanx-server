@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { DbExecutor } from "@/core/database/database.types.js";
 import type { NewClient } from "@/modules/clients/clients.repository.js";
 import { type ClientRow, clients, type NewClientRow } from "@/modules/clients/clients.tables.js";
@@ -7,7 +8,7 @@ export const buildClient = (ownerId: string, overrides: Partial<NewClient> = {})
   companyName: "Acme Ltd",
   firstName: "Ada",
   lastName: "Obi",
-  email: "ada@acme.example",
+  email: `ada-${randomUUID()}@acme.example`,
   phone: "+234 801 234 5678",
   addressLine1: "12 Marina Road",
   addressLine2: null,

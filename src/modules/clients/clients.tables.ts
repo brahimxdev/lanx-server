@@ -1,5 +1,15 @@
 import { type SQL, sql } from "drizzle-orm";
-import { char, check, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  char,
+  check,
+  index,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { citext, maxLength } from "@/core/database/column-types.js";
 import { users } from "@/modules/users/users.tables.js";
 import { CLIENT_STATUSES } from "./domain/client-status.js";
@@ -18,22 +28,16 @@ export const clients = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     status: clientStatusEnum("status").notNull().default("active"),
-    /** A company, a person, or both: `company_name` or `first_name` is set (the name check). */
     companyName: text("company_name"),
     firstName: text("first_name"),
     lastName: text("last_name"),
-    /**
-     * What lists show and sort by: the company, else the person's full name. The last `''` never
-     * shows (the name check refuses a row with neither name); it keeps the column non-null, so
-     * Postgres reports that check rather than a NOT NULL violation, which it tests first.
-     */
     displayName: text("display_name")
       .notNull()
       .generatedAlwaysAs(
         (): SQL =>
           sql`COALESCE(${clients.companyName}, ${clients.firstName} || COALESCE(' ' || ${clients.lastName}, ''), '')`,
       ),
-    email: citext("email"),
+    email: citext("email").notNull(),
     phone: text("phone"),
     addressLine1: text("address_line1"),
     addressLine2: text("address_line2"),
@@ -42,7 +46,6 @@ export const clients = pgTable(
     postalCode: text("postal_code"),
     country: char("country", { length: 2 }),
     taxId: text("tax_id"),
-    /** Private: never on a public DTO, PDF or email. */
     notes: text("notes"),
     archivedAt: timestamptz("archived_at"),
     createdAt: timestamptz("created_at").notNull().defaultNow(),
@@ -54,6 +57,9 @@ export const clients = pgTable(
   (t) => [
     index("clients_owner_id_idx").on(t.ownerId, t.id),
     index("clients_owner_display_name_idx").on(t.ownerId, sql`lower(${t.displayName})`, t.id),
+    uniqueIndex("clients_owner_email_key")
+      .on(t.ownerId, t.email)
+      .where(sql`${t.archivedAt} IS NULL`),
     check(
       "clients_name_required_check",
       sql`${t.companyName} IS NOT NULL OR ${t.firstName} IS NOT NULL`,

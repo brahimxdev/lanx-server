@@ -18,11 +18,11 @@ variables:
   - name: downloadUrl
     value: ""
   - name: clientId
-    value: 01a274e6-f35b-7d5e-8dec-35de4bcb255b
+    value: 01a2757e-6eca-7e88-b436-74af700d5f5b
   - name: clientsNextCursor
     value: ""
   - name: accessToken
-    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6InhjRnRhakZMVF9waXp5dC1pTGhBdkEiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NGUyLTE4ZTEtN2UyYS1iZmMyLWQzZDNhNjIyMWZiZiIsImlhdCI6MTc5NzI2MDkwNCwiZXhwIjoxNzk3MjYxODA0fQ.jrCpbY2PnTjkLpGw09ztfmusaMCrUCXDCKU4CGJ2MVQ
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6IlIyZ2w2TFFfbENyNzRFMWpaZXJibEEiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NTdhLTQ1ZmMtN2U1OS1iZjc2LTgyZTFjNTdiNmVlZCIsImlhdCI6MTc5NzI2NzUyNiwiZXhwIjoxNzk3MjY4NDI2fQ.Jq21b7JkZnFooJHqj1X1IQ_8_ry_bkJJyH9p6ByL2E8
   - name: authFirstName
     value: Ibrahim
   - name: authLastName
@@ -31,6 +31,11 @@ variables:
     value: ibrahimyusuf1304@gmail.com
   - name: authPassword
     value: local-dev-password
+  - name: devEmail
+    value: dev@lanx.test
+    description: The seeded verified dev user (npm run db:seed:dev).
+  - name: devPassword
+    value: DevPassword123!
   - name: newPassword
     value: local-dev-password-2
   - name: authTimezone
