@@ -18,6 +18,7 @@ import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
 import { AuthModule } from "./modules/auth/auth.module.js";
 import { ClientsModule } from "./modules/clients/clients.module.js";
+import { ProposalsModule } from "./modules/proposals/proposals.module.js";
 import { FilesModule } from "./modules/files/files.module.js";
 import { UsersModule } from "./modules/users/users.module.js";
 
@@ -48,6 +49,7 @@ import { UsersModule } from "./modules/users/users.module.js";
     FilesModule,
     UsersModule,
     ClientsModule,
+    ProposalsModule,
   ],
 })
 export class AppModule {}

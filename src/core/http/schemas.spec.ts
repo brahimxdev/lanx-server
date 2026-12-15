@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { MAX_MINOR_AMOUNT } from "../money/money.js";
-import { minorAmount, quantity } from "./schemas.js";
+import { isoDate, minorAmount, quantity } from "./schemas.js";
 
 describe("minorAmount", () => {
   it.each([0, 1, 204_250, MAX_MINOR_AMOUNT])("accepts %s", (value) => {
@@ -34,5 +34,33 @@ describe("quantity", () => {
       minimum: 0,
       maximum: MAX_MINOR_AMOUNT,
     });
+  });
+});
+
+describe("isoDate", () => {
+  it.each(["2027-03-14", "2028-02-29", "2000-02-29", "0001-01-01", "9999-12-31"])(
+    "accepts %s",
+    (value) => {
+      expect(isoDate.safeParse(value).success).toBe(true);
+    },
+  );
+
+  it.each([
+    "2027-02-29",
+    "1900-02-29",
+    "2027-04-31",
+    "2027-13-01",
+    "2027-00-10",
+    "2027-3-14",
+    "2027-03-14T00:00:00Z",
+    " 2027-03-14",
+    "0000-01-01",
+    20270314,
+  ])("rejects %s", (value) => {
+    expect(isoDate.safeParse(value).success).toBe(false);
+  });
+
+  it("converts to JSON Schema for OpenAPI", () => {
+    expect(z.toJSONSchema(isoDate)).toMatchObject({ type: "string" });
   });
 });

@@ -30,6 +30,7 @@ export { type FieldError, createValidationPipe, validationExceptionFactory } fro
 export {
   countryCode,
   currencyCode,
+  isoDate,
   minorAmount,
   professionCode,
   quantity,

@@ -25,3 +25,8 @@ export const quantity = z
   .multipleOf(0.001)
   // multipleOf tolerates float noise like 0.1 + 0.2; parseQuantity does not.
   .refine(isValidQuantity, "At most 3 decimals");
+
+// Postgres has no year 0, so 0000-01-01 would pass Zod and fail the insert.
+export const isoDate = z.iso
+  .date({ error: "Date as YYYY-MM-DD" })
+  .regex(/^(?!0000)/, "Year 0001 or later");
