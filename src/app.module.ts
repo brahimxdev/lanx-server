@@ -11,6 +11,8 @@ import { IdempotencyCoreModule } from "./core/idempotency/index.js";
 import { OutboxCoreModule } from "./core/outbox/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { PublicLinksModule } from "./core/public-links/index.js";
+import { NumberingModule } from "./core/numbering/index.js";
+import { ActivityModule } from "./core/activity/index.js";
 import { ReferenceModule } from "./core/reference/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
 import { TimeModule } from "./core/time/index.js";
@@ -26,6 +28,8 @@ import { UsersModule } from "./modules/users/users.module.js";
     observeModule("lanx-api"),
     TimeModule,
     PublicLinksModule,
+    NumberingModule,
+    ActivityModule,
     HttpCoreModule,
     // The authentication guard must run before the throttler's: its `user` set reads
     // `request.user`. Global guards run in import order (TRD §9 row 28).

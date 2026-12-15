@@ -5,6 +5,8 @@ import { AppCacheModule } from "./core/cache/cache.module.js";
 import { IdempotencyCoreModule } from "./core/idempotency/index.js";
 import { OutboxCoreModule } from "./core/outbox/index.js";
 import { PublicLinksModule } from "./core/public-links/index.js";
+import { NumberingModule } from "./core/numbering/index.js";
+import { ActivityModule } from "./core/activity/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
@@ -24,6 +26,8 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
     observeModule("lanx-worker"),
     TimeModule,
     PublicLinksModule,
+    NumberingModule,
+    ActivityModule,
     DatabaseModule.forRoot("worker"),
     AppCacheModule.forRoot("worker"),
     QueueCoreModule.forRoot("worker"),

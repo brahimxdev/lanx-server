@@ -4,3 +4,5 @@ export * from "@/modules/users/users.tables.js";
 export * from "@/core/idempotency/idempotency.tables.js";
 export * from "@/modules/auth/auth.tables.js";
 export * from "@/modules/clients/clients.tables.js";
+export * from "@/core/numbering/numbering.tables.js";
+export * from "@/core/activity/activity.tables.js";

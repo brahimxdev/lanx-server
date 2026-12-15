@@ -33,8 +33,10 @@ const tableNames = (url: string, schema = "public") =>
   });
 
 const APP_TABLES = [
+  "activity_events",
   "business_profiles",
   "clients",
+  "document_sequences",
   "email_tokens",
   "files",
   "idempotency_keys",
