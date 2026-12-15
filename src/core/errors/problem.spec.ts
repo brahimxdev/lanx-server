@@ -50,6 +50,19 @@ describe("toProblem", () => {
     expect(log).toBe(false);
   });
 
+  it("maps PUBLIC_LINK_INACTIVE to 410", () => {
+    const { problem, log } = toProblem(new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE));
+    expect(problem).toEqual({
+      success: false,
+      type: "https://docs.lanx.app/errors/public-link-inactive",
+      errorCode: "PUBLIC_LINK_INACTIVE",
+      title: "Link no longer active",
+      statusCode: 410,
+      detail: "This link has been revoked or has expired.",
+    });
+    expect(log).toBe(false);
+  });
+
   it("uses the detail and extensions given at the throw site", () => {
     const { problem } = toProblem(
       new AppException(PlatformErrors.NOT_FOUND, {

@@ -95,6 +95,11 @@ export const PlatformErrors = defineErrors({
     title: "Conflict",
     detail: "The request conflicts with the current state of the resource.",
   },
+  PUBLIC_LINK_INACTIVE: {
+    status: 410,
+    title: "Link no longer active",
+    detail: "This link has been revoked or has expired.",
+  },
 });
 
 const ERROR_BY_STATUS: Readonly<Record<number, DefinedError>> = {
@@ -104,6 +109,7 @@ const ERROR_BY_STATUS: Readonly<Record<number, DefinedError>> = {
   404: PlatformErrors.NOT_FOUND,
   405: PlatformErrors.METHOD_NOT_ALLOWED,
   409: PlatformErrors.CONFLICT,
+  410: PlatformErrors.PUBLIC_LINK_INACTIVE,
   413: PlatformErrors.PAYLOAD_TOO_LARGE,
   415: PlatformErrors.UNSUPPORTED_MEDIA_TYPE,
   422: PlatformErrors.VALIDATION_FAILED,

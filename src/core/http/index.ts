@@ -38,6 +38,7 @@ export {
 export { ThrottlingModule } from "./throttler.module.js";
 export {
   AccountThrottle,
+  PublicTokenThrottle,
   THROTTLE_SETS,
   type ThrottleSet,
   accountEmail,

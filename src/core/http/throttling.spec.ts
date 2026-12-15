@@ -1,13 +1,16 @@
+import { createHash } from "node:crypto";
 import type { ExecutionContext } from "@nestjs/common";
 import type { ThrottlerOptions, ThrottlerStorage } from "@nestjs/throttler";
 import { describe, expect, it, vi } from "vitest";
 import {
   AccountThrottle,
+  PublicTokenThrottle,
   THROTTLE_SETS,
   type ThrottledRequest,
   accountEmail,
   accountTracker,
   clientIp,
+  publicTokenTracker,
   throttlerOptions,
   userTracker,
 } from "./throttling.js";
@@ -15,6 +18,9 @@ import {
 class Routes {
   @AccountThrottle()
   signIn() {}
+
+  @PublicTokenThrottle()
+  acceptProposal() {}
 
   createClient() {}
 }
@@ -85,10 +91,18 @@ describe("trackers", () => {
   it("user: the user id", () => {
     expect(userTracker({ user: { id: "u-1", emailVerified: true } })).toBe("u-1");
   });
+
+  it("publicToken: SHA-256 hex of the :token param, never the token itself", () => {
+    const token = "A".repeat(43);
+    const tracker = publicTokenTracker({ params: { token } });
+    expect(tracker).toBe(createHash("sha256").update(token).digest("hex"));
+    expect(tracker).not.toContain(token);
+    expect(publicTokenTracker({ params: { token: "B".repeat(43) } })).not.toBe(tracker);
+  });
 });
 
 describe("throttlerOptions", () => {
-  it("defines the three sets with the TRD §10 limits and no rate-limit headers", () => {
+  it("defines the four sets with the TRD §10 limits and no rate-limit headers", () => {
     const options = throttlerOptions(storage);
     expect(Array.isArray(options)).toBe(false);
     if (Array.isArray(options)) return;
@@ -98,6 +112,7 @@ describe("throttlerOptions", () => {
       { name: "default", limit: 100, ttl: 60_000 },
       { name: "account", limit: 5, ttl: 15 * 60_000 },
       { name: "user", limit: 300, ttl: 60_000 },
+      { name: "publicToken", limit: 10, ttl: 60_000 },
     ]);
     expect(options.throttlers.map(({ name }) => name)).toEqual([...THROTTLE_SETS]);
   });
@@ -125,5 +140,15 @@ describe("throttlerOptions", () => {
     expect(set.getTracker?.({ user: { id: "u-1", emailVerified: true } }, contextFor({}))).toBe(
       "u-1",
     );
+  });
+
+  it("publicToken: applies only to @PublicTokenThrottle() routes with a :token param", async () => {
+    const set = setNamed("publicToken");
+    const accept = handlerOf("acceptProposal");
+    const params = { token: "A".repeat(43) };
+    expect(await set.skipIf?.(contextFor({ params }, accept))).toBe(false);
+    expect(await set.skipIf?.(contextFor({ params: {} }, accept))).toBe(true);
+    expect(await set.skipIf?.(contextFor({}, accept))).toBe(true);
+    expect(await set.skipIf?.(contextFor({ params }))).toBe(true);
   });
 });

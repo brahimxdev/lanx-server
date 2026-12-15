@@ -4,6 +4,7 @@ import { DatabaseModule } from "./core/database/database.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
 import { IdempotencyCoreModule } from "./core/idempotency/index.js";
 import { OutboxCoreModule } from "./core/outbox/index.js";
+import { PublicLinksModule } from "./core/public-links/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
@@ -22,6 +23,7 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
     // First after config: before every BullMQ module, so jobs running at shutdown are reported.
     observeModule("lanx-worker"),
     TimeModule,
+    PublicLinksModule,
     DatabaseModule.forRoot("worker"),
     AppCacheModule.forRoot("worker"),
     QueueCoreModule.forRoot("worker"),

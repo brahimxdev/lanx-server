@@ -5,8 +5,10 @@ import {
   HttpCode,
   type INestApplication,
   Logger,
+  Param,
   Post,
 } from "@nestjs/common";
+import { Public } from "@nestjs/authentication";
 import { NodeAdapter } from "@nestjs/platform-node";
 import { Test } from "@nestjs/testing";
 import { minutes, Throttle } from "@nestjs/throttler";
@@ -16,7 +18,7 @@ import request from "supertest";
 import type { App } from "supertest/types.js";
 import { getContainerRuntimeClient } from "testcontainers";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ErrorsModule } from "@/core/errors/index.js";
+import { AppException, ErrorsModule, PlatformErrors } from "@/core/errors/index.js";
 import {
   connectTestRedis,
   flushTestRedis,
@@ -27,7 +29,7 @@ import { REDIS_IMAGE } from "../../../test/setup/redis.global.js";
 import { TRUSTED_PROXIES } from "./configure-http.js";
 import { RedisThrottlerStorage } from "./redis-throttler-storage.js";
 import { ThrottlingModule } from "./throttler.module.js";
-import { AccountThrottle } from "./throttling.js";
+import { AccountThrottle, PublicTokenThrottle } from "./throttling.js";
 
 const STORAGE_OPTIONS = {
   keyPrefix: TEST_THROTTLE_CONFIG.keyPrefix,
@@ -60,6 +62,20 @@ class ThrottleProbeController {
   @HttpCode(200)
   createClient(@Body() body: unknown) {
     return { received: typeof body };
+  }
+
+  @Post("public/:token/accept")
+  @HttpCode(200)
+  @Public()
+  @PublicTokenThrottle()
+  accept(@Param("token") token: string) {
+    return { length: token.length };
+  }
+
+  @Get("public/:token")
+  @Public()
+  inactive() {
+    throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
   }
 }
 
@@ -256,6 +272,50 @@ describe("ThrottlingModule (HTTP)", () => {
       expect(keys.every((key) => /^lanx:throttle:(default|account):[0-9a-f]{64}$/.test(key))).toBe(
         true,
       );
+    });
+  });
+
+  describe("publicToken set", () => {
+    const TOKEN = "Tk".repeat(21) + "x";
+    const OTHER = "Ot".repeat(21) + "x";
+    let ip = 0;
+    const accept = (token: string) =>
+      request(app.getHttpServer())
+        .post(`/probe/public/${token}/accept`)
+        .set("X-Forwarded-For", `198.51.100.${++ip % 250}`);
+
+    it("answers the 11th request in a minute on one token with 429 and Retry-After", async () => {
+      for (let i = 0; i < 10; i++) expect((await accept(TOKEN)).status).toBe(200);
+
+      const blocked = await accept(TOKEN);
+      expect(blocked.status).toBe(429);
+      expect(blocked.headers["content-type"]).toContain("application/problem+json");
+      expect(blocked.headers["retry-after"]).toBe("60");
+      expect(blocked.body).toMatchObject({ errorCode: "TOO_MANY_REQUESTS", statusCode: 429 });
+
+      expect((await accept(OTHER)).status).toBe(200);
+    });
+
+    it("never stores the token in Redis", async () => {
+      await accept(TOKEN);
+      const keys = await redis.keys("*");
+      expect(keys.some((key) => key.startsWith("lanx:throttle:publicToken:"))).toBe(true);
+      expect(keys.every((key) => !key.includes(TOKEN))).toBe(true);
+      expect(
+        keys.every((key) => /^lanx:throttle:(default|publicToken):[0-9a-f]{64}$/.test(key)),
+      ).toBe(true);
+    });
+  });
+
+  it("renders PUBLIC_LINK_INACTIVE as problem+json 410", async () => {
+    const res = await request(app.getHttpServer()).get("/probe/public/some-token");
+    expect(res.status).toBe(410);
+    expect(res.headers["content-type"]).toContain("application/problem+json");
+    expect(res.body).toMatchObject({
+      success: false,
+      errorCode: "PUBLIC_LINK_INACTIVE",
+      title: "Link no longer active",
+      statusCode: 410,
     });
   });
 
