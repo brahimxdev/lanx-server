@@ -1,4 +1,3 @@
-
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument, PDFName, StandardFonts } from "pdf-lib";
@@ -30,7 +29,8 @@ const pdf = async (text: string): Promise<PDFDocument> => {
 const fixtures: Record<string, () => Promise<Buffer | Uint8Array>> = {
   "photo.jpg": () => noise(600, 400).jpeg({ quality: 80 }).toBuffer(),
   "photo.webp": () => noise(400, 300).webp({ quality: 80 }).toBuffer(),
-  "logo-alpha.png": () => solid(300, 200, 4, { r: 20, g: 120, b: 200, alpha: 0.5 }).png().toBuffer(),
+  "logo-alpha.png": () =>
+    solid(300, 200, 4, { r: 20, g: 120, b: 200, alpha: 0.5 }).png().toBuffer(),
   "receipt.pdf": async () => (await pdf("Fuel receipt: 42.00 USD")).save(),
 
   // A Windows executable's DOS header ("MZ").

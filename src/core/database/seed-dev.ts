@@ -6,7 +6,6 @@ import { dbEnvSchema } from "@/config/database.config.js";
 import { parseEnv } from "@/config/parse-env.js";
 import { businessProfiles, users } from "@/modules/users/users.tables.js";
 
-
 if (process.env.NODE_ENV === "production") {
   console.error("seed-dev refuses to run with NODE_ENV=production");
   process.exit(1);

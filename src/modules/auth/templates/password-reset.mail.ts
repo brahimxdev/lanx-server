@@ -14,7 +14,9 @@ export class PasswordResetMail implements Mailable<PasswordResetMailData> {
         <p>Someone asked to reset the password for your Lanx account.</p>
         <p><a href="${url}">Choose a new password</a></p>
         <p>This link expires in 30 minutes and works once.</p>
-        <p>If you didn't ask for this, you can ignore this email: your password hasn't changed.</p>`,
+        <p>
+          If you didn't ask for this, you can ignore this email: your password hasn't changed.
+        </p>`,
     };
   }
 }

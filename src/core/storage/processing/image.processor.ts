@@ -47,7 +47,9 @@ export const processImage = async (
     return { bytes: data, contentType, width: info.width, height: info.height };
   } catch (error) {
     const reason =
-      error instanceof Error && PIXEL_LIMIT_ERROR.test(error.message) ? "image_too_large" : "corrupt";
+      error instanceof Error && PIXEL_LIMIT_ERROR.test(error.message)
+        ? "image_too_large"
+        : "corrupt";
     throw new ContentRejectedError(reason, { cause: error });
   }
 };

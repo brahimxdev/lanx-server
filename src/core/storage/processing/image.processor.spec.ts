@@ -13,7 +13,9 @@ const rejectionOf = async (promise: Promise<unknown>): Promise<string> => {
 };
 
 const solid = (width: number, height: number) =>
-  sharp({ create: { width, height, channels: 3, background: "#336699" } }).png().toBuffer();
+  sharp({ create: { width, height, channels: 3, background: "#336699" } })
+    .png()
+    .toBuffer();
 
 describe("processImage", () => {
   it("crops an avatar to exactly 512×512 WebP", async () => {

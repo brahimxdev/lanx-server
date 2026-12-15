@@ -108,7 +108,9 @@ describe("HealthController", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       db.execute.mockReturnValue(new Promise(() => undefined));
-      const pending = request(app.getHttpServer()).get("/health/ready").then((res) => res);
+      const pending = request(app.getHttpServer())
+        .get("/health/ready")
+        .then((res) => res);
       await vi.advanceTimersByTimeAsync(1_500);
       const res = await pending;
 

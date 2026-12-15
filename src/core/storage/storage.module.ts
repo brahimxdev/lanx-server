@@ -24,7 +24,10 @@ export const createDisk = (config: StorageConfig, bucket: BucketConfig): S3Disk 
   });
 
 // The api's token can't reach the public bucket, so it only gets the private disk.
-const createDisks = (config: StorageConfig, role: StorageRole): Partial<Record<DiskName, S3Disk>> => ({
+const createDisks = (
+  config: StorageConfig,
+  role: StorageRole,
+): Partial<Record<DiskName, S3Disk>> => ({
   [DISKS.private]: createDisk(config, config.buckets.private),
   ...(role === "worker" && { [DISKS.public]: createDisk(config, config.buckets.public) }),
 });

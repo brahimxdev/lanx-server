@@ -1,8 +1,6 @@
-
 export interface EmailVerificationState {
   emailVerifiedAt: Date | null;
 }
-
 
 export const isEmailVerified = (user: EmailVerificationState): boolean =>
   user.emailVerifiedAt !== null;

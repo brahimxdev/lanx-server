@@ -1,6 +1,5 @@
 import { defineModuleErrors } from "@/core/errors/index.js";
 
-
 export const FilesErrors = defineModuleErrors("FILE", {
   FILE_PURPOSE_NOT_UPLOADABLE: {
     status: 422,

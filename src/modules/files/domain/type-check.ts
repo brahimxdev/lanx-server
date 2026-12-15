@@ -1,6 +1,7 @@
 import type { FileRejectionReason } from "./file-status.js";
 
-export type TypeCheckResult = "ok" | Extract<FileRejectionReason, "type_not_allowed" | "type_mismatch">;
+export type TypeCheckResult =
+  "ok" | Extract<FileRejectionReason, "type_not_allowed" | "type_mismatch">;
 
 const PDF_TYPE = "application/pdf";
 

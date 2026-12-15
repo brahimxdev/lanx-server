@@ -70,8 +70,7 @@ export const throttlerOptions = (storage: ThrottlerStorage): ThrottlerModuleOpti
       limit: 5,
       ttl: minutes(15),
       getTracker: (req) => accountTracker(req),
-      skipIf: (context) =>
-        !isAccountThrottled(context) || accountEmail(requestOf(context)) === "",
+      skipIf: (context) => !isAccountThrottled(context) || accountEmail(requestOf(context)) === "",
     },
     {
       name: "user",

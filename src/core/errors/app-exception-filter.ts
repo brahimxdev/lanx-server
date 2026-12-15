@@ -4,7 +4,6 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { type ProblemDetails, toProblem } from "./problem.js";
 import { assignRequestId } from "@/core/http/request-id.js";
 
-
 @Catch()
 export class AppExceptionFilter implements ExceptionFilter {
   private readonly logger = new Logger(AppExceptionFilter.name);
@@ -46,7 +45,6 @@ export class AppExceptionFilter implements ExceptionFilter {
     httpAdapter.reply(res, body, problem.statusCode);
   }
 }
-
 
 const stackWithCauses = (err: Error): string => {
   let out = err.stack ?? err.message;

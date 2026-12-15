@@ -29,7 +29,13 @@ describe("FILE_PURPOSES", () => {
   ] as const)(
     "%s: %s, %s, types %j, max %d bytes, %s",
     (purpose, visibility, source, allowedTypes, maxBytes, processing) => {
-      expect(getPurpose(purpose)).toEqual({ visibility, source, allowedTypes, maxBytes, processing });
+      expect(getPurpose(purpose)).toEqual({
+        visibility,
+        source,
+        allowedTypes,
+        maxBytes,
+        processing,
+      });
     },
   );
 
@@ -52,7 +58,9 @@ describe("uploadPurposeSchema", () => {
   });
 
   it("lists exactly the purposes with source upload", () => {
-    const fromRegistry = filePurposeSchema.options.filter((p) => FILE_PURPOSES[p].source === "upload");
+    const fromRegistry = filePurposeSchema.options.filter(
+      (p) => FILE_PURPOSES[p].source === "upload",
+    );
     expect([...uploadPurposeSchema.options].sort()).toEqual(fromRegistry.sort());
   });
 

@@ -52,14 +52,23 @@ describe("toProblem", () => {
 
   it("uses the detail and extensions given at the throw site", () => {
     const { problem } = toProblem(
-      new AppException(PlatformErrors.NOT_FOUND, { detail: "Invoice 1 not found.", extensions: { invoiceId: "1" } }),
+      new AppException(PlatformErrors.NOT_FOUND, {
+        detail: "Invoice 1 not found.",
+        extensions: { invoiceId: "1" },
+      }),
     );
-    expect(problem).toMatchObject({ detail: "Invoice 1 not found.", invoiceId: "1", statusCode: 404 });
+    expect(problem).toMatchObject({
+      detail: "Invoice 1 not found.",
+      invoiceId: "1",
+      statusCode: 404,
+    });
   });
 
   it("doesn't let extensions override reserved members", () => {
     const { problem } = toProblem(
-      new AppException(PlatformErrors.FORBIDDEN, { extensions: { statusCode: 200, errorCode: "NOPE" } }),
+      new AppException(PlatformErrors.FORBIDDEN, {
+        extensions: { statusCode: 200, errorCode: "NOPE" },
+      }),
     );
     expect(problem).toMatchObject({ statusCode: 403, errorCode: "FORBIDDEN" });
   });
@@ -168,7 +177,10 @@ describe("toProblem", () => {
     it("lets a service's AppException win over the generic mapping", () => {
       const cause = query(pgError("23505"));
       const { problem } = toProblem(
-        new AppException(PlatformErrors.ALREADY_EXISTS, { detail: "Email already registered.", cause }),
+        new AppException(PlatformErrors.ALREADY_EXISTS, {
+          detail: "Email already registered.",
+          cause,
+        }),
       );
       expect(problem.detail).toBe("Email already registered.");
     });

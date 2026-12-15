@@ -53,6 +53,8 @@ describe("publicUrl", () => {
   });
 
   it("keeps a base path", () => {
-    expect(publicUrl("https://cdn.example.com/lanx/", key)).toBe(`https://cdn.example.com/lanx/${key}`);
+    expect(publicUrl("https://cdn.example.com/lanx/", key)).toBe(
+      `https://cdn.example.com/lanx/${key}`,
+    );
   });
 });

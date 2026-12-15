@@ -108,7 +108,11 @@ describe("FilesService.completeUpload", () => {
 
       const completed = await service.completeUpload(owner.id, file.id);
 
-      expect(completed).toMatchObject({ id: file.id, status: "processing", completedAt: clock.now() });
+      expect(completed).toMatchObject({
+        id: file.id,
+        status: "processing",
+        completedAt: clock.now(),
+      });
       expect(await outboxMessages()).toEqual([
         { topic: "file.uploaded", key: file.id, payload: { fileId: file.id, ownerId: owner.id } },
       ]);

@@ -25,7 +25,10 @@ class UsesPublic {
   constructor(@InjectPublicDisk() readonly disk: StorageDisk) {}
 }
 
-const compile = async (role: StorageRole, providers: (typeof UsesPrivate | typeof UsesPublic)[]) => {
+const compile = async (
+  role: StorageRole,
+  providers: (typeof UsesPrivate | typeof UsesPublic)[],
+) => {
   const moduleRef = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: true, load: [storageConfig] }),

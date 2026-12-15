@@ -24,6 +24,7 @@
     "db:check": "drizzle-kit check",
     "db:studio": "drizzle-kit studio",
     "lint": "oxlint --type-aware src/ test/",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",

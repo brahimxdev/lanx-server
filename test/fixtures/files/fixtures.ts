@@ -13,4 +13,5 @@ export type FileFixture =
   | "truncated.jpg"
   | "gps-exif.jpg";
 
-export const fileFixture = (name: FileFixture): Buffer => readFileSync(join(import.meta.dirname, name));
+export const fileFixture = (name: FileFixture): Buffer =>
+  readFileSync(join(import.meta.dirname, name));
