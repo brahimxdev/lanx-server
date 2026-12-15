@@ -2,14 +2,19 @@ import { Test } from "@nestjs/testing";
 import { InMemoryMailTransport, MailModule, MailSmtpError, MailTransport } from "@nestjs/mail";
 import { type Job, UnrecoverableError } from "bullmq";
 import { CompletedJobs } from "@/core/queues/completed-jobs.js";
-import { authConfig } from "@/config/index.js";
+import { authConfig, emailConfig } from "@/config/index.js";
 import { AccountExistsMail } from "@/modules/auth/templates/account-exists.mail.js";
 import { PasswordResetMail } from "@/modules/auth/templates/password-reset.mail.js";
 import { VerifyEmailMail } from "@/modules/auth/templates/verify-email.mail.js";
+import { ProposalAcceptedMail } from "@/modules/proposals/templates/proposal-accepted.mail.js";
+import { ProposalDeclinedMail } from "@/modules/proposals/templates/proposal-declined.mail.js";
+import { ProposalSentMail } from "@/modules/proposals/templates/proposal-sent.mail.js";
 import { WelcomeMail } from "@/modules/users/templates/welcome.mail.js";
 import { MAIL_TEMPLATES, type MailTemplates } from "./mail-templates.js";
 import { MailProcessor } from "./mail.processor.js";
 import { vi, describe, it, expect } from "vitest";
+
+const FROM = "hello@mail.brahimx.dev";
 
 const setup = async () => {
   const mailbox = new InMemoryMailTransport();
@@ -17,7 +22,7 @@ const setup = async () => {
     imports: [
       MailModule.forRoot({
         transport: InMemoryMailTransport,
-        from: "hello@mail.brahimx.dev",
+        from: { name: "Lanx", address: FROM },
         retry: false,
       }),
     ],
@@ -27,6 +32,10 @@ const setup = async () => {
       AccountExistsMail,
       VerifyEmailMail,
       PasswordResetMail,
+      ProposalSentMail,
+      ProposalAcceptedMail,
+      ProposalDeclinedMail,
+      { provide: emailConfig.KEY, useValue: { from: { name: "Lanx", address: FROM } } },
       {
         provide: authConfig.KEY,
         useValue: {
@@ -43,6 +52,9 @@ const setup = async () => {
           "send-account-exists": AccountExistsMail,
           "send-verify-email": VerifyEmailMail,
           "send-password-reset": PasswordResetMail,
+          "send-proposal": ProposalSentMail,
+          "send-proposal-accepted": ProposalAcceptedMail,
+          "send-proposal-declined": ProposalDeclinedMail,
         } satisfies MailTemplates,
       },
       {
@@ -120,6 +132,77 @@ describe("MailProcessor", () => {
     await processor.process(job as unknown as Job);
 
     const sent = mailbox.assertSent({ to: "ada@example.com", mail: PasswordResetMail });
+    expect(sent.links).toEqual([url]);
+  });
+
+  it("sends a built job from the default sender with no Reply-To", async () => {
+    const { processor, mailbox } = await setup();
+
+    await processor.process(welcomeJob as unknown as Job);
+
+    const sent = mailbox.assertSent({ mail: WelcomeMail });
+    expect(sent.from).toEqual({ name: "Lanx", address: FROM });
+    expect(sent.message.replyTo).toEqual([]);
+  });
+
+  it("sends a proposal from the business's display name with Reply-To the freelancer", async () => {
+    const { processor, mailbox } = await setup();
+    const url = "https://app.lanx.example/p/proposals/abc";
+    const job = {
+      id: "send-proposal-0193f3c2-r1",
+      name: "send-proposal",
+      data: {
+        to: "client@example.com",
+        fromName: "Acme Studio via Lanx",
+        replyTo: "Owner@Example.com",
+        businessName: "Acme Studio",
+        title: "Website redesign",
+        number: "PRO-0001",
+        total: "$1,200.00",
+        validUntil: null,
+        url,
+      },
+    };
+
+    await processor.process(job as unknown as Job);
+
+    const sent = mailbox.assertSent({ to: "client@example.com", mail: ProposalSentMail });
+    expect(sent.from).toEqual({ name: "Acme Studio via Lanx", address: FROM });
+    expect(sent.message.replyTo).toEqual([{ address: "owner@example.com" }]);
+    expect(sent.subject).toBe("Acme Studio sent you a proposal: Website redesign");
+    expect(sent.links).toEqual([url]);
+  });
+
+  it.each([
+    [
+      "send-proposal-accepted",
+      ProposalAcceptedMail,
+      {
+        clientName: "Globex",
+        title: "Website redesign",
+        number: "PRO-0001",
+        acceptedByName: "Hank Scorpio",
+        acceptedAt: "15 December 2026 at 10:00 (Europe/London)",
+        total: "$1,200.00",
+      },
+    ],
+    [
+      "send-proposal-declined",
+      ProposalDeclinedMail,
+      { clientName: "Globex", title: "Website redesign", number: "PRO-0001", reason: null },
+    ],
+  ])("sends %s to the owner from the default sender", async (name, mail, data) => {
+    const { processor, mailbox } = await setup();
+    const url = "https://app.lanx.example/proposals/0193f3c2";
+
+    await processor.process({
+      id: `${name}-0193f3c2`,
+      name,
+      data: { to: "owner@example.com", ...data, url },
+    } as unknown as Job);
+
+    const sent = mailbox.assertSent({ to: "owner@example.com", mail });
+    expect(sent.from).toEqual({ name: "Lanx", address: FROM });
     expect(sent.links).toEqual([url]);
   });
 

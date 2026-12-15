@@ -9,3 +9,4 @@ export {
 } from "./mail.service.js";
 export { MAIL_TEMPLATES, type MailTemplateData, type MailTemplates } from "./mail-templates.js";
 export type { MailWorkerModuleOptions } from "./mail-worker.module.js";
+export { mailQueue, type MailQueue } from "./mail.queue.js";

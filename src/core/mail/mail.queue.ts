@@ -5,23 +5,55 @@ const HOUR_SECONDS = 60 * 60;
 
 const recipient = z.string().trim().toLowerCase().pipe(z.email());
 
+const envelope = z.object({
+  replyTo: recipient.optional(),
+  fromName: z.string().trim().min(1).max(100).optional(),
+});
+
 export const mailQueue = defineQueue({
   name: "mail",
   jobs: {
-    "send-welcome": z.object({
+    "send-welcome": envelope.extend({
       to: recipient,
       name: z.string().trim().min(1).max(100),
     }),
-    "send-account-exists": z.object({
+    "send-account-exists": envelope.extend({
       to: recipient,
     }),
-    "send-verify-email": z.object({
+    "send-verify-email": envelope.extend({
       to: recipient,
       name: z.string().trim().min(1).max(100),
       url: z.url(),
     }),
-    "send-password-reset": z.object({
+    "send-password-reset": envelope.extend({
       to: recipient,
+      url: z.url(),
+    }),
+    "send-proposal": envelope.extend({
+      to: recipient,
+      businessName: z.string().min(1),
+      title: z.string().min(1),
+      number: z.string().min(1),
+      total: z.string().min(1),
+      validUntil: z.string().min(1).nullable(),
+      url: z.url(),
+    }),
+    "send-proposal-accepted": envelope.extend({
+      to: recipient,
+      clientName: z.string().min(1),
+      title: z.string().min(1),
+      number: z.string().min(1),
+      acceptedByName: z.string().min(1),
+      acceptedAt: z.string().min(1),
+      total: z.string().min(1),
+      url: z.url(),
+    }),
+    "send-proposal-declined": envelope.extend({
+      to: recipient,
+      clientName: z.string().min(1),
+      title: z.string().min(1),
+      number: z.string().min(1),
+      reason: z.string().min(1).nullable(),
       url: z.url(),
     }),
   },

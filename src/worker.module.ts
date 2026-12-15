@@ -17,6 +17,10 @@ import { AccountExistsMail } from "./modules/auth/templates/account-exists.mail.
 import { PasswordResetMail } from "./modules/auth/templates/password-reset.mail.js";
 import { VerifyEmailMail } from "./modules/auth/templates/verify-email.mail.js";
 import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
+import { ProposalsWorkerModule } from "./modules/proposals/proposals-worker.module.js";
+import { ProposalAcceptedMail } from "./modules/proposals/templates/proposal-accepted.mail.js";
+import { ProposalDeclinedMail } from "./modules/proposals/templates/proposal-declined.mail.js";
+import { ProposalSentMail } from "./modules/proposals/templates/proposal-sent.mail.js";
 import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
 
 @Module({
@@ -40,10 +44,14 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
         "send-account-exists": AccountExistsMail,
         "send-verify-email": VerifyEmailMail,
         "send-password-reset": PasswordResetMail,
+        "send-proposal": ProposalSentMail,
+        "send-proposal-accepted": ProposalAcceptedMail,
+        "send-proposal-declined": ProposalDeclinedMail,
       },
     }),
     FilesWorkerModule,
     AuthWorkerModule,
+    ProposalsWorkerModule,
   ],
 })
 export class WorkerModule {}
