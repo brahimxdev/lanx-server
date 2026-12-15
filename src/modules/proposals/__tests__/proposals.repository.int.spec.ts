@@ -1,6 +1,8 @@
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { activityEvents } from "@/core/activity/index.js";
 import { getPgError, PgErrorCode } from "@/core/database/errors/pg-errors.js";
+import { documentSequences } from "@/core/numbering/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import { users, type UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
@@ -541,10 +543,25 @@ describe("ProposalsRepository", () => {
   });
 
   describe("owner deletion", () => {
-    it("takes the owner's proposals, lines and milestones, nobody else's", async () => {
-      await insertProposal(db, ownerA.id, clientA.id);
-      await insertSentProposal(db, ownerA.id, clientA.id);
+    // TRD §9 row 22
+    it("takes the owner's proposals, lines, milestones, sequences and activity, nobody else's", async () => {
+      const { proposal: draft } = await insertProposal(db, ownerA.id, clientA.id);
+      const { token } = await insertSentProposal(db, ownerA.id, clientA.id);
       const { proposal: other } = await insertProposal(db, ownerB.id, clientB.id);
+      await db.insert(documentSequences).values([
+        { ownerId: ownerA.id, kind: "proposal", lastValue: 2 },
+        { ownerId: ownerB.id, kind: "proposal", lastValue: 1 },
+      ]);
+      await db.insert(activityEvents).values(
+        [draft, other].map((p) => ({
+          ownerId: p.ownerId,
+          subjectType: "proposal" as const,
+          subjectId: p.id,
+          action: "proposal.created",
+          actor: "owner" as const,
+          occurredAt: new Date(),
+        })),
+      );
 
       await db.delete(users).where(eq(users.id, ownerA.id));
 
@@ -553,7 +570,12 @@ describe("ProposalsRepository", () => {
       expect(await db.$count(proposalMilestones, eq(proposalMilestones.ownerId, ownerA.id))).toBe(
         0,
       );
+      expect(await db.$count(documentSequences, eq(documentSequences.ownerId, ownerA.id))).toBe(0);
+      expect(await db.$count(activityEvents, eq(activityEvents.ownerId, ownerA.id))).toBe(0);
+      expect(await repository.findByTokenHash(testPublicLinks.hashToken(token))).toBeNull();
       expect(await repository.findByIdForOwner(ownerB.id, other.id)).toEqual(other);
+      expect(await db.$count(documentSequences)).toBe(1);
+      expect(await db.$count(activityEvents)).toBe(1);
     });
   });
 });
