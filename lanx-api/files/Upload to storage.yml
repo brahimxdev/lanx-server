@@ -17,6 +17,9 @@ http:
       - filePath: /Users/ibrahimyusuf/Downloads/full-port.jpeg
         contentType: image/jpeg
         selected: true
+      - filePath: /Users/ibrahimyusuf/Downloads/Ibrahim Yusuf - Resume (Dec 2026).pdf
+        contentType: application/pdf
+        selected: false
 
 runtime:
   scripts:

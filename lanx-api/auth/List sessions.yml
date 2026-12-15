@@ -15,8 +15,13 @@ runtime:
         if (res.getStatus() !== 200) return;
         const sessions = res.getBody().data;
         const other = sessions.find((s) => !s.current);
-        bru.setEnvVar("sessionId", other ? other.id : "");
-        console.log(`${sessions.length} active session(s); sessionId = ${other ? other.id : "(none besides this one)"}`);
+        const target = other ?? sessions.find((s) => s.current);
+        bru.setEnvVar("sessionId", target ? target.id : "");
+        if (other) {
+          console.log(`${sessions.length} active session(s); sessionId = ${other.id}`);
+        } else if (target) {
+          console.warn(`Only this device's session exists; sessionId = ${target.id} (current). Revoking it signs Bruno out. Sign in with a different X-Device-Id header to get a second session.`);
+        }
     - type: tests
       code: |-
         test("responds 200 OK", () => {
@@ -38,6 +43,8 @@ docs: |-
 
   `GET /auth/sessions` (owner). Where the user is signed in: one session per device, most recently active first. `current` marks the session of the access token sent. A second sign-in from the same device (same `lanx_did` cookie or `X-Device-Id` header) updates that device's session instead of adding one.
 
-  Saves the first session that isn't the current one as `sessionId`, for **Revoke session**.
+  Saves the first session that isn't the current one as `sessionId`, for **Revoke session**. If this is the only session, it saves the current one instead (revoking that signs Bruno out).
+
+  Bruno's cookie jar resends `lanx_did`, so every Sign in from Bruno counts as the same device. To get a second session, sign in once with a different `X-Device-Id` header (22 to 64 characters from `A-Za-z0-9_-`).
 
   Errors: `401 UNAUTHORIZED`, `401 EXPIRED_TOKEN` (run Refresh session).

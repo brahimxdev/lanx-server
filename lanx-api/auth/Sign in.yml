@@ -6,6 +6,9 @@ info:
 http:
   method: POST
   url: "{{baseUrl}}/auth/sign-in"
+  headers:
+    - name: X-Device-Id
+      value: bruno-second-device-0001
   body:
     type: json
     data: |-
