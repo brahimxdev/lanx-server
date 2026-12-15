@@ -1,0 +1,42 @@
+info:
+  name: Revoke session
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/auth/sessions/:sessionId"
+  params:
+    - name: sessionId
+      value: "{{sessionId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+        console.log(`Session ${bru.getEnvVar("sessionId")} revoked; its access tokens stop working now.`);
+        bru.setEnvVar("sessionId", "");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Revoke session
+
+  `DELETE /auth/sessions/:id` (owner). Signs one device out: its refresh token stops working, and its access tokens are refused at once (not after their 15 minutes). Revoking the current session also clears the refresh cookie.
+
+  Needs `sessionId` (run **List sessions**, which saves one); clears it on success.
+
+  Errors: `401 UNAUTHORIZED`, `404 NOT_FOUND` (unknown, already revoked, or another user's session), `422 VALIDATION_FAILED` (not a UUID).

@@ -1,0 +1,36 @@
+info:
+  name: Revoke other sessions
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/sessions/revoke-others"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+        bru.setEnvVar("sessionId", "");
+        console.log("Every other device signed out; this one stays signed in.");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Revoke other sessions
+
+  `POST /auth/sessions/revoke-others` (owner). Signs out every device except the one making the request. Their access tokens are refused at once.
+
+  Errors: `401 UNAUTHORIZED`, `401 EXPIRED_TOKEN` (run Refresh session).

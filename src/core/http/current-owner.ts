@@ -5,6 +5,8 @@ import { PlatformErrors } from "@/core/errors/platform-errors.js";
 export interface AuthenticatedUser {
   readonly id: string;
   readonly emailVerified: boolean;
+  // Absent on the OIDC handoff session, which is not a user session.
+  readonly sessionId?: string;
 }
 
 declare module "@nestjs/authentication" {

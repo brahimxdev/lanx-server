@@ -25,7 +25,8 @@ export class AuthMaintenanceProcessor extends QueueProcessor<AuthMaintenanceQueu
     const deleted = await this.repository.pruneExpired(this.clock.now(), PRUNE_BATCH_SIZE);
     this.logger.log(
       `Pruned expired auth state: ${deleted.sessions} sessions, ${deleted.refreshTokens} refresh tokens, ` +
-        `${deleted.oidcLogins} OIDC logins, ${deleted.emailTokens} email tokens`,
+        `${deleted.oidcLogins} OIDC logins, ${deleted.emailTokens} email tokens, ` +
+        `${deleted.userSessions} user sessions`,
     );
     return deleted;
   }

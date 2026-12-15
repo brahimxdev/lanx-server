@@ -100,7 +100,7 @@ describe("refresh and sign-out", () => {
       expect(second).toBeTruthy();
       expect(second).not.toBe(first);
       expect(res.text).not.toContain(second);
-      const [cookie = ""] = setCookies(res);
+      const cookie = setCookies(res).find((c) => c.startsWith("refreshToken=")) ?? "";
       expect(cookie).toContain("Max-Age=2592000");
       expect(cookie).toContain("Path=/api/v1/auth");
 

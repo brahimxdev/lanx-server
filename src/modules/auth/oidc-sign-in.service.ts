@@ -1,9 +1,11 @@
 import { HttpException, Inject, Injectable, Logger } from "@nestjs/common";
-import { OidcService, SignInService, TokenService } from "@nestjs/authentication";
+import { OidcService, SignInService } from "@nestjs/authentication";
 import { type AppConfig, appConfig, authConfig, type AuthConfig } from "@/config/index.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import type { AuthenticatedUser } from "@/core/http/index.js";
 import { AuthErrors } from "./auth.errors.js";
+import type { SignInContext } from "./sessions/sign-in-context.js";
+import { UserSessionsService } from "./sessions/user-sessions.service.js";
 
 const REDIRECT_ERRORS: ReadonlySet<string> = new Set([
   AuthErrors.AUTH_OIDC_EMAIL_UNVERIFIED.code,
@@ -30,7 +32,7 @@ export class OidcSignInService {
   constructor(
     private readonly oidc: OidcService,
     private readonly signIn: SignInService,
-    private readonly tokens: TokenService,
+    private readonly userSessions: UserSessionsService,
     @Inject(authConfig.KEY) private readonly auth: AuthConfig,
     @Inject(appConfig.KEY) app: AppConfig,
   ) {
@@ -76,11 +78,14 @@ export class OidcSignInService {
   async complete(
     user: AuthenticatedUser | null,
     redirectTo: string | undefined,
+    context: SignInContext,
   ): Promise<OidcExchange> {
     if (!user) {
       return { url: this.callbackUrl({ error: AuthErrors.AUTH_OIDC_FAILED.code.toLowerCase() }) };
     }
-    const { refreshToken } = await this.tokens.issue(user.id, { method: "oidc" });
+    const {
+      tokens: { refreshToken },
+    } = await this.userSessions.signIn(user.id, context, { method: "oidc" });
     await this.signIn.signOut();
     return {
       url: this.callbackUrl(redirectTo ? { redirectTo } : {}),

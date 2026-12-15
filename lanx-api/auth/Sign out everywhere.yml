@@ -32,6 +32,6 @@ settings:
 docs: |-
   # Sign out everywhere
 
-  `POST /auth/sign-out-everywhere` (owner). Revokes every refresh family and session of the user, on every device, and clears the cookie.
+  `POST /auth/sign-out-everywhere` (owner). Ends every session of the user, on every device, and clears the cookie. Access tokens already issued are refused at once.
 
   Errors: `401 UNAUTHORIZED`, `401 EXPIRED_TOKEN` (run Refresh session).

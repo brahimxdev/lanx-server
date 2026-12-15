@@ -115,7 +115,7 @@ describe("Authentication guard", () => {
       const res = await http().get("/probe/me").set(authHeader(token));
 
       expect(res.status).toBe(200);
-      const user = { id: owner.id, emailVerified: true };
+      const user = { id: owner.id, emailVerified: true, sessionId: expect.any(String) };
       expect(res.body).toEqual({ ownerId: owner.id, requestUser: user, contextUser: user });
     });
 
@@ -125,7 +125,11 @@ describe("Authentication guard", () => {
 
       const res = await http().get("/probe/me").set(authHeader(token));
 
-      expect(res.body.requestUser).toEqual({ id: owner.id, emailVerified: false });
+      expect(res.body.requestUser).toEqual({
+        id: owner.id,
+        emailVerified: false,
+        sessionId: expect.any(String),
+      });
     });
   });
 

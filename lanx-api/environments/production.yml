@@ -1,11 +1,9 @@
 name: production
 variables:
   - name: baseUrl
-    value: https://api.example.com/api/v1
-    description: "Replace with API_DOMAIN + /api/v1."
+    value: https://api.lanx.brahimx.dev/api/v1
   - name: serverUrl
-    value: https://api.example.com
-    description: "Without the /api/v1 prefix: health probes."
+    value: https://api.lanx.brahimx.dev
   - name: fileId
     value: ""
   - name: uploadUrl
@@ -13,7 +11,7 @@ variables:
   - name: uploadContentType
     value: image/jpeg
   - name: uploadContentLength
-    value: ""
+    value: "60588"
   - name: uploadExpiresAt
     value: ""
   - name: downloadUrl
@@ -23,15 +21,15 @@ variables:
   - name: clientsNextCursor
     value: ""
   - name: accessToken
-    value: ""
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2FwaS5sYW54LmJyYWhpbXguZGV2IiwiYXVkIjoibGFueC1hcGkiLCJqdGkiOiJuWEUySWZuLWo0bTdtOXJkRWtmRy13IiwiYW1yIjpbInB3ZCJdLCJzdWIiOiIwMWEyNzZlYS05NDlkLTcxYzEtODc4Yi1lODViOGNmMjk3ODUiLCJpYXQiOjE3OTcyOTE2NjIsImV4cCI6MTc5NzI5MjU2Mn0.eBjrNmjqOr5-9O99i4AskGhJw79HhPX5oBl536CRNBs
   - name: authFirstName
-    value: ""
+    value: John
   - name: authLastName
-    value: ""
+    value: Kennedy
   - name: authEmail
-    value: ""
+    value: ibrahim.elitecareerdeck@gmail.com
   - name: authPassword
-    value: ""
+    value: IBRahim123!!!
   - name: newPassword
     value: ""
   - name: authTimezone

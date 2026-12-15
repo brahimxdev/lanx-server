@@ -3,7 +3,13 @@ import { FakeClock } from "../../../../test/fakes/clock.js";
 import { AuthMaintenanceProcessor, PRUNE_BATCH_SIZE } from "../auth-maintenance.processor.js";
 import type { AuthPruneCounts, AuthRepository } from "../auth.repository.js";
 
-const COUNTS: AuthPruneCounts = { sessions: 1, refreshTokens: 2, oidcLogins: 3, emailTokens: 4 };
+const COUNTS: AuthPruneCounts = {
+  sessions: 1,
+  refreshTokens: 2,
+  oidcLogins: 3,
+  emailTokens: 4,
+  userSessions: 5,
+};
 
 describe("AuthMaintenanceProcessor.pruneExpired", () => {
   it("prunes with the clock's time in batches of 500 and returns the counts", async () => {

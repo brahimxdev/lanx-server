@@ -36,6 +36,13 @@ export const redisConfig = registerAs("redis", () => {
       commandTimeoutMs: 150,
       warnIntervalMs: 30_000,
     },
+    revocation: {
+      // On the jobs instance: noeviction, so a revoked session can't be evicted back to valid.
+      keyPrefix: "lanx:auth:revoked-sid:",
+      connectTimeoutMs: 1_000,
+      commandTimeoutMs: 150,
+      warnIntervalMs: 30_000,
+    },
   } as const;
 });
 

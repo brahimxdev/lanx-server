@@ -6,7 +6,15 @@ import {
   google,
   type OidcProviderConfig,
 } from "@nestjs/authentication";
-import { type AppConfig, appConfig, type AuthConfig, authConfig } from "@/config/index.js";
+import { Redis } from "ioredis";
+import {
+  type AppConfig,
+  appConfig,
+  type AuthConfig,
+  authConfig,
+  redisConfig,
+  type RedisConfig,
+} from "@/config/index.js";
 import { toMs } from "@/config/duration.js";
 import { MailModule } from "@/core/mail/index.js";
 import { Clock } from "@/core/time/index.js";
@@ -22,9 +30,16 @@ import { LanxOidcAccountResolver } from "./oidc-account.resolver.js";
 import { OidcController } from "./oidc.controller.js";
 import { oidcCompletePath, OidcSignInService } from "./oidc-sign-in.service.js";
 import { LanxPasswordResetHandler } from "./password-reset.handler.js";
+import { AccessTokenRevocationList } from "./sessions/access-token-revocation-list.js";
+import { RevokeSessionOnTokenReuse } from "./sessions/revoke-session-on-token-reuse.js";
+import { UserSessionsController } from "./sessions/user-sessions.controller.js";
+import { UserSessionsRepository } from "./sessions/user-sessions.repository.js";
+import {
+  REFRESH_FAMILY_ABSOLUTE_TTL,
+  UserSessionsService,
+} from "./sessions/user-sessions.service.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
-const REFRESH_FAMILY_ABSOLUTE_TTL = "90d";
 const SESSION_TTL = "10m";
 
 // An unconfigured provider answers 404 on login.
@@ -90,8 +105,35 @@ export const authenticationOptions = (
     UsersModule,
     MailModule,
   ],
-  controllers: [AuthController, OidcController],
+  controllers: [AuthController, OidcController, UserSessionsController],
   providers: [
+    {
+      provide: AccessTokenRevocationList,
+      inject: [redisConfig.KEY, authConfig.KEY],
+      useFactory: async (redis: RedisConfig, auth: AuthConfig) => {
+        const { revocation } = redis;
+        const list = new AccessTokenRevocationList(
+          new Redis(redis.jobsRedisUrl, {
+            connectionName: "lanx:auth-revocation",
+            lazyConnect: true,
+            enableOfflineQueue: false,
+            maxRetriesPerRequest: 0,
+            connectTimeout: revocation.connectTimeoutMs,
+            commandTimeout: revocation.commandTimeoutMs,
+          }),
+          {
+            keyPrefix: revocation.keyPrefix,
+            warnIntervalMs: revocation.warnIntervalMs,
+            accessTokenTtlMs: auth.accessTokenTtlSeconds * 1000,
+          },
+        );
+        await list.connect();
+        return list;
+      },
+    },
+    UserSessionsRepository,
+    UserSessionsService,
+    RevokeSessionOnTokenReuse,
     DrizzleAuthenticationStore,
     LanxJwtProvider,
     LanxSessionProvider,

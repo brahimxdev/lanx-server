@@ -52,6 +52,11 @@ import {
 import { AuthService } from "./auth.service.js";
 import { clearRefreshCookie, setRefreshCookie } from "./refresh-cookie.js";
 import { RefreshCsrfGuard } from "./refresh-csrf.guard.js";
+import {
+  CurrentSignInContext,
+  type SignInContext,
+  setDeviceCookie,
+} from "./sessions/sign-in-context.js";
 
 @Controller("auth")
 export class AuthController {
@@ -80,9 +85,11 @@ export class AuthController {
   @ApiOkResponse({ standardSchema: tokenResponseSchema })
   async signIn(
     @Body({ schema: signInRequestSchema }) body: SignInRequest,
+    @CurrentSignInContext() context: SignInContext,
     @Res({ passthrough: true }) res: NodeResponse,
   ): Promise<TokenResponse> {
-    const signedIn = await this.authService.signIn(body);
+    const signedIn = await this.authService.signIn(body, context);
+    setDeviceCookie(res, context.device, this.auth);
     setRefreshCookie(res, signedIn.tokens.refreshToken, this.auth);
     return toTokenResponse(signedIn);
   }
@@ -95,11 +102,13 @@ export class AuthController {
   @ApiOkResponse({ standardSchema: tokenResponseSchema })
   async refresh(
     @Cookies(REFRESH_COOKIE_NAME) refreshToken: string | undefined,
+    @CurrentSignInContext() context: SignInContext,
     @Res({ passthrough: true }) res: NodeResponse,
   ): Promise<TokenResponse> {
     if (!refreshToken) throw new AppException(PlatformErrors.UNAUTHORIZED);
     try {
-      const refreshed = await this.authService.refresh(refreshToken);
+      const refreshed = await this.authService.refresh(refreshToken, context);
+      setDeviceCookie(res, context.device, this.auth);
       setRefreshCookie(res, refreshed.tokens.refreshToken, this.auth);
       return toTokenResponse(refreshed);
     } catch (err) {
@@ -189,9 +198,11 @@ export class AuthController {
   async changePassword(
     @CurrentOwner() ownerId: string,
     @Body({ schema: changePasswordRequestSchema }) body: ChangePasswordRequest,
+    @CurrentSignInContext() context: SignInContext,
     @Res({ passthrough: true }) res: NodeResponse,
   ): Promise<TokenResponse> {
-    const changed = await this.authService.changePassword(ownerId, body);
+    const changed = await this.authService.changePassword(ownerId, body, context);
+    setDeviceCookie(res, context.device, this.auth);
     setRefreshCookie(res, changed.tokens.refreshToken, this.auth);
     return toTokenResponse(changed);
   }

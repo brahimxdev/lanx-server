@@ -17,6 +17,8 @@ import { UsersService } from "@/modules/users/users.service.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { AuthErrors } from "./auth.errors.js";
 import type { ChangePasswordRequest, SignInRequest, SignUpRequest } from "./auth.schemas.js";
+import type { SignInContext } from "./sessions/sign-in-context.js";
+import { type SignInOptions, UserSessionsService } from "./sessions/user-sessions.service.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
 
 // Just minted here, so it needs no verifying.
@@ -26,6 +28,11 @@ const subjectOf = (accessToken: string): string | undefined => {
   const sub = (claims as { sub?: unknown }).sub;
   return typeof sub === "string" ? sub : undefined;
 };
+
+const PASSWORD_SIGN_IN = {
+  method: "password",
+  claims: { amr: ["pwd"] },
+} as const satisfies SignInOptions;
 
 export interface UserWithAvatar {
   user: UserRow;
@@ -45,7 +52,8 @@ export class AuthService {
   constructor(
     private readonly credentials: CredentialsService,
     private readonly tokens: TokenService,
-    private readonly sessions: SessionService,
+    private readonly handoffSessions: SessionService,
+    private readonly userSessions: UserSessionsService,
     private readonly usersService: UsersService,
     private readonly mail: MailService,
     private readonly emailVerification: EmailVerificationService,
@@ -82,23 +90,20 @@ export class AuthService {
     }
   }
 
-  async signIn({ email, password }: SignInRequest): Promise<SignedIn> {
+  async signIn({ email, password }: SignInRequest, context: SignInContext): Promise<SignedIn> {
     const user = await this.credentials.verify(email, password);
     if (!user) throw new AppException(PlatformErrors.INVALID_CREDENTIALS);
 
     await this.credentials.rehashIfNeeded(user, password);
-    const tokens = await this.tokens.issue(user.id, {
-      method: "password",
-      claims: { amr: ["pwd"] },
-    });
+    const { tokens } = await this.userSessions.signIn(user.id, context, PASSWORD_SIGN_IN);
     return { tokens, user, avatarUrl: await this.usersService.avatarUrlFor(user) };
   }
 
   // Any refusal, and a deleted user, is INVALID_TOKEN.
-  async refresh(refreshToken: string): Promise<SignedIn> {
+  async refresh(refreshToken: string, context: SignInContext): Promise<SignedIn> {
     let tokens: TokenPair;
     try {
-      tokens = await this.tokens.refresh(refreshToken);
+      tokens = await this.userSessions.refresh(refreshToken, context);
     } catch (err) {
       if (err instanceof RefreshTokenError) {
         throw new AppException(PlatformErrors.INVALID_TOKEN, { cause: err });
@@ -112,15 +117,14 @@ export class AuthService {
     return { tokens, user, avatarUrl: await this.usersService.avatarUrlFor(user) };
   }
 
-  // Unknown tokens are ignored, unrevealed (RFC 7009 §2.2).
-  async signOut(refreshToken: string | undefined): Promise<void> {
-    if (refreshToken) await this.tokens.revoke(refreshToken);
+  signOut(refreshToken: string | undefined): Promise<void> {
+    return this.userSessions.signOut(refreshToken);
   }
 
-  // Issued access tokens live out their 15 min.
   async signOutEverywhere(ownerId: string): Promise<void> {
+    await this.userSessions.revokeAll(ownerId, "sign-out-everywhere");
     await this.tokens.revokeAll(ownerId);
-    await this.sessions.revokeAll(ownerId);
+    await this.handoffSessions.revokeAll(ownerId);
   }
 
   async verifyEmail(token: string): Promise<UserWithAvatar> {
@@ -153,6 +157,7 @@ export class AuthService {
   async changePassword(
     ownerId: string,
     { currentPassword, newPassword }: ChangePasswordRequest,
+    context: SignInContext,
   ): Promise<SignedIn> {
     const user = await this.usersService.getById(ownerId);
     if (!user.passwordHash) throw new AppException(AuthErrors.AUTH_PASSWORD_NOT_SET);
@@ -166,8 +171,9 @@ export class AuthService {
     );
 
     try {
+      await this.userSessions.revokeAll(ownerId, "password-changed");
       await this.tokens.revokeAll(ownerId);
-      await this.sessions.revokeAll(ownerId);
+      await this.handoffSessions.revokeAll(ownerId);
     } catch (err) {
       this.logger.error(
         `Password changed for user ${ownerId}, but revoking its other sign-ins failed`,
@@ -175,10 +181,7 @@ export class AuthService {
       );
     }
 
-    const tokens = await this.tokens.issue(ownerId, {
-      method: "password",
-      claims: { amr: ["pwd"] },
-    });
+    const { tokens } = await this.userSessions.signIn(ownerId, context, PASSWORD_SIGN_IN);
     const updated = await this.usersService.getById(ownerId);
     return { tokens, user: updated, avatarUrl: await this.usersService.avatarUrlFor(updated) };
   }

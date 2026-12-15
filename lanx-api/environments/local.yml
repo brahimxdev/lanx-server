@@ -23,6 +23,8 @@ variables:
     value: ""
   - name: accessToken
     value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6ImVueW5EZGdZVGFlaEt1bnFmcGROX3ciLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI3NThmLWYxY2MtNzhiMC1iNGZjLTg5MDEyOWIwYjk4YiIsImlhdCI6MTc5NzI2ODc2NCwiZXhwIjoxNzk3MjY5NjY0fQ.V3E4wAL2he1mewObeJRsjGnobIOcEBHmVHxYUKd_4zM
+  - name: sessionId
+    value: ""
   - name: authFirstName
     value: Ibrahim
   - name: authLastName

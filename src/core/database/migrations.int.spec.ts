@@ -42,6 +42,7 @@ const APP_TABLES = [
   "refresh_tokens",
   "sessions",
   "user_identities",
+  "user_sessions",
   "users",
 ];
 const OUTBOX_TABLES = ["dead_letters", "inbox", "messages", "migrations"];

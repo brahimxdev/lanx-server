@@ -13,6 +13,11 @@ import {
 import { LanxSessionProvider } from "./lanx-session.provider.js";
 import { OidcSignInService } from "./oidc-sign-in.service.js";
 import { setRefreshCookie } from "./refresh-cookie.js";
+import {
+  CurrentSignInContext,
+  type SignInContext,
+  setDeviceCookie,
+} from "./sessions/sign-in-context.js";
 
 @Controller("auth/oidc")
 export class OidcController {
@@ -53,10 +58,14 @@ export class OidcController {
   async complete(
     @CurrentUser() user: AuthenticatedUser | null,
     @Query({ schema: oidcCompleteQuerySchema }) { redirectTo }: OidcCompleteQuery,
+    @CurrentSignInContext() context: SignInContext,
     @Res({ passthrough: true }) res: NodeResponse,
   ): Promise<{ url: string }> {
-    const { url, refreshToken } = await this.oidcSignIn.complete(user, redirectTo);
-    if (refreshToken) setRefreshCookie(res, refreshToken, this.auth);
+    const { url, refreshToken } = await this.oidcSignIn.complete(user, redirectTo, context);
+    if (refreshToken) {
+      setDeviceCookie(res, context.device, this.auth);
+      setRefreshCookie(res, refreshToken, this.auth);
+    }
     return { url };
   }
 }

@@ -108,6 +108,7 @@ describe("AuthRepository.pruneExpired", () => {
       refreshTokens: 2,
       oidcLogins: 1,
       emailTokens: 1,
+      userSessions: 0,
     });
     expect(await ids()).toEqual({
       sessions: ["session-at-now", "session-live"],
@@ -122,6 +123,7 @@ describe("AuthRepository.pruneExpired", () => {
       refreshTokens: 0,
       oidcLogins: 0,
       emailTokens: 0,
+      userSessions: 0,
     });
     expect((await ids()).sessions).toEqual(["session-at-now", "session-live"]);
   });

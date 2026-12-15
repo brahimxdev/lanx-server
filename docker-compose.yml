@@ -1,7 +1,4 @@
 services:
-  # One-shot: applies pending migrations, seeds the verified dev user
-  # (src/core/database/seed-dev.ts), then exits. app and worker wait for
-  # it to succeed, so they never start against an outdated schema.
   migrate:
     build:
       context: .

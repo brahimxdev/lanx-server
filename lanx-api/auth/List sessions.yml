@@ -1,0 +1,43 @@
+info:
+  name: List sessions
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/auth/sessions"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+        const sessions = res.getBody().data;
+        const other = sessions.find((s) => !s.current);
+        bru.setEnvVar("sessionId", other ? other.id : "");
+        console.log(`${sessions.length} active session(s); sessionId = ${other ? other.id : "(none besides this one)"}`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+        test("marks exactly one session as current", () => {
+          expect(res.getBody().data.filter((s) => s.current)).to.have.lengthOf(1);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List sessions
+
+  `GET /auth/sessions` (owner). Where the user is signed in: one session per device, most recently active first. `current` marks the session of the access token sent. A second sign-in from the same device (same `lanx_did` cookie or `X-Device-Id` header) updates that device's session instead of adding one.
+
+  Saves the first session that isn't the current one as `sessionId`, for **Revoke session**.
+
+  Errors: `401 UNAUTHORIZED`, `401 EXPIRED_TOKEN` (run Refresh session).

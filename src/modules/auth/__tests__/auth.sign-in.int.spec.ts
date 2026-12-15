@@ -111,8 +111,8 @@ describe("POST /auth/sign-in", () => {
       const res = await signIn({ email: "ada@example.com", password: PASSWORD });
 
       const cookies = ([] as string[]).concat(res.headers["set-cookie"] ?? []);
-      expect(cookies).toHaveLength(1);
-      const [cookie = ""] = cookies;
+      expect(cookies.map((c) => c.split("=")[0])).toEqual(["lanx_did", "refreshToken"]);
+      const cookie = cookies.find((c) => c.startsWith("refreshToken=")) ?? "";
       const [pair, ...attributes] = cookie.split(/;\s*/);
       const token = pair?.replace(/^refreshToken=/, "") ?? "";
 

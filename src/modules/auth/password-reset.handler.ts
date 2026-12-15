@@ -7,12 +7,14 @@ import {
 } from "@nestjs/authentication";
 import { MailService } from "@/core/mail/index.js";
 import { UsersService } from "@/modules/users/users.service.js";
+import { UserSessionsService } from "./sessions/user-sessions.service.js";
 
 @Injectable()
 export class LanxPasswordResetHandler extends PasswordResetHandler {
   constructor(
     private readonly usersService: UsersService,
     private readonly mail: MailService,
+    private readonly userSessions: UserSessionsService,
     registry: AuthenticationRegistry,
   ) {
     super();
@@ -33,5 +35,6 @@ export class LanxPasswordResetHandler extends PasswordResetHandler {
 
   async updatePassword(userId: string, passwordHash: string): Promise<void> {
     await this.usersService.updatePasswordHash(userId, passwordHash);
+    await this.userSessions.revokeAll(userId, "password-changed");
   }
 }

@@ -18,6 +18,13 @@ export const TEST_THROTTLE_CONFIG = {
   warnIntervalMs: 30_000,
 } as const satisfies RedisConfig["throttle"];
 
+export const TEST_REVOCATION_CONFIG = {
+  keyPrefix: "lanx:auth:revoked-sid:",
+  connectTimeoutMs: 1_000,
+  commandTimeoutMs: 150,
+  warnIntervalMs: 30_000,
+} as const satisfies RedisConfig["revocation"];
+
 export const testRedisConfigModule = (url: string = inject("redisUrl")): DynamicModule => {
   @Module({})
   class TestRedisConfigModule {}
@@ -25,6 +32,7 @@ export const testRedisConfigModule = (url: string = inject("redisUrl")): Dynamic
     redisUrl: url,
     jobsRedisUrl: url,
     throttle: TEST_THROTTLE_CONFIG,
+    revocation: TEST_REVOCATION_CONFIG,
   } as unknown as RedisConfig;
   return {
     module: TestRedisConfigModule,

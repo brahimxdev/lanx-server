@@ -1,6 +1,16 @@
 import type { EmailTokenPurpose, MfaState } from "@nestjs/authentication";
 import { sql } from "drizzle-orm";
-import { boolean, check, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  index,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { citext } from "@/core/database/column-types.js";
 import { users } from "@/modules/users/users.tables.js";
 
@@ -52,6 +62,55 @@ export const refreshTokens = pgTable(
     index("refresh_tokens_family_id_idx").on(t.familyId),
     index("refresh_tokens_user_id_idx").on(t.userId),
     index("refresh_tokens_family_expires_at_idx").on(t.familyExpiresAt),
+    index("refresh_tokens_session_id_idx").on(sql`(${t.claims}->>'sid')`),
+  ],
+);
+
+export const SIGN_IN_METHODS = ["password", "oidc"] as const;
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+
+export const SESSION_REVOKE_REASONS = [
+  "sign-out",
+  "revoked-by-user",
+  "sign-out-everywhere",
+  "password-changed",
+  "token-reuse",
+] as const;
+export type SessionRevokeReason = (typeof SESSION_REVOKE_REASONS)[number];
+
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: userId(),
+    deviceIdHash: text("device_id_hash").notNull(),
+    signInMethod: text("sign_in_method").$type<SignInMethod>().notNull(),
+    userAgent: text("user_agent"),
+    deviceLabel: text("device_label"),
+    ip: text("ip"),
+    createdAt: timestamptz("created_at").notNull(),
+    lastSignedInAt: timestamptz("last_signed_in_at").notNull(),
+    lastActiveAt: timestamptz("last_active_at").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+    revokedAt: timestamptz("revoked_at"),
+    revokedReason: text("revoked_reason").$type<SessionRevokeReason>(),
+  },
+  (t) => [
+    uniqueIndex("user_sessions_active_device_uq")
+      .on(t.userId, t.deviceIdHash)
+      .where(sql`${t.revokedAt} is null`),
+    index("user_sessions_active_user_id_idx")
+      .on(t.userId)
+      .where(sql`${t.revokedAt} is null`),
+    index("user_sessions_expires_at_idx").on(t.expiresAt),
+    check(
+      "user_sessions_sign_in_method_check",
+      sql`${t.signInMethod} IN (${sql.raw(SIGN_IN_METHODS.map((m) => `'${m}'`).join(", "))})`,
+    ),
+    check(
+      "user_sessions_revoked_reason_check",
+      sql`${t.revokedReason} IN (${sql.raw(SESSION_REVOKE_REASONS.map((r) => `'${r}'`).join(", "))})`,
+    ),
   ],
 );
 
@@ -97,3 +156,4 @@ export type SessionRow = typeof sessions.$inferSelect;
 export type RefreshTokenRow = typeof refreshTokens.$inferSelect;
 export type OidcLoginRow = typeof oidcLogins.$inferSelect;
 export type EmailTokenRow = typeof emailTokens.$inferSelect;
+export type UserSessionRow = typeof userSessions.$inferSelect;
