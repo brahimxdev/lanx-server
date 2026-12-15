@@ -1,0 +1,56 @@
+info:
+  name: Send proposal
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/proposals/:proposalId/send"
+  params:
+    - name: proposalId
+      value: "{{proposalId}}"
+      type: path
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+      description: Required. A new key per click; reuse a fixed value to see a replay
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, publicUrl } = res.getBody();
+        bru.setEnvVar("proposalToken", publicUrl ? publicUrl.split("/").pop() : "");
+        console.log(`Proposal ${number} sent; public link ${publicUrl} (token saved as proposalToken).`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("proposal is sent with a public link", () => {
+          expect(body.status).to.equal("sent");
+          expect(body.sentAt).to.be.a("string");
+          expect(body.publicUrl).to.be.a("string").and.include("/p/proposals/");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Send proposal
+
+  `POST /proposals/:proposalId/send` (owner, verified email). No body. Moves a sendable draft to `sent`, issues a new public link and emails the client. Saves the link's token as `proposalToken` for the public requests.
+
+  `Idempotency-Key` is required. The header uses a new random key each time; replace it with a fixed value to see a retry replay the first `200` (`Idempotent-Replayed: true`).
+
+  Errors: `403 EMAIL_NOT_VERIFIED` (use **auth / Sign in as dev user**), `404 NOT_FOUND`, `409 PROPOSAL_INVALID_STATE` (not a draft), `409 CLIENT_ARCHIVED`, `422 PROPOSAL_NOT_SENDABLE` (the error's `problems` lists why), `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

@@ -1,0 +1,54 @@
+info:
+  name: Update proposal
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/proposals/:proposalId"
+  params:
+    - name: proposalId
+      value: "{{proposalId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "title": "Brand refresh and guidelines",
+        "discount": 10000,
+        "milestones": [
+          { "title": "Delivery", "amount": 140000, "invoiceTrigger": "on_completion" }
+        ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("still a draft and still sendable", () => {
+          expect(body.status).to.equal("draft");
+          expect(body.problems).to.deep.equal([]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update proposal
+
+  `PATCH /proposals/:proposalId` (owner). Changes a draft. Send any subset of the **Create proposal** fields; `null` clears `summary`, `terms` or `validUntilOn`. `lineItems` and `milestones`, when sent, replace the whole list. An empty body is refused.
+
+  The sample adds a discount and shrinks the milestone to match, so the proposal stays sendable.
+
+  Errors: `404 NOT_FOUND`, `409 PROPOSAL_INVALID_STATE` (not a draft: **Revise proposal** first), `409 CLIENT_ARCHIVED` (new `clientId` is archived), `422 VALIDATION_FAILED` (empty body, `discount` over the subtotal, unknown field).

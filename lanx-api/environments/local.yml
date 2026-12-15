@@ -21,6 +21,14 @@ variables:
     value: 01a27591-06ee-74f3-a625-b37039239f6f
   - name: clientsNextCursor
     value: ""
+  - name: proposalId
+    value: ""
+  - name: proposalToken
+    value: ""
+  - name: proposalsNextCursor
+    value: ""
+  - name: proposalActivityNextCursor
+    value: ""
   - name: accessToken
     value: ""
   - name: sessionId

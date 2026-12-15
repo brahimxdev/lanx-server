@@ -1,0 +1,49 @@
+info:
+  name: View public proposal
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/public/proposals/:proposalToken"
+  params:
+    - name: proposalToken
+      value: "{{proposalToken}}"
+      type: path
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns the public view without ids", () => {
+          expect(body).to.not.have.property("id");
+          expect(body).to.not.have.property("clientId");
+          expect(body.from).to.have.property("businessName");
+          expect(body.to).to.have.property("displayName");
+        });
+
+        test("is not cached", () => {
+          expect(res.getHeader("cache-control")).to.equal("no-store");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # View public proposal
+
+  `GET /public/proposals/:proposalToken` (public). What the client sees from the emailed link: lines, milestones, totals, and the `from` and `to` parties as they were at send time. No ids, notes or decline reason. The first view sets `viewedAt` on the owner's proposal; later views change nothing.
+
+  Needs `proposalToken` from **Send proposal**. Accepted and declined proposals stay viewable.
+
+  Errors: `404 NOT_FOUND` (unknown or malformed token), `410 PUBLIC_LINK_INACTIVE` (revised, expired or past `validUntilOn`), `429 TOO_MANY_REQUESTS`.

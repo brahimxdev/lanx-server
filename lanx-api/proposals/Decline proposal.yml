@@ -1,0 +1,54 @@
+info:
+  name: Decline proposal
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/public/proposals/:proposalToken/decline"
+  params:
+    - name: proposalToken
+      value: "{{proposalToken}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "reason": "The budget moved to next quarter."
+      }
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        console.log(`Proposal ${res.getBody().number} declined.`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("proposal is declined without exposing the reason", () => {
+          expect(body.status).to.equal("declined");
+          expect(body).to.not.have.property("declineReason");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Decline proposal
+
+  `POST /public/proposals/:proposalToken/decline` (public). Moves a sent proposal to `declined`. `reason` is optional (up to 1000 characters, or `null`); the owner sees it on **Get proposal**, the public view never shows it. Declining again returns `200` unchanged.
+
+  Needs `proposalToken` from **Send proposal**. Run this or **Accept proposal**, not both. **Revise proposal** takes a declined proposal back to draft.
+
+  Errors: `404 NOT_FOUND`, `409 PROPOSAL_INVALID_STATE` (already accepted), `410 PUBLIC_LINK_INACTIVE`, `422 VALIDATION_FAILED` (unknown field, reason too long), `429 TOO_MANY_REQUESTS`.

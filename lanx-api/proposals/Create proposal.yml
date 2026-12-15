@@ -1,0 +1,77 @@
+info:
+  name: Create proposal
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/proposals"
+  body:
+    type: json
+    data: |-
+      {
+        "clientId": "{{clientId}}",
+        "title": "Brand refresh",
+        "summary": "A new logo and a short brand guide.",
+        "terms": "50% of the work starts on acceptance.",
+        "currency": "USD",
+        "billingType": "fixed",
+        "discount": 0,
+        "taxRateBps": 750,
+        "validUntilOn": null,
+        "lineItems": [
+          { "description": "Logo design", "quantity": 1, "unitAmount": 150000 }
+        ],
+        "milestones": [
+          { "title": "Delivery", "amount": 150000, "invoiceTrigger": "on_completion" }
+        ]
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 201) return;
+
+        const proposal = res.getBody();
+        bru.setEnvVar("proposalId", proposal.id);
+        bru.setEnvVar("proposalToken", "");
+        console.log(`Proposal ${proposal.number} (${proposal.id}) created as a draft; problems: ${proposal.problems.join(", ") || "none"}.`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 201 Created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+        test("proposal starts as a never-sent draft", () => {
+          expect(body.status).to.equal("draft");
+          expect(body.revision).to.equal(0);
+          expect(body.clientId).to.equal(bru.getEnvVar("clientId"));
+        });
+
+        test("sample body is sendable", () => {
+          expect(body.problems).to.deep.equal([]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create proposal
+
+  `POST /proposals` (owner). Creates a draft for `clientId` (run **clients / Create client** first) and saves its id as `proposalId`. Edit the sample values in the body.
+
+  `clientId`, `title` (1 to 200 characters) and `currency` (ISO 4217, e.g. `USD`) are required. The rest are optional: `billingType` (`fixed` | `milestone`, default `fixed`), `discount` (minor units, default 0), `taxRateBps` (0 to 10000, 750 = 7.5%, default 0), `validUntilOn` (`YYYY-MM-DD` or `null`), `summary` and `terms` (up to 10000), `lineItems` (up to 100) and `milestones` (up to 50). Amounts are integers in minor units (150000 = 1,500.00). Unknown fields are refused.
+
+  The sample is sendable as is: a `fixed` proposal needs exactly one milestone, and the milestones must add up to `subtotal − discount`. The response's `problems` lists what still blocks **Send proposal**.
+
+  An `Idempotency-Key` header is optional: with one, a repeat with the same body replays the first `201` (`Idempotent-Replayed: true`) instead of creating a second proposal.
+
+  Errors: `404 NOT_FOUND` (unknown or another owner's client), `409 CLIENT_ARCHIVED`, `422 VALIDATION_FAILED` (missing field, `discount` over the subtotal, `on_due_date` milestone without `dueOn`, unknown field), `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

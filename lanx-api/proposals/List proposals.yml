@@ -1,0 +1,75 @@
+info:
+  name: List proposals
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/proposals?status={{proposalsStatus}}&sort={{proposalsSort}}&limit={{proposalsLimit}}&q={{proposalsQuery}}"
+  params:
+    - name: status
+      value: "{{proposalsStatus}}"
+      type: query
+    - name: sort
+      value: "{{proposalsSort}}"
+      type: query
+    - name: limit
+      value: "{{proposalsLimit}}"
+      type: query
+    - name: q
+      value: "{{proposalsQuery}}"
+      type: query
+  auth: inherit
+
+runtime:
+  variables:
+    - name: proposalsStatus
+      value: draft
+      description: draft | sent | accepted | declined | expired. Remove the status param to list every status
+    - name: proposalsSort
+      value: -createdAt
+      description: -createdAt (newest first) | createdAt
+    - name: proposalsLimit
+      value: "25"
+      description: 1 to 100
+    - name: proposalsQuery
+      value: brand
+      description: 1 to 100 characters, matched in title or number. Remove the q param to list everything
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { data, nextCursor } = res.getBody();
+        bru.setEnvVar("proposalsNextCursor", nextCursor ?? "");
+        console.log(`${data.length} proposal(s); ${nextCursor ? "more pages, cursor saved as proposalsNextCursor" : "last page"}.`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a page", () => {
+          expect(body.data).to.be.an("array");
+          expect(body).to.have.property("nextCursor");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List proposals
+
+  `GET /proposals` (owner). Lists, searches and filters the owner's proposals, a page at a time. Each item carries `clientName` and `total`, not lines or milestones. Edit the query on the **Vars** tab.
+
+  To filter by client, add a `clientId` query param with `{{clientId}}`. `q` is case-insensitive. Remove `q` to list without a search: an empty `q` is refused.
+
+  The response's `nextCursor` is saved as `proposalsNextCursor`. For the next page, add a `cursor` query param with `{{proposalsNextCursor}}` and keep the same `sort`.
+
+  Errors: `400 INVALID_CURSOR`, `422 VALIDATION_FAILED` (bad `limit`, `status`, `sort` or `clientId`, empty or overlong `q`, unknown param).

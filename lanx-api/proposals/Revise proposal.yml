@@ -1,0 +1,48 @@
+info:
+  name: Revise proposal
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/proposals/:proposalId/revise"
+  params:
+    - name: proposalId
+      value: "{{proposalId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        bru.setEnvVar("proposalToken", "");
+        console.log(`Proposal ${res.getBody().number} back to draft; old public link revoked, proposalToken cleared.`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("proposal is a draft with no public link", () => {
+          expect(body.status).to.equal("draft");
+          expect(body.publicUrl).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Revise proposal
+
+  `POST /proposals/:proposalId/revise` (owner). No body. Takes a sent, declined or expired proposal back to `draft` so it can be edited and sent again, and revokes its public link (the old link then answers `410`). Clears `proposalToken`. Revising a draft returns it unchanged.
+
+  Errors: `404 NOT_FOUND`, `409 PROPOSAL_INVALID_STATE` (accepted proposals are final), `422 VALIDATION_FAILED` (id isn't a uuid).

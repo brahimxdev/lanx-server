@@ -1,0 +1,60 @@
+info:
+  name: Accept proposal
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/public/proposals/:proposalToken/accept"
+  params:
+    - name: proposalToken
+      value: "{{proposalToken}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "{{acceptedByName}}",
+        "agree": true
+      }
+
+runtime:
+  variables:
+    - name: acceptedByName
+      value: Ada Obi
+      description: 1 to 200 characters, the signer's name
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, acceptedByName } = res.getBody();
+        console.log(`Proposal ${number} accepted by ${acceptedByName}.`);
+    - type: tests
+      code: |-
+        const body = res.getBody();
+
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("proposal is accepted by the signer", () => {
+          expect(body.status).to.equal("accepted");
+          expect(body.acceptedByName).to.equal(bru.getRequestVar("acceptedByName"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Accept proposal
+
+  `POST /public/proposals/:proposalToken/accept` (public). The client signs: `name` and `agree: true` (`false` is refused). Moves a sent proposal to `accepted`, which is final, and records the IP and user agent as evidence. Accepting again returns `200` unchanged.
+
+  Needs `proposalToken` from **Send proposal**. Run this or **Decline proposal**, not both.
+
+  Errors: `404 NOT_FOUND`, `409 PROPOSAL_INVALID_STATE` (already declined), `410 PUBLIC_LINK_INACTIVE` (revised, expired or past `validUntilOn`), `422 VALIDATION_FAILED` (missing name, `agree` not `true`), `429 TOO_MANY_REQUESTS`.

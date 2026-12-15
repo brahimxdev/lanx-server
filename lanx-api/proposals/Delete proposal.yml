@@ -1,0 +1,43 @@
+info:
+  name: Delete proposal
+  type: http
+  seq: 11
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/proposals/:proposalId"
+  params:
+    - name: proposalId
+      value: "{{proposalId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+
+        for (const name of ["proposalId", "proposalToken", "proposalActivityNextCursor"]) {
+          bru.setEnvVar(name, "");
+        }
+        console.log("Proposal deleted; saved proposal variables cleared.");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Delete proposal
+
+  `DELETE /proposals/:proposalId` (owner). Deletes a draft that was never sent, with its lines, milestones and activity. A draft that was sent before (revised back) can't be deleted. Clears `proposalId`, `proposalToken` and `proposalActivityNextCursor` on success.
+
+  Errors: `404 NOT_FOUND`, `409 PROPOSAL_INVALID_STATE` (not a draft, or sent before), `422 VALIDATION_FAILED` (id isn't a uuid).

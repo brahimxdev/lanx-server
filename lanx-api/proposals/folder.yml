@@ -1,0 +1,24 @@
+info:
+  name: proposals
+  type: folder
+  seq: 7
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # Proposals
+
+    The owner's proposals (create, list and search, read, update, send, revise, delete, activity) and the client's public link (view, accept, decline). Follows `docs/features/04-proposals/trd.md`.
+
+    **Typical run:** sign in (**auth / Sign in**) → **clients / Create client** → **Create proposal** → **List proposals** → **Get proposal** → **Update proposal** → **Send proposal** → **View public proposal** → **Accept proposal** or **Decline proposal** → **List proposal activity**. **Revise proposal** takes a sent, declined or expired proposal back to draft. **Delete proposal** only works on a draft that was never sent, so run it right after **Create proposal**.
+
+    **Send proposal** needs a verified email: run **auth / Sign in as dev user**, or verify your own account first.
+
+    The public requests send no auth. They read `proposalToken`, which **Send proposal** saves from the response's `publicUrl`.
+
+    Another owner's proposal answers `404 NOT_FOUND`, the same as an unknown id.
+
+    Variables these requests read or save: `clientId`, `proposalId`, `proposalToken`, `proposalsNextCursor`, `proposalActivityNextCursor`.
+  type: text/markdown
