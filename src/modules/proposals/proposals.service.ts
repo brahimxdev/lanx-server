@@ -1,0 +1,258 @@
+import { Injectable, Logger } from "@nestjs/common";
+import { InjectDrizzle } from "@nestjs/drizzle";
+import { ActivityRecorder } from "@/core/activity/index.js";
+import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { AppException, PlatformErrors } from "@/core/errors/index.js";
+import type { FieldError } from "@/core/http/index.js";
+import { MoneyRangeError, lineAmount, sumMinor } from "@/core/money/index.js";
+import { DocumentNumbers } from "@/core/numbering/index.js";
+import { Clock } from "@/core/time/index.js";
+import { ClientsService } from "@/modules/clients/clients.service.js";
+import { UsersService } from "@/modules/users/users.service.js";
+import { todayIn } from "./domain/expires-at.js";
+import { problemsOf } from "./domain/proposal-sendability.js";
+import { assertTransition } from "./domain/proposal-status.js";
+import { computeTotals, type ProposalTotals } from "./domain/proposal-totals.js";
+import { ProposalsErrors } from "./proposals.errors.js";
+import { type ProposalDetail, toDraftPatch, toMilestoneRows } from "./proposals.mapper.js";
+import { type NewLineItem, ProposalsRepository } from "./proposals.repository.js";
+import type {
+  CreateProposalRequest,
+  LineItemInput,
+  MilestoneInput,
+  UpdateProposalRequest,
+} from "./proposals.schemas.js";
+import type { ProposalRow } from "./proposals.tables.js";
+
+const proposalNotFound = () =>
+  new AppException(PlatformErrors.NOT_FOUND, { detail: "Proposal not found." });
+
+interface Pricing {
+  lines: readonly { quantity: number | string; unitAmount: number }[];
+  milestones: readonly { amount: number }[];
+  newMilestones?: readonly MilestoneInput[] | undefined;
+  discount: number;
+  taxRateBps: number;
+}
+
+interface Priced {
+  lineAmounts: number[];
+  totals: ProposalTotals;
+}
+
+const tryMoney = <T>(compute: () => T, errors: FieldError[], path: string): T | undefined => {
+  try {
+    return compute();
+  } catch (err) {
+    if (!(err instanceof MoneyRangeError)) throw err;
+    errors.push({ path, message: err.message });
+    return undefined;
+  }
+};
+
+// Checked here so the request fails with a field path, before a CHECK constraint would.
+const price = ({ lines, milestones, newMilestones, discount, taxRateBps }: Pricing): Priced => {
+  const errors: FieldError[] = [];
+  const lineAmounts = lines.map(
+    (line, i) =>
+      tryMoney(() => lineAmount(line.unitAmount, line.quantity), errors, `lineItems.${i}`) ?? 0,
+  );
+  newMilestones?.forEach((milestone, i) => {
+    if (milestone.invoiceTrigger === "on_due_date" && !milestone.dueOn) {
+      errors.push({
+        path: `milestones.${i}.dueOn`,
+        message: "Required when invoiceTrigger is on_due_date",
+      });
+    }
+  });
+  tryMoney(() => sumMinor(milestones.map((m) => m.amount)), errors, "milestones");
+
+  const subtotal =
+    errors.length === 0 ? tryMoney(() => sumMinor(lineAmounts), errors, "lineItems") : undefined;
+  if (subtotal !== undefined && discount > subtotal) {
+    errors.push({ path: "discount", message: "Must not exceed the subtotal" });
+  }
+  const totals =
+    errors.length === 0
+      ? tryMoney(() => computeTotals({ lineAmounts, discount, taxRateBps }), errors, "taxRateBps")
+      : undefined;
+
+  if (!totals || errors.length > 0) {
+    throw new AppException(PlatformErrors.VALIDATION_FAILED, { extensions: { errors } });
+  }
+  return { lineAmounts, totals };
+};
+
+const toLineRows = (lines: readonly LineItemInput[], amounts: readonly number[]): NewLineItem[] =>
+  lines.map((line, i) => ({
+    description: line.description,
+    quantity: line.quantity.toFixed(3),
+    unitAmount: line.unitAmount,
+    amount: amounts[i] ?? 0,
+  }));
+
+const storedTotals = ({ subtotal, tax, total }: ProposalTotals) => ({ subtotal, tax, total });
+
+@Injectable()
+export class ProposalsService {
+  private readonly logger = new Logger(ProposalsService.name);
+
+  constructor(
+    @InjectDrizzle() private readonly db: Database,
+    private readonly proposalsRepository: ProposalsRepository,
+    private readonly clientsService: ClientsService,
+    private readonly usersService: UsersService,
+    private readonly documentNumbers: DocumentNumbers,
+    private readonly activity: ActivityRecorder,
+    private readonly clock: Clock,
+  ) {}
+
+  async create(ownerId: string, body: CreateProposalRequest): Promise<ProposalDetail> {
+    const saved = await this.db.transaction(async (tx) => {
+      await this.clientsService.requireActiveForOwner(ownerId, body.clientId, tx);
+      const { lineAmounts, totals } = price({
+        lines: body.lineItems,
+        milestones: body.milestones,
+        newMilestones: body.milestones,
+        discount: body.discount,
+        taxRateBps: body.taxRateBps,
+      });
+      const number = await this.documentNumbers.next(tx, ownerId, "proposal");
+
+      const proposal = await this.proposalsRepository.insert(tx, {
+        ownerId,
+        number,
+        clientId: body.clientId,
+        title: body.title,
+        summary: body.summary || null,
+        terms: body.terms || null,
+        currency: body.currency,
+        billingType: body.billingType,
+        discount: body.discount,
+        taxRateBps: body.taxRateBps,
+        validUntilOn: body.validUntilOn,
+        ...storedTotals(totals),
+      });
+      const lines = await this.proposalsRepository.replaceLineItems(
+        tx,
+        ownerId,
+        proposal.id,
+        toLineRows(body.lineItems, lineAmounts),
+      );
+      const milestones = await this.proposalsRepository.replaceMilestones(
+        tx,
+        ownerId,
+        proposal.id,
+        toMilestoneRows(body.milestones),
+      );
+      await this.record(tx, proposal, "proposal.created");
+      this.logger.log(`Proposal ${proposal.id} created for owner ${ownerId}`);
+      return { proposal, lines: lines ?? [], milestones: milestones ?? [] };
+    });
+    return this.withProblems(ownerId, saved);
+  }
+
+  async get(ownerId: string, id: string): Promise<ProposalDetail> {
+    const proposal = await this.proposalsRepository.findByIdForOwner(ownerId, id);
+    if (!proposal) throw proposalNotFound();
+    const [lines, milestones] = await Promise.all([
+      this.proposalsRepository.findLineItemsForOwner(ownerId, id),
+      this.proposalsRepository.findMilestonesForOwner(ownerId, id),
+    ]);
+    return this.withProblems(ownerId, { proposal, lines, milestones });
+  }
+
+  async update(ownerId: string, id: string, body: UpdateProposalRequest): Promise<ProposalDetail> {
+    const saved = await this.db.transaction(async (tx) => {
+      const current = await this.proposalsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw proposalNotFound();
+      assertTransition(current.status, "edit");
+
+      if (body.clientId !== undefined && body.clientId !== current.clientId) {
+        await this.clientsService.requireActiveForOwner(ownerId, body.clientId, tx);
+      }
+
+      const [storedLines, storedMilestones] = await Promise.all([
+        this.proposalsRepository.findLineItemsForOwner(ownerId, id, tx),
+        this.proposalsRepository.findMilestonesForOwner(ownerId, id, tx),
+      ]);
+      const { lineAmounts, totals } = price({
+        lines: body.lineItems ?? storedLines,
+        milestones: body.milestones ?? storedMilestones,
+        newMilestones: body.milestones,
+        discount: body.discount ?? current.discount,
+        taxRateBps: body.taxRateBps ?? current.taxRateBps,
+      });
+
+      const lines = body.lineItems
+        ? await this.proposalsRepository.replaceLineItems(
+            tx,
+            ownerId,
+            id,
+            toLineRows(body.lineItems, lineAmounts),
+          )
+        : storedLines;
+      const milestones = body.milestones
+        ? await this.proposalsRepository.replaceMilestones(
+            tx,
+            ownerId,
+            id,
+            toMilestoneRows(body.milestones),
+          )
+        : storedMilestones;
+
+      const proposal = await this.proposalsRepository.updateDraftForOwner(tx, ownerId, id, {
+        ...toDraftPatch(body),
+        ...storedTotals(totals),
+      });
+      if (!proposal) throw proposalNotFound();
+      await this.record(tx, proposal, "proposal.updated");
+      return { proposal, lines: lines ?? [], milestones: milestones ?? [] };
+    });
+    return this.withProblems(ownerId, saved);
+  }
+
+  async delete(ownerId: string, id: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const current = await this.proposalsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw proposalNotFound();
+      assertTransition(current.status, "delete");
+      if (current.revision > 0) {
+        throw new AppException(ProposalsErrors.PROPOSAL_INVALID_STATE, {
+          detail: "A proposal that was sent before can't be deleted.",
+        });
+      }
+      await this.activity.deleteForSubjectForOwner(tx, ownerId, "proposal", id);
+      await this.proposalsRepository.deleteDraftForOwner(tx, ownerId, id);
+    });
+    this.logger.log(`Proposal ${id} of owner ${ownerId} deleted`);
+  }
+
+  private async record(tx: DbExecutor, proposal: ProposalRow, action: string): Promise<void> {
+    await this.activity.record(tx, {
+      ownerId: proposal.ownerId,
+      subjectType: "proposal",
+      subjectId: proposal.id,
+      action,
+      actor: "owner",
+      data: { revision: proposal.revision },
+    });
+  }
+
+  private async withProblems(
+    ownerId: string,
+    { proposal, lines, milestones }: Omit<ProposalDetail, "problems">,
+  ): Promise<ProposalDetail> {
+    const today = todayIn(await this.usersService.getTimezone(ownerId), this.clock.now());
+    const problems = problemsOf({
+      lines,
+      milestones,
+      billingType: proposal.billingType,
+      discount: proposal.discount,
+      subtotal: proposal.subtotal,
+      validUntilOn: proposal.validUntilOn,
+      today,
+    });
+    return { proposal, lines, milestones, problems };
+  }
+}
