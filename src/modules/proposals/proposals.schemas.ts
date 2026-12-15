@@ -211,3 +211,66 @@ export const activityItemSchema = z.object({
 
 export const activityListResponseSchema = listResponseSchema(activityItemSchema);
 export type ActivityListResponse = z.infer<typeof activityListResponseSchema>;
+
+// Public: no ids, owner settings, notes, evidence, decline reason or token data.
+export const publicProposalResponseSchema = z.object({
+  number: z.string(),
+  status: z.enum(PROPOSAL_STATUSES),
+  title: z.string(),
+  summary: z.string().nullable(),
+  terms: z.string().nullable(),
+  currency: z.string().length(3),
+  billingType: z.enum(BILLING_TYPES),
+  lineItems: z.array(
+    z.object({
+      description: z.string(),
+      quantity: z.number(),
+      unitAmount: z.number().int(),
+      amount: z.number().int(),
+    }),
+  ),
+  milestones: z.array(
+    z.object({
+      title: z.string(),
+      description: z.string().nullable(),
+      amount: z.number().int(),
+      dueOn: z.iso.date().nullable(),
+    }),
+  ),
+  subtotal: z.number().int(),
+  discount: z.number().int(),
+  taxRateBps: z.number().int(),
+  tax: z.number().int(),
+  total: z.number().int(),
+  validUntilOn: z.iso.date().nullable(),
+  sentAt: z.iso.datetime().nullable(),
+  acceptedAt: z.iso.datetime().nullable(),
+  acceptedByName: z.string().nullable(),
+  declinedAt: z.iso.datetime().nullable(),
+  from: z.object({
+    businessName: z.string(),
+    legalName: z.string().nullable(),
+    email: z.string(),
+    taxId: z.string().nullable(),
+    address: snapshotAddressSchema,
+    logoUrl: z.string().nullable(),
+  }),
+  to: z.object({
+    displayName: z.string(),
+    email: z.string(),
+    address: snapshotAddressSchema,
+    taxId: z.string().nullable(),
+  }),
+});
+export type PublicProposalResponse = z.infer<typeof publicProposalResponseSchema>;
+
+export const acceptProposalRequestSchema = z.strictObject({
+  name: z.string().trim().min(1).max(200),
+  agree: z.literal(true),
+});
+export type AcceptProposalRequest = z.infer<typeof acceptProposalRequestSchema>;
+
+export const declineProposalRequestSchema = z.strictObject({
+  reason: optionalText(1000),
+});
+export type DeclineProposalRequest = z.infer<typeof declineProposalRequestSchema>;

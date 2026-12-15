@@ -1,8 +1,10 @@
 import type { ActivityEventRow } from "@/core/activity/index.js";
 import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
+import type { CurrencyCode } from "@/core/reference/currencies.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { SenderProfile } from "@/modules/users/users.service.js";
+import type { BillingType, InvoiceTrigger } from "./domain/billing.js";
 import type { ProposalProblem } from "./domain/proposal-sendability.js";
 import type { NewMilestone, ProposalDraftPatch } from "./proposals.repository.js";
 import type {
@@ -12,6 +14,7 @@ import type {
   MilestoneInput,
   ProposalListItem,
   ProposalResponse,
+  PublicProposalResponse,
   SenderSnapshot,
   UpdateProposalRequest,
 } from "./proposals.schemas.js";
@@ -26,6 +29,37 @@ export interface ProposalDetail {
 }
 
 export type ProposalListRow = ProposalRow & { clientName: string };
+
+export interface AcceptedProposal {
+  id: string;
+  number: string;
+  ownerId: string;
+  clientId: string;
+  title: string;
+  summary: string | null;
+  terms: string | null;
+  currency: CurrencyCode;
+  billingType: BillingType;
+  lineItems: { description: string; quantity: string; unitAmount: number; amount: number }[];
+  milestones: {
+    position: number;
+    title: string;
+    description: string | null;
+    amount: number;
+    dueOn: string | null;
+    invoiceTrigger: InvoiceTrigger;
+  }[];
+  subtotal: number;
+  discount: number;
+  taxRateBps: number;
+  tax: number;
+  total: number;
+  agreedAmount: number;
+  clientSnapshot: ClientSnapshot;
+  senderSnapshot: SenderSnapshot;
+  acceptedAt: Date;
+  acceptedByName: string;
+}
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
@@ -161,3 +195,110 @@ export const toSenderSnapshot = (profile: SenderProfile): SenderSnapshot => ({
   address: profile.address,
   logoUrl: profile.logoUrl,
 });
+
+const snapshotsOf = (proposal: ProposalRow) => {
+  const { clientSnapshot, senderSnapshot } = proposal;
+  if (!clientSnapshot || !senderSnapshot) {
+    throw new Error(`Proposal ${proposal.id} has no snapshots`);
+  }
+  return { clientSnapshot, senderSnapshot };
+};
+
+export const toPublicProposal = (
+  proposal: ProposalRow,
+  lines: readonly ProposalLineItemRow[],
+  milestones: readonly ProposalMilestoneRow[],
+): PublicProposalResponse => {
+  const { clientSnapshot, senderSnapshot } = snapshotsOf(proposal);
+  return {
+    number: proposal.number,
+    status: proposal.status,
+    title: proposal.title,
+    summary: proposal.summary,
+    terms: proposal.terms,
+    currency: proposal.currency,
+    billingType: proposal.billingType,
+    lineItems: lines.map((line) => ({
+      description: line.description,
+      quantity: Number(line.quantity),
+      unitAmount: line.unitAmount,
+      amount: line.amount,
+    })),
+    milestones: milestones.map((milestone) => ({
+      title: milestone.title,
+      description: milestone.description,
+      amount: milestone.amount,
+      dueOn: milestone.dueOn,
+    })),
+    subtotal: proposal.subtotal,
+    discount: proposal.discount,
+    taxRateBps: proposal.taxRateBps,
+    tax: proposal.tax,
+    total: proposal.total,
+    validUntilOn: proposal.validUntilOn,
+    sentAt: iso(proposal.sentAt),
+    acceptedAt: iso(proposal.acceptedAt),
+    acceptedByName: proposal.acceptedByName,
+    declinedAt: iso(proposal.declinedAt),
+    from: {
+      businessName: senderSnapshot.businessName,
+      legalName: senderSnapshot.legalName,
+      email: senderSnapshot.email,
+      taxId: senderSnapshot.taxId,
+      address: senderSnapshot.address,
+      logoUrl: senderSnapshot.logoUrl,
+    },
+    to: {
+      displayName: clientSnapshot.displayName,
+      email: clientSnapshot.email,
+      address: clientSnapshot.address,
+      taxId: clientSnapshot.taxId,
+    },
+  };
+};
+
+export const toAcceptedProposal = (
+  proposal: ProposalRow,
+  lines: readonly ProposalLineItemRow[],
+  milestones: readonly ProposalMilestoneRow[],
+): AcceptedProposal => {
+  const { acceptedAt, acceptedByName } = proposal;
+  if (!acceptedAt || !acceptedByName) {
+    throw new Error(`Proposal ${proposal.id} has no acceptance`);
+  }
+  return {
+    id: proposal.id,
+    number: proposal.number,
+    ownerId: proposal.ownerId,
+    clientId: proposal.clientId,
+    title: proposal.title,
+    summary: proposal.summary,
+    terms: proposal.terms,
+    // Validated as a CurrencyCode by the write schemas.
+    currency: proposal.currency as CurrencyCode,
+    billingType: proposal.billingType,
+    lineItems: lines.map((line) => ({
+      description: line.description,
+      quantity: line.quantity,
+      unitAmount: line.unitAmount,
+      amount: line.amount,
+    })),
+    milestones: milestones.map((milestone) => ({
+      position: milestone.position,
+      title: milestone.title,
+      description: milestone.description,
+      amount: milestone.amount,
+      dueOn: milestone.dueOn,
+      invoiceTrigger: milestone.invoiceTrigger,
+    })),
+    subtotal: proposal.subtotal,
+    discount: proposal.discount,
+    taxRateBps: proposal.taxRateBps,
+    tax: proposal.tax,
+    total: proposal.total,
+    agreedAmount: proposal.subtotal - proposal.discount,
+    ...snapshotsOf(proposal),
+    acceptedAt,
+    acceptedByName,
+  };
+};

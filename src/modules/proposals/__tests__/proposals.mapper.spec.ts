@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { toDraftPatch, toMilestoneRows, toProposalResponse } from "../proposals.mapper.js";
+import {
+  toAcceptedProposal,
+  toDraftPatch,
+  toMilestoneRows,
+  toProposalResponse,
+  toPublicProposal,
+} from "../proposals.mapper.js";
+import type { ClientSnapshot, SenderSnapshot } from "../proposals.schemas.js";
 import type {
   ProposalLineItemRow,
   ProposalMilestoneRow,
@@ -207,5 +214,170 @@ describe("toMilestoneRows", () => {
         invoiceTrigger: "on_completion",
       },
     ]);
+  });
+});
+
+const address = {
+  line1: "1 Marina",
+  line2: null,
+  city: "Lagos",
+  region: null,
+  postalCode: null,
+  country: "NG",
+};
+
+const clientSnapshot: ClientSnapshot = {
+  displayName: "Acme Ltd",
+  companyName: "Acme Ltd",
+  firstName: "Ada",
+  lastName: "Obi",
+  email: "ada@acme.example",
+  phone: "+2348000000000",
+  address,
+  taxId: null,
+};
+
+const senderSnapshot: SenderSnapshot = {
+  businessName: "Studio",
+  legalName: null,
+  email: "owner@studio.example",
+  taxId: null,
+  address,
+  logoUrl: null,
+};
+
+const acceptedRow = () =>
+  proposalRow({
+    status: "accepted",
+    revision: 1,
+    sentAt: new Date("2026-12-15T08:00:00.000Z"),
+    viewedAt: new Date("2026-12-15T09:00:00.000Z"),
+    acceptedAt: new Date("2026-12-15T10:00:00.000Z"),
+    acceptedByName: "Ada Obi",
+    acceptedIp: "203.0.113.7",
+    acceptedUserAgent: "Mozilla/5.0 Evidence",
+    clientSnapshot,
+    senderSnapshot,
+    publicTokenHash: "a".repeat(64),
+    publicTokenCiphertext: "ciphertext-secret",
+  });
+
+describe("toPublicProposal", () => {
+  const lines = [lineRow(0, "1.000", 150000, 150000), lineRow(1, "12.500", 4000, 50000)];
+  const milestones = [milestoneRow(0, 50000), milestoneRow(1, 140000)];
+
+  it("returns exactly the TRD §6 public keys", () => {
+    const dto = toPublicProposal(acceptedRow(), lines, milestones);
+
+    expect(Object.keys(dto).sort()).toEqual(
+      [
+        "number",
+        "status",
+        "title",
+        "summary",
+        "terms",
+        "currency",
+        "billingType",
+        "lineItems",
+        "milestones",
+        "subtotal",
+        "discount",
+        "taxRateBps",
+        "tax",
+        "total",
+        "validUntilOn",
+        "sentAt",
+        "acceptedAt",
+        "acceptedByName",
+        "declinedAt",
+        "from",
+        "to",
+      ].sort(),
+    );
+    expect(Object.keys(dto.lineItems[0] ?? {}).sort()).toEqual(
+      ["description", "quantity", "unitAmount", "amount"].sort(),
+    );
+    expect(Object.keys(dto.milestones[0] ?? {}).sort()).toEqual(
+      ["title", "description", "amount", "dueOn"].sort(),
+    );
+    expect(Object.keys(dto.from).sort()).toEqual(
+      ["businessName", "legalName", "email", "taxId", "address", "logoUrl"].sort(),
+    );
+    expect(Object.keys(dto.to).sort()).toEqual(["displayName", "email", "address", "taxId"].sort());
+  });
+
+  it("never carries ids, evidence, the decline reason, client contact extras or token data", () => {
+    const serialized = JSON.stringify(
+      toPublicProposal({ ...acceptedRow(), declineReason: "Hidden reason" }, lines, milestones),
+    );
+
+    for (const secret of [
+      proposalId,
+      ownerId,
+      "203.0.113.7",
+      "Mozilla/5.0 Evidence",
+      "Hidden reason",
+      "+2348000000000",
+      "a".repeat(64),
+      "ciphertext-secret",
+    ]) {
+      expect(serialized).not.toContain(secret);
+    }
+  });
+
+  it("maps quantity strings to numbers and dates to ISO strings", () => {
+    const dto = toPublicProposal(acceptedRow(), lines, milestones);
+
+    expect(dto.lineItems.map((line) => line.quantity)).toEqual([1, 12.5]);
+    expect(dto).toMatchObject({
+      sentAt: "2026-12-15T08:00:00.000Z",
+      acceptedAt: "2026-12-15T10:00:00.000Z",
+      acceptedByName: "Ada Obi",
+      declinedAt: null,
+    });
+  });
+});
+
+describe("toAcceptedProposal", () => {
+  it("returns the TRD §15 shape with quantity kept as a decimal string", () => {
+    const row = acceptedRow();
+    const snapshot = toAcceptedProposal(
+      row,
+      [lineRow(0, "12.500", 4000, 50000)],
+      [milestoneRow(0, 50000)],
+    );
+
+    expect(snapshot).toEqual({
+      id: row.id,
+      number: "PRO-0007",
+      ownerId,
+      clientId: row.clientId,
+      title: "Brand refresh",
+      summary: null,
+      terms: null,
+      currency: "USD",
+      billingType: "milestone",
+      lineItems: [{ description: "Line 0", quantity: "12.500", unitAmount: 4000, amount: 50000 }],
+      milestones: [
+        {
+          position: 0,
+          title: "Milestone 0",
+          description: null,
+          amount: 50000,
+          dueOn: "2027-01-05",
+          invoiceTrigger: "on_due_date",
+        },
+      ],
+      subtotal: 200000,
+      discount: 10000,
+      taxRateBps: 750,
+      tax: 14250,
+      total: 204250,
+      agreedAmount: 190000,
+      clientSnapshot,
+      senderSnapshot,
+      acceptedAt: new Date("2026-12-15T10:00:00.000Z"),
+      acceptedByName: "Ada Obi",
+    });
   });
 });

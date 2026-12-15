@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
+import { type ActivityActor, type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import {
@@ -13,28 +13,37 @@ import {
 import { MoneyRangeError, lineAmount, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { DomainEvents } from "@/core/outbox/index.js";
-import { PublicLinksService } from "@/core/public-links/index.js";
+import { isWellFormedToken, PublicLinksService } from "@/core/public-links/index.js";
 import { Clock } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { expiresAtFor, todayIn } from "./domain/expires-at.js";
 import { problemsOf } from "./domain/proposal-sendability.js";
-import { allowedFrom, assertTransition } from "./domain/proposal-status.js";
+import { allowedFrom, assertTransition, type ProposalStatus } from "./domain/proposal-status.js";
+import { isPublicLinkActive } from "./domain/public-link.js";
 import { computeTotals, type ProposalTotals } from "./domain/proposal-totals.js";
 import { ProposalsErrors } from "./proposals.errors.js";
-import { proposalSent } from "./proposals.events.js";
+import { proposalAccepted, proposalDeclined, proposalSent } from "./proposals.events.js";
 import {
+  type AcceptedProposal,
   type ProposalDetail,
   type ProposalListRow,
   toClientSnapshot,
   toDraftPatch,
   toMilestoneRows,
+  toAcceptedProposal,
   toSenderSnapshot,
 } from "./proposals.mapper.js";
-import { type NewLineItem, ProposalsRepository } from "./proposals.repository.js";
+import {
+  type NewLineItem,
+  type ProposalTransitionPatch,
+  ProposalsRepository,
+} from "./proposals.repository.js";
 import type {
+  AcceptProposalRequest,
   ActivityQuery,
   CreateProposalRequest,
+  DeclineProposalRequest,
   LineItemInput,
   ListProposalsQuery,
   MilestoneInput,
@@ -109,7 +118,7 @@ const toLineRows = (lines: readonly LineItemInput[], amounts: readonly number[])
     amount: amounts[i] ?? 0,
   }));
 
-interface ProposalContent {
+export interface ProposalContent {
   proposal: ProposalRow;
   lines: ProposalLineItemRow[];
   milestones: ProposalMilestoneRow[];
@@ -120,6 +129,18 @@ const LINKED_STATUSES: ReadonlySet<ProposalRow["status"]> = new Set([
   "accepted",
   "declined",
 ]);
+
+export interface AcceptanceEvidence {
+  ip: string | null;
+  userAgent: string | null;
+}
+
+interface PublicAction {
+  action: "accept" | "decline";
+  repeatOf: ProposalStatus;
+  patch: ProposalTransitionPatch;
+  topic: typeof proposalAccepted | typeof proposalDeclined;
+}
 
 const storedTotals = ({ subtotal, tax, total }: ProposalTotals) => ({ subtotal, tax, total });
 
@@ -393,13 +414,145 @@ export class ProposalsService {
     return this.toDetail(ownerId, content);
   }
 
-  private async record(tx: DbExecutor, proposal: ProposalRow, action: string): Promise<void> {
+  async viewPublic(token: string): Promise<ProposalContent> {
+    const hash = this.hashOf(token);
+    const now = this.clock.now();
+    const found = await this.proposalsRepository.findByTokenHash(hash);
+    if (!found) throw proposalNotFound();
+    if (!isPublicLinkActive(found, now)) throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+
+    let proposal = found;
+    if (found.status === "sent" && found.viewedAt === null) {
+      proposal = await this.db.transaction(async (tx) => {
+        const viewed = await this.proposalsRepository.markViewed(tx, found.id, now);
+        if (!viewed) return found;
+        await this.record(tx, viewed, "proposal.viewed", "client");
+        return viewed;
+      });
+    }
+    return this.withChildren(proposal);
+  }
+
+  async acceptPublic(
+    token: string,
+    body: AcceptProposalRequest,
+    evidence: AcceptanceEvidence,
+  ): Promise<ProposalContent> {
+    const now = this.clock.now();
+    return this.actPublic(token, now, {
+      action: "accept",
+      repeatOf: "accepted",
+      patch: {
+        status: "accepted",
+        acceptedAt: now,
+        acceptedByName: body.name,
+        acceptedIp: evidence.ip,
+        acceptedUserAgent: evidence.userAgent,
+      },
+      topic: proposalAccepted,
+    });
+  }
+
+  async declinePublic(token: string, body: DeclineProposalRequest): Promise<ProposalContent> {
+    const now = this.clock.now();
+    return this.actPublic(token, now, {
+      action: "decline",
+      repeatOf: "declined",
+      patch: { status: "declined", declinedAt: now, declineReason: body.reason || null },
+      topic: proposalDeclined,
+    });
+  }
+
+  async getAcceptedSnapshot(
+    ownerId: string,
+    id: string,
+    tx: DbExecutor = this.db,
+  ): Promise<AcceptedProposal> {
+    const proposal = await this.proposalsRepository.findByIdForOwner(ownerId, id, tx);
+    if (!proposal) throw proposalNotFound();
+    if (proposal.status !== "accepted") {
+      throw new AppException(ProposalsErrors.PROPOSAL_INVALID_STATE, {
+        detail: "The proposal hasn't been accepted.",
+      });
+    }
+    const [lines, milestones] = await Promise.all([
+      this.proposalsRepository.findLineItemsForOwner(ownerId, id, tx),
+      this.proposalsRepository.findMilestonesForOwner(ownerId, id, tx),
+    ]);
+    return toAcceptedProposal(proposal, lines, milestones);
+  }
+
+  private async actPublic(
+    token: string,
+    now: Date,
+    { action, repeatOf, patch, topic }: PublicAction,
+  ): Promise<ProposalContent> {
+    const hash = this.hashOf(token);
+    const { proposal, changed } = await this.db.transaction(async (tx) => {
+      const updated = await this.proposalsRepository.transitionByTokenHash(
+        tx,
+        hash,
+        allowedFrom(action),
+        now,
+        patch,
+      );
+      if (updated) {
+        await this.record(tx, updated, `proposal.${repeatOf}`, "client");
+        await this.events.add(tx, topic, {
+          key: updated.id,
+          payload: {
+            proposalId: updated.id,
+            ownerId: updated.ownerId,
+            revision: updated.revision,
+          },
+        });
+        return { proposal: updated, changed: true };
+      }
+
+      const current = await this.proposalsRepository.findByTokenHash(hash, tx);
+      if (!current) throw proposalNotFound();
+      if (current.status === repeatOf) return { proposal: current, changed: false };
+      if (!isPublicLinkActive(current, now)) {
+        throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+      }
+      assertTransition(current.status, action);
+      throw proposalNotFound();
+    });
+    if (changed) {
+      this.logger.log(`Proposal ${repeatOf}`, {
+        ownerId: proposal.ownerId,
+        proposalId: proposal.id,
+        revision: proposal.revision,
+      });
+    }
+    return this.withChildren(proposal);
+  }
+
+  private hashOf(token: string): string {
+    if (!isWellFormedToken(token)) throw proposalNotFound();
+    return this.publicLinks.hashToken(token);
+  }
+
+  private async withChildren(proposal: ProposalRow): Promise<ProposalContent> {
+    const [lines, milestones] = await Promise.all([
+      this.proposalsRepository.findLineItemsForOwner(proposal.ownerId, proposal.id),
+      this.proposalsRepository.findMilestonesForOwner(proposal.ownerId, proposal.id),
+    ]);
+    return { proposal, lines, milestones };
+  }
+
+  private async record(
+    tx: DbExecutor,
+    proposal: ProposalRow,
+    action: string,
+    actor: ActivityActor = "owner",
+  ): Promise<void> {
     await this.activityRecorder.record(tx, {
       ownerId: proposal.ownerId,
       subjectType: "proposal",
       subjectId: proposal.id,
       action,
-      actor: "owner",
+      actor,
       data: { revision: proposal.revision },
     });
   }

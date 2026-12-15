@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
 import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
@@ -260,6 +260,39 @@ export class ProposalsRepository {
       .from(proposals)
       .where(eq(proposals.publicTokenHash, hash))
       .limit(1);
+    return row ?? null;
+  }
+
+  // system: scoped by the token, not an owner
+  async transitionByTokenHash(
+    tx: DbExecutor,
+    hash: string,
+    from: readonly ProposalStatus[],
+    activeAt: Date,
+    patch: ProposalTransitionPatch,
+  ): Promise<ProposalRow | null> {
+    const [row] = await tx
+      .update(proposals)
+      .set(patch)
+      .where(
+        and(
+          eq(proposals.publicTokenHash, hash),
+          inArray(proposals.status, [...from]),
+          isNull(proposals.publicTokenRevokedAt),
+          or(isNull(proposals.expiresAt), gt(proposals.expiresAt, activeAt)),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  }
+
+  // system
+  async markViewed(tx: DbExecutor, id: string, viewedAt: Date): Promise<ProposalRow | null> {
+    const [row] = await tx
+      .update(proposals)
+      .set({ viewedAt })
+      .where(and(eq(proposals.id, id), eq(proposals.status, "sent"), isNull(proposals.viewedAt)))
+      .returning();
     return row ?? null;
   }
 }
