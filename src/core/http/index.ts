@@ -27,7 +27,14 @@ export {
   resolveRequestId,
 } from "./request-id.js";
 export { type FieldError, createValidationPipe, validationExceptionFactory } from "./validation.js";
-export { countryCode, currencyCode, professionCode, uuid } from "./schemas.js";
+export {
+  countryCode,
+  currencyCode,
+  minorAmount,
+  professionCode,
+  quantity,
+  uuid,
+} from "./schemas.js";
 export { ThrottlingModule } from "./throttler.module.js";
 export {
   AccountThrottle,

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_MINOR_AMOUNT, MAX_QUANTITY, isValidQuantity } from "../money/money.js";
 import { COUNTRY_CODES } from "../reference/countries.js";
 import { CURRENCY_CODES } from "../reference/currencies.js";
 import { PROFESSION_CODES } from "../reference/professions.js";
@@ -14,3 +15,13 @@ export const currencyCode = z.enum(CURRENCY_CODES, {
 });
 
 export const professionCode = z.enum(PROFESSION_CODES, { error: "Unknown profession" });
+
+export const minorAmount = z.number().int().min(0).max(MAX_MINOR_AMOUNT);
+
+export const quantity = z
+  .number()
+  .gt(0)
+  .max(MAX_QUANTITY)
+  .multipleOf(0.001)
+  // multipleOf tolerates float noise like 0.1 + 0.2; parseQuantity does not.
+  .refine(isValidQuantity, "At most 3 decimals");
