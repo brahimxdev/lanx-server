@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, gt, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
 import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
@@ -46,6 +46,8 @@ export type ProposalTransitionPatch = { status: ProposalStatus } & Partial<
 type ChildColumns = "id" | "ownerId" | "proposalId" | "position" | "createdAt" | "updatedAt";
 export type NewLineItem = Omit<NewProposalLineItemRow, ChildColumns>;
 export type NewMilestone = Omit<NewProposalMilestoneRow, ChildColumns>;
+
+export type ExpiredProposal = Pick<ProposalRow, "id" | "ownerId" | "revision">;
 
 export interface ListProposalsOptions {
   status?: ProposalStatus | undefined;
@@ -294,5 +296,21 @@ export class ProposalsRepository {
       .where(and(eq(proposals.id, id), eq(proposals.status, "sent"), isNull(proposals.viewedAt)))
       .returning();
     return row ?? null;
+  }
+
+  // system
+  async expireDue(tx: DbExecutor, now: Date, limit: number): Promise<ExpiredProposal[]> {
+    const due = tx
+      .select({ id: proposals.id })
+      .from(proposals)
+      .where(and(eq(proposals.status, "sent"), lte(proposals.expiresAt, now)))
+      .orderBy(asc(proposals.expiresAt))
+      .limit(limit)
+      .for("update", { skipLocked: true });
+    return tx
+      .update(proposals)
+      .set({ status: "expired", expiredAt: now })
+      .where(and(inArray(proposals.id, due), eq(proposals.status, "sent")))
+      .returning({ id: proposals.id, ownerId: proposals.ownerId, revision: proposals.revision });
   }
 }
