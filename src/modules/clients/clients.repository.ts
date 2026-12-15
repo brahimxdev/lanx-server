@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type SQL, and, eq, getColumns, inArray, or, sql } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { and, eq, getColumns, inArray, or, sql } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import {
   type KeysetColumns,
@@ -10,10 +9,10 @@ import {
   afterKey,
   keysetOrder,
 } from "@/core/database/keyset.js";
+import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
 import type { ClientSort } from "./clients.schemas.js";
 import { type ClientRow, clients, type NewClientRow } from "./clients.tables.js";
 import type { ClientStatus } from "./domain/client-status.js";
-import { toLikePattern } from "./domain/search.js";
 
 export type NewClient = Omit<
   NewClientRow,
@@ -49,10 +48,6 @@ const SORTS: Record<ClientSort, { columns: KeysetColumns; direction: KeysetDirec
   createdAt: { columns: { id: clients.id }, direction: "asc" },
   "-createdAt": { columns: { id: clients.id }, direction: "desc" },
 };
-
-// Drizzle's ilike() leaves ESCAPE off.
-const ilikeEscaped = (column: AnyPgColumn, pattern: string): SQL =>
-  sql`${column} ILIKE ${pattern} ESCAPE '\\'`;
 
 @Injectable()
 export class ClientsRepository {
@@ -107,6 +102,18 @@ export class ClientsRepository {
       )
       .returning();
     return row ?? null;
+  }
+
+  async findDisplayNamesForOwner(
+    ownerId: string,
+    ids: readonly string[],
+    tx: DbExecutor = this.db,
+  ): Promise<{ id: string; displayName: string }[]> {
+    if (ids.length === 0) return [];
+    return tx
+      .select({ id: clients.id, displayName: clients.displayName })
+      .from(clients)
+      .where(and(eq(clients.ownerId, ownerId), inArray(clients.id, [...ids])));
   }
 
   // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.

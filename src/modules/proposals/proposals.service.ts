@@ -1,9 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { ActivityRecorder } from "@/core/activity/index.js";
+import { type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
-import type { FieldError } from "@/core/http/index.js";
+import {
+  decodeCursor,
+  encodeCursor,
+  type FieldError,
+  type Page,
+  toPage,
+} from "@/core/http/index.js";
 import { MoneyRangeError, lineAmount, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { Clock } from "@/core/time/index.js";
@@ -14,11 +20,18 @@ import { problemsOf } from "./domain/proposal-sendability.js";
 import { assertTransition } from "./domain/proposal-status.js";
 import { computeTotals, type ProposalTotals } from "./domain/proposal-totals.js";
 import { ProposalsErrors } from "./proposals.errors.js";
-import { type ProposalDetail, toDraftPatch, toMilestoneRows } from "./proposals.mapper.js";
+import {
+  type ProposalDetail,
+  type ProposalListRow,
+  toDraftPatch,
+  toMilestoneRows,
+} from "./proposals.mapper.js";
 import { type NewLineItem, ProposalsRepository } from "./proposals.repository.js";
 import type {
+  ActivityQuery,
   CreateProposalRequest,
   LineItemInput,
+  ListProposalsQuery,
   MilestoneInput,
   UpdateProposalRequest,
 } from "./proposals.schemas.js";
@@ -103,7 +116,7 @@ export class ProposalsService {
     private readonly clientsService: ClientsService,
     private readonly usersService: UsersService,
     private readonly documentNumbers: DocumentNumbers,
-    private readonly activity: ActivityRecorder,
+    private readonly activityRecorder: ActivityRecorder,
     private readonly clock: Clock,
   ) {}
 
@@ -160,6 +173,39 @@ export class ProposalsService {
       this.proposalsRepository.findMilestonesForOwner(ownerId, id),
     ]);
     return this.withProblems(ownerId, { proposal, lines, milestones });
+  }
+
+  async list(ownerId: string, query: ListProposalsQuery): Promise<Page<ProposalListRow>> {
+    const { sort, limit, cursor } = query;
+    const after = cursor === undefined ? undefined : decodeCursor(cursor, sort, null);
+    const rows = await this.proposalsRepository.listForOwner(ownerId, {
+      status: query.status,
+      clientId: query.clientId,
+      q: query.q,
+      sort,
+      limit,
+      after: after === undefined ? undefined : { id: after.id },
+    });
+    const page = toPage(rows, limit, (last) => encodeCursor(sort, { id: last.id }));
+
+    const names = await this.clientsService.getDisplayNamesForOwner(
+      ownerId,
+      page.data.map((row) => row.clientId),
+    );
+    return {
+      data: page.data.map((row) => ({ ...row, clientName: names.get(row.clientId) ?? "" })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async activity(
+    ownerId: string,
+    id: string,
+    query: ActivityQuery,
+  ): Promise<Page<ActivityEventRow>> {
+    const proposal = await this.proposalsRepository.findByIdForOwner(ownerId, id);
+    if (!proposal) throw proposalNotFound();
+    return this.activityRecorder.listForSubjectForOwner(ownerId, "proposal", id, query);
   }
 
   async update(ownerId: string, id: string, body: UpdateProposalRequest): Promise<ProposalDetail> {
@@ -222,14 +268,14 @@ export class ProposalsService {
           detail: "A proposal that was sent before can't be deleted.",
         });
       }
-      await this.activity.deleteForSubjectForOwner(tx, ownerId, "proposal", id);
+      await this.activityRecorder.deleteForSubjectForOwner(tx, ownerId, "proposal", id);
       await this.proposalsRepository.deleteDraftForOwner(tx, ownerId, id);
     });
     this.logger.log(`Proposal ${id} of owner ${ownerId} deleted`);
   }
 
   private async record(tx: DbExecutor, proposal: ProposalRow, action: string): Promise<void> {
-    await this.activity.record(tx, {
+    await this.activityRecorder.record(tx, {
       ownerId: proposal.ownerId,
       subjectType: "proposal",
       subjectId: proposal.id,

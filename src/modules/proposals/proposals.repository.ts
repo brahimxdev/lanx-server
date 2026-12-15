@@ -1,8 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
+import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
 import type { ProposalStatus } from "./domain/proposal-status.js";
+import type { ProposalSort } from "./proposals.schemas.js";
 import {
   type NewProposalLineItemRow,
   type NewProposalMilestoneRow,
@@ -44,6 +47,17 @@ type ChildColumns = "id" | "ownerId" | "proposalId" | "position" | "createdAt" |
 export type NewLineItem = Omit<NewProposalLineItemRow, ChildColumns>;
 export type NewMilestone = Omit<NewProposalMilestoneRow, ChildColumns>;
 
+export interface ListProposalsOptions {
+  status?: ProposalStatus | undefined;
+  clientId?: string | undefined;
+  q?: string | undefined;
+  sort: ProposalSort;
+  limit: number;
+  after?: KeysetCursor | undefined;
+}
+
+const KEYSET_COLUMNS = { id: proposals.id };
+
 @Injectable()
 export class ProposalsRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
@@ -65,6 +79,35 @@ export class ProposalsRepository {
       .where(and(eq(proposals.id, id), eq(proposals.ownerId, ownerId)))
       .limit(1);
     return row ?? null;
+  }
+
+  // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
+  async listForOwner(
+    ownerId: string,
+    options: ListProposalsOptions,
+    tx: DbExecutor = this.db,
+  ): Promise<ProposalRow[]> {
+    const direction = options.sort === "createdAt" ? "asc" : "desc";
+    const pattern = options.q === undefined ? undefined : toLikePattern(options.q);
+
+    return tx
+      .select()
+      .from(proposals)
+      .where(
+        and(
+          eq(proposals.ownerId, ownerId),
+          options.status === undefined ? undefined : eq(proposals.status, options.status),
+          options.clientId === undefined ? undefined : eq(proposals.clientId, options.clientId),
+          pattern === undefined
+            ? undefined
+            : or(ilikeEscaped(proposals.title, pattern), ilikeEscaped(proposals.number, pattern)),
+          options.after === undefined
+            ? undefined
+            : afterKey(KEYSET_COLUMNS, direction, options.after),
+        ),
+      )
+      .orderBy(...keysetOrder(KEYSET_COLUMNS, direction))
+      .limit(options.limit + 1);
   }
 
   async lockForOwner(tx: DbExecutor, ownerId: string, id: string): Promise<ProposalRow | null> {

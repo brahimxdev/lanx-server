@@ -1,8 +1,13 @@
+import type { ActivityEventRow } from "@/core/activity/index.js";
+import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
 import type { ProposalProblem } from "./domain/proposal-sendability.js";
 import type { NewMilestone, ProposalDraftPatch } from "./proposals.repository.js";
 import type {
+  ActivityListResponse,
+  ListProposalsResponse,
   MilestoneInput,
+  ProposalListItem,
   ProposalResponse,
   UpdateProposalRequest,
 } from "./proposals.schemas.js";
@@ -14,6 +19,8 @@ export interface ProposalDetail {
   milestones: ProposalMilestoneRow[];
   problems: ProposalProblem[];
 }
+
+export type ProposalListRow = ProposalRow & { clientName: string };
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
@@ -71,6 +78,38 @@ export const toProposalResponse = ({
   expiredAt: iso(proposal.expiredAt),
   createdAt: proposal.createdAt.toISOString(),
   updatedAt: proposal.updatedAt.toISOString(),
+});
+
+export const toProposalListItem = (row: ProposalListRow): ProposalListItem => ({
+  id: row.id,
+  number: row.number,
+  status: row.status,
+  clientId: row.clientId,
+  clientName: row.clientName,
+  title: row.title,
+  currency: row.currency,
+  total: row.total,
+  validUntilOn: row.validUntilOn,
+  sentAt: iso(row.sentAt),
+  acceptedAt: iso(row.acceptedAt),
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export const toProposalListResponse = (page: Page<ProposalListRow>): ListProposalsResponse => ({
+  data: page.data.map(toProposalListItem),
+  nextCursor: page.nextCursor,
+});
+
+export const toActivityListResponse = (page: Page<ActivityEventRow>): ActivityListResponse => ({
+  data: page.data.map((event) => ({
+    id: event.id,
+    action: event.action,
+    actor: event.actor,
+    occurredAt: event.occurredAt.toISOString(),
+    data: event.data,
+  })),
+  nextCursor: page.nextCursor,
 });
 
 export const toMilestoneRows = (milestones: readonly MilestoneInput[]): NewMilestone[] =>

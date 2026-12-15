@@ -59,6 +59,14 @@ export class ClientsService {
     return client;
   }
 
+  async getDisplayNamesForOwner(
+    ownerId: string,
+    ids: readonly string[],
+  ): Promise<Map<string, string>> {
+    const rows = await this.clientsRepository.findDisplayNamesForOwner(ownerId, [...new Set(ids)]);
+    return new Map(rows.map((row) => [row.id, row.displayName]));
+  }
+
   async list(ownerId: string, query: ListClientsQuery): Promise<Page<ClientListRow>> {
     const { sort, limit, cursor } = query;
     const keyed = isKeyedSort(sort);

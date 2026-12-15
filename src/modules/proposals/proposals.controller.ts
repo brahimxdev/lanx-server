@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import { Idempotent } from "@nestjs/idempotency";
 import {
@@ -17,10 +18,22 @@ import {
   ApiOkResponse,
 } from "@nestjs/swagger";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
-import { toProposalResponse } from "./proposals.mapper.js";
 import {
+  toActivityListResponse,
+  toProposalListResponse,
+  toProposalResponse,
+} from "./proposals.mapper.js";
+import {
+  type ActivityListResponse,
+  type ActivityQuery,
+  activityListResponseSchema,
+  activityQuerySchema,
   type CreateProposalRequest,
   createProposalRequestSchema,
+  type ListProposalsQuery,
+  type ListProposalsResponse,
+  listProposalsQuerySchema,
+  listProposalsResponseSchema,
   type ProposalResponse,
   proposalResponseSchema,
   type UpdateProposalRequest,
@@ -44,6 +57,16 @@ export class ProposalsController {
     return toProposalResponse({ ...detail, publicUrl: null });
   }
 
+  @Get()
+  @ApiOkResponse({ standardSchema: listProposalsResponseSchema })
+  async listProposals(
+    @CurrentOwner() ownerId: string,
+    @Query({ schema: listProposalsQuerySchema }) query: ListProposalsQuery,
+  ): Promise<ListProposalsResponse> {
+    const page = await this.proposalsService.list(ownerId, query);
+    return toProposalListResponse(page);
+  }
+
   @Get(":id")
   @ApiOkResponse({ standardSchema: proposalResponseSchema })
   async getProposal(
@@ -63,6 +86,17 @@ export class ProposalsController {
   ): Promise<ProposalResponse> {
     const detail = await this.proposalsService.update(ownerId, proposalId, body);
     return toProposalResponse({ ...detail, publicUrl: null });
+  }
+
+  @Get(":id/activity")
+  @ApiOkResponse({ standardSchema: activityListResponseSchema })
+  async listProposalActivity(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) proposalId: string,
+    @Query({ schema: activityQuerySchema }) query: ActivityQuery,
+  ): Promise<ActivityListResponse> {
+    const page = await this.proposalsService.activity(ownerId, proposalId, query);
+    return toActivityListResponse(page);
   }
 
   @Delete(":id")

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toLikePattern } from "../domain/search.js";
+import { toLikePattern } from "./like.js";
 
 describe("toLikePattern", () => {
   it.each([
