@@ -9,6 +9,7 @@ export interface OwnedRoute {
   path: (id: string) => string;
   // Valid, so the call reaches the ownership check rather than failing validation.
   body?: object;
+  headers?: Record<string, string>;
 }
 
 // Every module's ownership suite must list every :id route and reload the owner's row afterwards: a 404 alone doesn't prove the write was skipped.
@@ -24,7 +25,9 @@ export const expectOwnerIsolation = async (
   for (const route of routes) {
     const path = route.path(ownedId);
     const label = `${route.method.toUpperCase()} ${path}`;
-    const req = http[route.method](path).set(authHeader(intruderToken));
+    const req = http[route.method](path)
+      .set(authHeader(intruderToken))
+      .set(route.headers ?? {});
     const res = route.body === undefined ? await req : await req.send(route.body);
 
     expect(res.status, `${label} status`).toBe(404);

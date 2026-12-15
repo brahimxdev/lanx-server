@@ -1,14 +1,18 @@
 import type { ActivityEventRow } from "@/core/activity/index.js";
 import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
+import type { ClientRow } from "@/modules/clients/clients.tables.js";
+import type { SenderProfile } from "@/modules/users/users.service.js";
 import type { ProposalProblem } from "./domain/proposal-sendability.js";
 import type { NewMilestone, ProposalDraftPatch } from "./proposals.repository.js";
 import type {
   ActivityListResponse,
+  ClientSnapshot,
   ListProposalsResponse,
   MilestoneInput,
   ProposalListItem,
   ProposalResponse,
+  SenderSnapshot,
   UpdateProposalRequest,
 } from "./proposals.schemas.js";
 import type { ProposalLineItemRow, ProposalMilestoneRow, ProposalRow } from "./proposals.tables.js";
@@ -18,6 +22,7 @@ export interface ProposalDetail {
   lines: ProposalLineItemRow[];
   milestones: ProposalMilestoneRow[];
   problems: ProposalProblem[];
+  publicUrl: string | null;
 }
 
 export type ProposalListRow = ProposalRow & { clientName: string };
@@ -32,7 +37,7 @@ export const toProposalResponse = ({
   milestones,
   problems,
   publicUrl,
-}: ProposalDetail & { publicUrl: string | null }): ProposalResponse => ({
+}: ProposalDetail): ProposalResponse => ({
   id: proposal.id,
   number: proposal.number,
   status: proposal.status,
@@ -129,3 +134,30 @@ export const toDraftPatch = (body: UpdateProposalRequest): ProposalDraftPatch =>
       .map(([key, value]) => [key, blankToNull(value)]),
   ) as ProposalDraftPatch;
 };
+
+export const toClientSnapshot = (client: ClientRow): ClientSnapshot => ({
+  displayName: client.displayName,
+  companyName: client.companyName,
+  firstName: client.firstName,
+  lastName: client.lastName,
+  email: client.email,
+  phone: client.phone,
+  address: {
+    line1: client.addressLine1,
+    line2: client.addressLine2,
+    city: client.city,
+    region: client.region,
+    postalCode: client.postalCode,
+    country: client.country,
+  },
+  taxId: client.taxId,
+});
+
+export const toSenderSnapshot = (profile: SenderProfile): SenderSnapshot => ({
+  businessName: profile.businessName,
+  legalName: profile.legalName,
+  email: profile.email,
+  taxId: profile.taxId,
+  address: profile.address,
+  logoUrl: profile.logoUrl,
+});

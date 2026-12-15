@@ -9,6 +9,7 @@ import { ActivityModule, activityEvents } from "@/core/activity/index.js";
 import { IdempotencyCoreModule } from "@/core/idempotency/index.js";
 import { MAX_MINOR_AMOUNT } from "@/core/money/index.js";
 import { NumberingModule } from "@/core/numbering/index.js";
+import { OutboxCoreModule } from "@/core/outbox/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertArchivedClient, insertClient } from "../../../../test/factories/clients.js";
@@ -54,6 +55,7 @@ describe("Create and get proposals", () => {
         NumberingModule,
         ActivityModule,
         ProposalsModule,
+        OutboxCoreModule.forRoot("api"),
         IdempotencyCoreModule.forRoot("api"),
       ],
     }));

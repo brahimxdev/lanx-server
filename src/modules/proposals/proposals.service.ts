@@ -12,19 +12,24 @@ import {
 } from "@/core/http/index.js";
 import { MoneyRangeError, lineAmount, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
+import { DomainEvents } from "@/core/outbox/index.js";
+import { PublicLinksService } from "@/core/public-links/index.js";
 import { Clock } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { UsersService } from "@/modules/users/users.service.js";
-import { todayIn } from "./domain/expires-at.js";
+import { expiresAtFor, todayIn } from "./domain/expires-at.js";
 import { problemsOf } from "./domain/proposal-sendability.js";
-import { assertTransition } from "./domain/proposal-status.js";
+import { allowedFrom, assertTransition } from "./domain/proposal-status.js";
 import { computeTotals, type ProposalTotals } from "./domain/proposal-totals.js";
 import { ProposalsErrors } from "./proposals.errors.js";
+import { proposalSent } from "./proposals.events.js";
 import {
   type ProposalDetail,
   type ProposalListRow,
+  toClientSnapshot,
   toDraftPatch,
   toMilestoneRows,
+  toSenderSnapshot,
 } from "./proposals.mapper.js";
 import { type NewLineItem, ProposalsRepository } from "./proposals.repository.js";
 import type {
@@ -35,7 +40,7 @@ import type {
   MilestoneInput,
   UpdateProposalRequest,
 } from "./proposals.schemas.js";
-import type { ProposalRow } from "./proposals.tables.js";
+import type { ProposalLineItemRow, ProposalMilestoneRow, ProposalRow } from "./proposals.tables.js";
 
 const proposalNotFound = () =>
   new AppException(PlatformErrors.NOT_FOUND, { detail: "Proposal not found." });
@@ -104,6 +109,18 @@ const toLineRows = (lines: readonly LineItemInput[], amounts: readonly number[])
     amount: amounts[i] ?? 0,
   }));
 
+interface ProposalContent {
+  proposal: ProposalRow;
+  lines: ProposalLineItemRow[];
+  milestones: ProposalMilestoneRow[];
+}
+
+const LINKED_STATUSES: ReadonlySet<ProposalRow["status"]> = new Set([
+  "sent",
+  "accepted",
+  "declined",
+]);
+
 const storedTotals = ({ subtotal, tax, total }: ProposalTotals) => ({ subtotal, tax, total });
 
 @Injectable()
@@ -118,6 +135,8 @@ export class ProposalsService {
     private readonly documentNumbers: DocumentNumbers,
     private readonly activityRecorder: ActivityRecorder,
     private readonly clock: Clock,
+    private readonly publicLinks: PublicLinksService,
+    private readonly events: DomainEvents,
   ) {}
 
   async create(ownerId: string, body: CreateProposalRequest): Promise<ProposalDetail> {
@@ -162,7 +181,7 @@ export class ProposalsService {
       this.logger.log(`Proposal ${proposal.id} created for owner ${ownerId}`);
       return { proposal, lines: lines ?? [], milestones: milestones ?? [] };
     });
-    return this.withProblems(ownerId, saved);
+    return this.toDetail(ownerId, saved);
   }
 
   async get(ownerId: string, id: string): Promise<ProposalDetail> {
@@ -172,7 +191,7 @@ export class ProposalsService {
       this.proposalsRepository.findLineItemsForOwner(ownerId, id),
       this.proposalsRepository.findMilestonesForOwner(ownerId, id),
     ]);
-    return this.withProblems(ownerId, { proposal, lines, milestones });
+    return this.toDetail(ownerId, { proposal, lines, milestones });
   }
 
   async list(ownerId: string, query: ListProposalsQuery): Promise<Page<ProposalListRow>> {
@@ -255,7 +274,7 @@ export class ProposalsService {
       await this.record(tx, proposal, "proposal.updated");
       return { proposal, lines: lines ?? [], milestones: milestones ?? [] };
     });
-    return this.withProblems(ownerId, saved);
+    return this.toDetail(ownerId, saved);
   }
 
   async delete(ownerId: string, id: string): Promise<void> {
@@ -274,6 +293,106 @@ export class ProposalsService {
     this.logger.log(`Proposal ${id} of owner ${ownerId} deleted`);
   }
 
+  async send(ownerId: string, id: string): Promise<ProposalDetail> {
+    const saved = await this.db.transaction(async (tx) => {
+      const current = await this.proposalsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw proposalNotFound();
+      assertTransition(current.status, "send");
+
+      const [lines, milestones] = await Promise.all([
+        this.proposalsRepository.findLineItemsForOwner(ownerId, id, tx),
+        this.proposalsRepository.findMilestonesForOwner(ownerId, id, tx),
+      ]);
+      const timezone = await this.usersService.getTimezone(ownerId);
+      const now = this.clock.now();
+      const problems = this.problemsFor(current, lines, milestones, todayIn(timezone, now));
+      if (problems.length > 0) {
+        throw new AppException(ProposalsErrors.PROPOSAL_NOT_SENDABLE, {
+          extensions: { problems },
+        });
+      }
+
+      const client = await this.clientsService.requireActiveForOwner(ownerId, current.clientId, tx);
+      const sender = await this.usersService.getSenderProfile(ownerId);
+      const link = this.publicLinks.issue();
+
+      const proposal = await this.proposalsRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom("send"),
+        {
+          status: "sent",
+          revision: current.revision + 1,
+          sentAt: now,
+          expiresAt: current.validUntilOn ? expiresAtFor(current.validUntilOn, timezone) : null,
+          clientSnapshot: toClientSnapshot(client),
+          senderSnapshot: toSenderSnapshot(sender),
+          publicTokenHash: link.hash,
+          publicTokenCiphertext: link.ciphertext,
+          publicTokenRevokedAt: null,
+          viewedAt: null,
+        },
+      );
+      if (!proposal) throw proposalNotFound();
+      await this.record(tx, proposal, "proposal.sent");
+      await this.events.add(tx, proposalSent, {
+        key: id,
+        payload: { proposalId: id, ownerId, revision: proposal.revision },
+      });
+      return { proposal, lines, milestones };
+    });
+    this.logger.log("Proposal sent", {
+      ownerId,
+      proposalId: id,
+      revision: saved.proposal.revision,
+    });
+    return this.toDetail(ownerId, saved);
+  }
+
+  async revise(ownerId: string, id: string): Promise<ProposalDetail> {
+    const saved = await this.db.transaction(async (tx) => {
+      const current = await this.proposalsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw proposalNotFound();
+      const [lines, milestones] = await Promise.all([
+        this.proposalsRepository.findLineItemsForOwner(ownerId, id, tx),
+        this.proposalsRepository.findMilestonesForOwner(ownerId, id, tx),
+      ]);
+      if (current.status === "draft")
+        return { proposal: current, lines, milestones, revised: false };
+      assertTransition(current.status, "revise");
+
+      // The hash stays so the old link answers 410 rather than 404.
+      const proposal = await this.proposalsRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom("revise"),
+        {
+          status: "draft",
+          publicTokenRevokedAt: this.clock.now(),
+          viewedAt: null,
+          declinedAt: null,
+          declineReason: null,
+          expiredAt: null,
+          expiresAt: null,
+        },
+      );
+      if (!proposal) throw proposalNotFound();
+      await this.record(tx, proposal, "proposal.revised");
+      return { proposal, lines, milestones, revised: true };
+    });
+    const { revised, ...content } = saved;
+    if (revised) {
+      this.logger.log("Proposal revised", {
+        ownerId,
+        proposalId: id,
+        revision: content.proposal.revision,
+      });
+    }
+    return this.toDetail(ownerId, content);
+  }
+
   private async record(tx: DbExecutor, proposal: ProposalRow, action: string): Promise<void> {
     await this.activityRecorder.record(tx, {
       ownerId: proposal.ownerId,
@@ -285,12 +404,13 @@ export class ProposalsService {
     });
   }
 
-  private async withProblems(
-    ownerId: string,
-    { proposal, lines, milestones }: Omit<ProposalDetail, "problems">,
-  ): Promise<ProposalDetail> {
-    const today = todayIn(await this.usersService.getTimezone(ownerId), this.clock.now());
-    const problems = problemsOf({
+  private problemsFor(
+    proposal: ProposalRow,
+    lines: readonly ProposalLineItemRow[],
+    milestones: readonly ProposalMilestoneRow[],
+    today: string,
+  ) {
+    return problemsOf({
       lines,
       milestones,
       billingType: proposal.billingType,
@@ -299,6 +419,33 @@ export class ProposalsService {
       validUntilOn: proposal.validUntilOn,
       today,
     });
-    return { proposal, lines, milestones, problems };
+  }
+
+  private publicUrlOf(proposal: ProposalRow): string | null {
+    if (
+      !LINKED_STATUSES.has(proposal.status) ||
+      proposal.publicTokenRevokedAt !== null ||
+      proposal.publicTokenCiphertext === null
+    ) {
+      return null;
+    }
+    const token = this.publicLinks.reveal(proposal.publicTokenCiphertext);
+    if (token === null) {
+      this.logger.error("Public link could not be revealed", { proposalId: proposal.id });
+      return null;
+    }
+    return this.publicLinks.urlFor("proposals", token);
+  }
+
+  private async toDetail(ownerId: string, content: ProposalContent): Promise<ProposalDetail> {
+    const today = todayIn(await this.usersService.getTimezone(ownerId), this.clock.now());
+    const { proposal, lines, milestones } = content;
+    return {
+      proposal,
+      lines,
+      milestones,
+      problems: this.problemsFor(proposal, lines, milestones, today),
+      publicUrl: this.publicUrlOf(proposal),
+    };
   }
 }

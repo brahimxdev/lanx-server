@@ -1,3 +1,4 @@
+import { Authenticate } from "@nestjs/authentication";
 import {
   Body,
   Controller,
@@ -54,7 +55,7 @@ export class ProposalsController {
     @Body({ schema: createProposalRequestSchema }) body: CreateProposalRequest,
   ): Promise<ProposalResponse> {
     const detail = await this.proposalsService.create(ownerId, body);
-    return toProposalResponse({ ...detail, publicUrl: null });
+    return toProposalResponse(detail);
   }
 
   @Get()
@@ -74,7 +75,7 @@ export class ProposalsController {
     @Param("id", { schema: uuid }) proposalId: string,
   ): Promise<ProposalResponse> {
     const detail = await this.proposalsService.get(ownerId, proposalId);
-    return toProposalResponse({ ...detail, publicUrl: null });
+    return toProposalResponse(detail);
   }
 
   @Patch(":id")
@@ -85,7 +86,31 @@ export class ProposalsController {
     @Body({ schema: updateProposalRequestSchema }) body: UpdateProposalRequest,
   ): Promise<ProposalResponse> {
     const detail = await this.proposalsService.update(ownerId, proposalId, body);
-    return toProposalResponse({ ...detail, publicUrl: null });
+    return toProposalResponse(detail);
+  }
+
+  @Post(":id/send")
+  @Authenticate({ verifiedEmail: true })
+  @Idempotent({ required: true })
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: proposalResponseSchema })
+  async sendProposal(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) proposalId: string,
+  ): Promise<ProposalResponse> {
+    const detail = await this.proposalsService.send(ownerId, proposalId);
+    return toProposalResponse(detail);
+  }
+
+  @Post(":id/revise")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: proposalResponseSchema })
+  async reviseProposal(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) proposalId: string,
+  ): Promise<ProposalResponse> {
+    const detail = await this.proposalsService.revise(ownerId, proposalId);
+    return toProposalResponse(detail);
   }
 
   @Get(":id/activity")

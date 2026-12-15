@@ -18,6 +18,7 @@ import { HttpCoreModule, ThrottlingModule, TRUSTED_PROXIES } from "@/core/http/i
 import { MailModule, MailService } from "@/core/mail/index.js";
 import { mailQueue, type MailQueue } from "@/core/mail/mail.queue.js";
 import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
+import { PublicLinksService } from "@/core/public-links/index.js";
 import { getProducerToken } from "@/core/queues/index.js";
 import { Clock } from "@/core/time/index.js";
 import { AuthModule } from "@/modules/auth/auth.module.js";
@@ -30,6 +31,7 @@ import { UsersRepository } from "@/modules/users/users.repository.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { testAuthConfigModule } from "../fakes/auth-config.js";
 import { FakeClock } from "../fakes/clock.js";
+import { TEST_PUBLIC_LINKS_CONFIG } from "../fakes/public-links-config.js";
 import { FakeQueueProducer } from "../fakes/queue-producer.js";
 import { TEST_STORAGE_CONFIG } from "../fakes/storage-config.js";
 import { type TestDatabase, testDatabaseModule } from "../setup/database.js";
@@ -130,12 +132,22 @@ export const createAuthTestApp = async (
   @Module({ providers: [{ provide: Clock, useValue: clock }], exports: [Clock] })
   class TestClockModule {}
 
+  @Global()
+  @Module({
+    providers: [
+      { provide: PublicLinksService, useValue: new PublicLinksService(TEST_PUBLIC_LINKS_CONFIG) },
+    ],
+    exports: [PublicLinksService],
+  })
+  class TestPublicLinksModule {}
+
   const moduleRef = await Test.createTestingModule({
     imports: [
       testDatabaseModule(db),
       testAuthConfigModule(authConfig),
       testRedisConfigModule(),
       TestClockModule,
+      TestPublicLinksModule,
       HttpCoreModule,
       AuthModule,
       ThrottlingModule,

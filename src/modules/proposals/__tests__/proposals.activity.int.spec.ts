@@ -5,6 +5,7 @@ import type { App } from "supertest/types.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { ActivityModule, ActivityRecorder } from "@/core/activity/index.js";
 import { NumberingModule } from "@/core/numbering/index.js";
+import { OutboxCoreModule } from "@/core/outbox/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
@@ -38,7 +39,7 @@ describe("Proposal activity", () => {
   beforeAll(async () => {
     db = connectTestDatabase();
     ({ app } = await createAuthTestApp(db, {
-      imports: [NumberingModule, ActivityModule, ProposalsModule],
+      imports: [NumberingModule, ActivityModule, ProposalsModule, OutboxCoreModule.forRoot("api")],
     }));
   });
 
