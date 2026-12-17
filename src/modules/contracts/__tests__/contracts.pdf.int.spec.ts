@@ -8,9 +8,11 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { activityEvents, ActivityRecorder } from "@/core/activity/index.js";
 import { ActivityRepository } from "@/core/activity/activity.repository.js";
+import type { MailQueue } from "@/core/mail/index.js";
 import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
 import type { PdfRenderer, SafeHtml } from "@/core/pdf/index.js";
 import type { CompletedJobs } from "@/core/queues/completed-jobs.js";
+import { PublicLinksService } from "@/core/public-links/index.js";
 import { getProducerToken } from "@/core/queues/index.js";
 import { getPurpose, publicKey } from "@/core/storage/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
@@ -23,6 +25,7 @@ import { UsersService } from "@/modules/users/users.service.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { FakeClock } from "../../../../test/fakes/clock.js";
 import { FAKE_PDF, FakePdfRenderer } from "../../../../test/fakes/pdf-renderer.js";
+import { TEST_PUBLIC_LINKS_CONFIG } from "../../../../test/fakes/public-links-config.js";
 import { FakeQueueProducer } from "../../../../test/fakes/queue-producer.js";
 import { TEST_STORAGE_CONFIG } from "../../../../test/fakes/storage-config.js";
 import { insertClient } from "../../../../test/factories/clients.js";
@@ -32,6 +35,7 @@ import {
   insertSignedContract,
 } from "../../../../test/factories/contracts.js";
 import { insertReadyFile } from "../../../../test/factories/files.js";
+import { testPublicLinks } from "../../../../test/factories/proposals.js";
 import { insertVerifiedUser } from "../../../../test/factories/users.js";
 import {
   closeTestDatabase,
@@ -40,6 +44,7 @@ import {
   testDatabaseModule,
   truncateAllTables,
 } from "../../../../test/setup/database.js";
+import { ContractMailService } from "../contract-mail.service.js";
 import { ContractPdfService } from "../contract-pdf.service.js";
 import { contractSigned } from "../contracts.events.js";
 import { ContractsHandlers } from "../contracts.handlers.js";
@@ -50,6 +55,7 @@ import { ContractsService } from "../contracts.service.js";
 import { contracts } from "../contracts.tables.js";
 
 const NOW = new Date("2026-12-17T10:00:00.000Z");
+const FRONTEND = "https://app.lanx.example";
 const MiB = 1024 * 1024;
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452", "hex");
 
@@ -88,6 +94,7 @@ describe("Signed contract PDF", () => {
   let owner: UserRow;
   let client: ClientRow;
   const producer = new FakeQueueProducer<ContractsQueue>();
+  const mail = new FakeQueueProducer<MailQueue>();
 
   const serviceWith = (pdfRenderer: FakePdfRenderer = renderer) =>
     new ContractPdfService(
@@ -98,6 +105,13 @@ describe("Signed contract PDF", () => {
       usersService,
       activityRecorder,
       pdfRenderer as unknown as PdfRenderer,
+      new ContractMailService(
+        new ContractsRepository(db),
+        usersService,
+        testPublicLinks,
+        { frontEndDomain: FRONTEND } as never,
+        mail.asProducer(),
+      ),
       producer.asProducer(),
     );
 
@@ -108,6 +122,7 @@ describe("Signed contract PDF", () => {
       providers: [
         ContractsHandlers,
         { provide: ContractsService, useValue: {} },
+        { provide: ContractMailService, useValue: {} },
         { provide: getProducerToken(contractsQueue), useValue: producer.asProducer() },
       ],
     }).compile();
@@ -128,6 +143,8 @@ describe("Signed contract PDF", () => {
     await truncateAllTables(db);
     producer.jobs.clear();
     producer.failWith = undefined;
+    mail.jobs.clear();
+    mail.failWith = undefined;
     clock = new FakeClock();
     clock.set(NOW);
     privateDisk = new InMemoryDisk();
@@ -289,6 +306,128 @@ describe("Signed contract PDF", () => {
       expect(pdfs.filter((f) => f.status === "deleted")).toHaveLength(1);
       expect((await reload(contract.id)).signedPdfFileId).toBe(attached[0]?.id);
       expect(await pdfActivity(contract.id)).toHaveLength(1);
+    });
+
+    it("enqueues one send-contract-signed per party with the PDF attached (row 18)", async () => {
+      const { contract, token, clientSignature } = await insertSignedContract(
+        db,
+        owner.id,
+        client.id,
+        { signedAt: new Date("2026-12-17T09:30:00.000Z") },
+      );
+
+      await serviceWith().renderSignedPdf(contract.id);
+
+      const { signedPdfFileId } = await reload(contract.id);
+      const common = {
+        number: contract.number,
+        title: contract.title,
+        clientName: "Acme Ltd",
+        signedByName: clientSignature.signerName,
+        signedAt: "2026-12-17T09:30:00.000Z",
+        timezone: "Africa/Lagos",
+        attachments: [{ fileId: signedPdfFileId, fileName: `${contract.number}-signed.pdf` }],
+      };
+      expect([...mail.jobs.keys()].sort()).toEqual([
+        `send-contract-signed-${contract.id}-client`,
+        `send-contract-signed-${contract.id}-owner`,
+      ]);
+      expect(mail.jobs.get(`send-contract-signed-${contract.id}-owner`)?.data).toEqual({
+        ...common,
+        to: owner.email,
+        recipient: "owner",
+        url: `${FRONTEND}/contracts/${contract.id}`,
+      });
+      expect(mail.jobs.get(`send-contract-signed-${contract.id}-client`)?.data).toEqual({
+        ...common,
+        to: "ada@acme.example",
+        recipient: "client",
+        fromName: "Studio Nine via Lanx",
+        replyTo: "owner@studio.example",
+        url: `${TEST_PUBLIC_LINKS_CONFIG.frontendBaseUrl}/p/contracts/${token}`,
+      });
+    });
+
+    it("keeps the client's link-bearing job short-lived", async () => {
+      const { contract } = await insertSignedContract(db, owner.id, client.id);
+      const enqueue = mail.enqueue.bind(mail);
+      const options: Record<string, unknown> = {};
+      mail.enqueue = async (name, data, opts) => {
+        options[opts.idempotencyKey] = opts;
+        return enqueue(name, data, opts);
+      };
+
+      try {
+        await serviceWith().renderSignedPdf(contract.id);
+      } finally {
+        mail.enqueue = enqueue;
+      }
+
+      expect(options).toEqual({
+        [`${contract.id}-owner`]: { idempotencyKey: `${contract.id}-owner` },
+        [`${contract.id}-client`]: {
+          idempotencyKey: `${contract.id}-client`,
+          removeOnComplete: true,
+          removeOnFail: { age: 3600 },
+        },
+      });
+    });
+
+    it("adds no mail job when re-run with the PDF attached (row 18)", async () => {
+      const { contract } = await insertSignedContract(db, owner.id, client.id);
+      const service = serviceWith();
+
+      await service.renderSignedPdf(contract.id);
+      await service.renderSignedPdf(contract.id);
+
+      expect(mail.jobs.size).toBe(2);
+      expect(renderer.rendered).toHaveLength(1);
+    });
+
+    it("re-enqueues the emails when the PDF is already attached", async () => {
+      const { contract } = await insertSignedContract(db, owner.id, client.id);
+      await serviceWith().renderSignedPdf(contract.id);
+      mail.jobs.clear();
+
+      await serviceWith().renderSignedPdf(contract.id);
+
+      expect(mail.jobs.size).toBe(2);
+      expect(renderer.rendered).toHaveLength(1);
+    });
+
+    it("emails both parties once when two runs race", async () => {
+      const { contract } = await insertSignedContract(db, owner.id, client.id);
+      const service = serviceWith(new GatedPdfRenderer(2));
+
+      await Promise.all([
+        service.renderSignedPdf(contract.id),
+        service.renderSignedPdf(contract.id),
+      ]);
+
+      const { signedPdfFileId } = await reload(contract.id);
+      expect(mail.jobs.size).toBe(2);
+      for (const job of mail.jobs.values()) {
+        expect(job.data).toMatchObject({ attachments: [{ fileId: signedPdfFileId }] });
+      }
+    });
+
+    it("still emails the owner when the client's link can't be revealed (row 31)", async () => {
+      const error = vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+      const rotated = new PublicLinksService({
+        ...TEST_PUBLIC_LINKS_CONFIG,
+        encryptionKey: Buffer.alloc(32, 9),
+      }).issue();
+      const { contract } = await insertSignedContract(db, owner.id, client.id, {
+        publicTokenHash: rotated.hash,
+        publicTokenCiphertext: rotated.ciphertext,
+      });
+
+      await serviceWith().renderSignedPdf(contract.id);
+
+      expect([...mail.jobs.keys()]).toEqual([`send-contract-signed-${contract.id}-owner`]);
+      expect(error).toHaveBeenCalledWith("Public link could not be revealed", {
+        contractId: contract.id,
+      });
     });
 
     it("does nothing for a contract that's gone or not signed", async () => {

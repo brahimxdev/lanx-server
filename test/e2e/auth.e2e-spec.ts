@@ -34,6 +34,8 @@ import { FileProcessingService } from "@/modules/files/file-processing.service.j
 import { FilesRepository } from "@/modules/files/files.repository.js";
 import { files } from "@/modules/files/files.tables.js";
 import type { CreateUploadResponse } from "@/modules/files/files.schemas.js";
+import { ContractSentMail } from "@/modules/contracts/templates/contract-sent.mail.js";
+import { ContractSignedMail } from "@/modules/contracts/templates/contract-signed.mail.js";
 import { ProposalAcceptedMail } from "@/modules/proposals/templates/proposal-accepted.mail.js";
 import { ProposalDeclinedMail } from "@/modules/proposals/templates/proposal-declined.mail.js";
 import { ProposalSentMail } from "@/modules/proposals/templates/proposal-sent.mail.js";
@@ -57,6 +59,8 @@ const MAIL_TEMPLATE_MAP = {
   "send-proposal": ProposalSentMail,
   "send-proposal-accepted": ProposalAcceptedMail,
   "send-proposal-declined": ProposalDeclinedMail,
+  "send-contract": ContractSentMail,
+  "send-contract-signed": ContractSignedMail,
 } satisfies MailTemplates;
 
 // CompletedJobs without the jobs Redis: the test runs each job once.

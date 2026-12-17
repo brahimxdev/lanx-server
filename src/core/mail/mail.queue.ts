@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineQueue } from "@/core/queues/index.js";
+import { CURRENCY_CODES } from "@/core/reference/index.js";
 
 const HOUR_SECONDS = 60 * 60;
 
@@ -61,6 +62,27 @@ export const mailQueue = defineQueue({
       title: z.string().min(1),
       number: z.string().min(1),
       reason: z.string().min(1).nullable(),
+      url: z.url(),
+    }),
+    "send-contract": envelope.extend({
+      to: recipient,
+      businessName: z.string().min(1),
+      ownerName: z.string().min(1),
+      number: z.string().min(1),
+      title: z.string().min(1),
+      totalAmount: z.number().int().min(0),
+      currency: z.enum(CURRENCY_CODES),
+      url: z.url(),
+    }),
+    "send-contract-signed": envelope.extend({
+      to: recipient,
+      recipient: z.enum(["owner", "client"]),
+      number: z.string().min(1),
+      title: z.string().min(1),
+      clientName: z.string().min(1),
+      signedByName: z.string().min(1),
+      signedAt: z.iso.datetime(),
+      timezone: z.string().min(1),
       url: z.url(),
     }),
   },

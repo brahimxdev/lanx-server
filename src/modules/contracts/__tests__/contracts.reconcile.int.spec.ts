@@ -19,6 +19,7 @@ import {
   type TestDatabase,
   truncateAllTables,
 } from "../../../../test/setup/database.js";
+import { ContractMailService } from "../contract-mail.service.js";
 import { ContractPdfService, RECONCILE_PDF_BATCH } from "../contract-pdf.service.js";
 import type { CompletedJobs } from "@/core/queues/completed-jobs.js";
 import { ContractsMaintenanceProcessor } from "../contracts.processors.js";
@@ -55,6 +56,7 @@ describe("ContractPdfService.reconcile", () => {
       {} as UsersService,
       {} as ActivityRecorder,
       {} as PdfRenderer,
+      {} as ContractMailService,
       producer.asProducer(),
     );
     owner = await insertVerifiedUser(db);

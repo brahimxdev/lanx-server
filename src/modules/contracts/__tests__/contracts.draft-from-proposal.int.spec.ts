@@ -25,6 +25,7 @@ import {
   type TestDatabase,
   truncateAllTables,
 } from "../../../../test/setup/database.js";
+import { ContractMailService } from "../contract-mail.service.js";
 import { ContractsHandlers } from "../contracts.handlers.js";
 import { contractsQueue, type ContractsQueue } from "../contracts.queue.js";
 import { ContractsRepository } from "../contracts.repository.js";
@@ -40,6 +41,7 @@ import { scopeFromProposal } from "../domain/scope-from-proposal.js";
     ContractsService,
     ContractsHandlers,
     { provide: FilesService, useValue: {} },
+    { provide: ContractMailService, useValue: {} },
     {
       provide: getProducerToken(contractsQueue),
       useValue: new FakeQueueProducer<ContractsQueue>().asProducer(),

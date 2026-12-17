@@ -10,6 +10,7 @@ import { getPurpose } from "@/core/storage/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
 import { SystemFilesService } from "@/modules/files/system-files.service.js";
 import { UsersService } from "@/modules/users/users.service.js";
+import { ContractMailService, signedPdfFileName } from "./contract-mail.service.js";
 import { contractsQueue, type ContractsQueue } from "./contracts.queue.js";
 import { ContractsRepository } from "./contracts.repository.js";
 import type { ContractRow, ContractSignatureRow } from "./contracts.tables.js";
@@ -28,8 +29,6 @@ export class ContractPdfTooLargeError extends Error {
   }
 }
 
-export const signedPdfFileName = (number: string): string => `${number}-signed.pdf`;
-
 // Worker only: needs SystemFilesService and PdfRenderer, which the api doesn't load.
 @Injectable()
 export class ContractPdfService {
@@ -43,6 +42,7 @@ export class ContractPdfService {
     private readonly usersService: UsersService,
     private readonly activityRecorder: ActivityRecorder,
     private readonly pdfRenderer: PdfRenderer,
+    private readonly contractMail: ContractMailService,
     @InjectProducer(contractsQueue) private readonly producer: QueueProducer<ContractsQueue>,
   ) {}
 
@@ -52,7 +52,10 @@ export class ContractPdfService {
       this.logger.log("Contract gone or not signed, nothing to render", { contractId });
       return;
     }
-    if (contract.signedPdfFileId !== null) return;
+    if (contract.signedPdfFileId !== null) {
+      await this.contractMail.sendSigned(contract, contract.signedPdfFileId);
+      return;
+    }
 
     const { id, ownerId } = contract;
     const signatures = await this.contractsRepository.findSignatures(id, contract.revision);
@@ -100,9 +103,14 @@ export class ContractPdfService {
         contractId: id,
         fileId,
       });
+      const winner = await this.contractsRepository.findByIdForSystem(id);
+      if (winner?.status === "signed" && winner.signedPdfFileId !== null) {
+        await this.contractMail.sendSigned(winner, winner.signedPdfFileId);
+      }
       return;
     }
     this.logger.log("Signed PDF attached", { ownerId, contractId: id, fileId });
+    await this.contractMail.sendSigned(contract, fileId);
   }
 
   async reconcile(now: Date): Promise<void> {

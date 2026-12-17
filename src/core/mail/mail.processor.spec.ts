@@ -8,6 +8,8 @@ import { authConfig, emailConfig } from "@/config/index.js";
 import { AccountExistsMail } from "@/modules/auth/templates/account-exists.mail.js";
 import { PasswordResetMail } from "@/modules/auth/templates/password-reset.mail.js";
 import { VerifyEmailMail } from "@/modules/auth/templates/verify-email.mail.js";
+import { ContractSentMail } from "@/modules/contracts/templates/contract-sent.mail.js";
+import { ContractSignedMail } from "@/modules/contracts/templates/contract-signed.mail.js";
 import { ProposalAcceptedMail } from "@/modules/proposals/templates/proposal-accepted.mail.js";
 import { ProposalDeclinedMail } from "@/modules/proposals/templates/proposal-declined.mail.js";
 import { ProposalSentMail } from "@/modules/proposals/templates/proposal-sent.mail.js";
@@ -43,6 +45,8 @@ const setup = async ({ loader }: { loader?: MailAttachmentLoader } = {}) => {
       ProposalSentMail,
       ProposalAcceptedMail,
       ProposalDeclinedMail,
+      ContractSentMail,
+      ContractSignedMail,
       { provide: emailConfig.KEY, useValue: { from: { name: "Lanx", address: FROM } } },
       {
         provide: authConfig.KEY,
@@ -63,6 +67,8 @@ const setup = async ({ loader }: { loader?: MailAttachmentLoader } = {}) => {
           "send-proposal": ProposalSentMail,
           "send-proposal-accepted": ProposalAcceptedMail,
           "send-proposal-declined": ProposalDeclinedMail,
+          "send-contract": ContractSentMail,
+          "send-contract-signed": ContractSignedMail,
         } satisfies MailTemplates,
       },
       {
@@ -182,6 +188,71 @@ describe("MailProcessor", () => {
     expect(sent.message.replyTo).toEqual([{ address: "owner@example.com" }]);
     expect(sent.subject).toBe("Acme Studio sent you a proposal: Website redesign");
     expect(sent.links).toEqual([url]);
+  });
+
+  it("sends a contract from the business's display name with Reply-To the owner", async () => {
+    const { processor, mailbox } = await setup();
+    const url = "https://app.lanx.example/p/contracts/abc";
+    const job = {
+      id: "send-contract-0193f3c2-r1",
+      name: "send-contract",
+      data: {
+        to: "client@example.com",
+        fromName: "Acme Studio via Lanx",
+        replyTo: "Owner@Example.com",
+        businessName: "Acme Studio",
+        ownerName: "Sam Owner",
+        number: "CON-0001",
+        title: "Brand refresh",
+        totalAmount: 120000,
+        currency: "EUR",
+        url,
+      },
+    };
+
+    await processor.process(job as unknown as Job);
+
+    const sent = mailbox.assertSent({ to: "client@example.com", mail: ContractSentMail });
+    expect(sent.from).toEqual({ name: "Acme Studio via Lanx", address: FROM });
+    expect(sent.message.replyTo).toEqual([{ address: "owner@example.com" }]);
+    expect(sent.subject).toBe("Acme Studio sent you a contract to sign: Brand refresh");
+    expect(sent.html).toContain("€1,200.00");
+    expect(sent.links).toEqual([url]);
+  });
+
+  it("sends the signed contract with its PDF attached", async () => {
+    const pdf = Buffer.from("%PDF-1.7 signed contract");
+    const fileId = randomUUID();
+    const loader = { open: vi.fn(async () => Readable.from([pdf])) };
+    const { processor, mailbox } = await setup({ loader });
+    const url = "https://app.lanx.example/contracts/0193f3c2";
+    const job = {
+      id: "send-contract-signed-0193f3c2-owner",
+      name: "send-contract-signed",
+      data: {
+        to: "owner@example.com",
+        recipient: "owner",
+        number: "CON-0001",
+        title: "Brand refresh",
+        clientName: "Globex",
+        signedByName: "Chidi Client",
+        signedAt: "2026-12-17T09:30:00.000Z",
+        timezone: "Africa/Lagos",
+        url,
+        attachments: [{ fileId, fileName: "CON-0001-signed.pdf" }],
+      },
+    };
+
+    await processor.process(job as unknown as Job);
+
+    const sent = mailbox.assertSent({ to: "owner@example.com", mail: ContractSignedMail });
+    expect(sent.subject).toBe("CON-0001 — Brand refresh is signed");
+    expect(sent.links).toEqual([url]);
+    expect(loader.open).toHaveBeenCalledWith(fileId);
+    expect(sent.attachment("CON-0001-signed.pdf")).toMatchObject({
+      content: pdf,
+      contentType: "application/pdf",
+    });
   });
 
   it.each([
