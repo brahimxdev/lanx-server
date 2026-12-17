@@ -31,6 +31,7 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:int": "vitest run --config ./vitest.config.int.ts",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "openapi:export": "nest build && node dist/openapi-export.js",
     "smoke:storage": "tsx --env-file=.env scripts/smoke/presigned-put.ts"
   },
   "dependencies": {

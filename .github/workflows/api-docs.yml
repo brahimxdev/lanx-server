@@ -1,0 +1,73 @@
+name: API docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "docs-site/**"
+      - "package-lock.json"
+      - ".github/workflows/api-docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:8.8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      FRONTEND_DOMAIN: https://app.example.com
+      API_DOMAIN: ${{ vars.PUBLIC_API_DOMAIN || 'https://api.example.com' }}
+      DB_URL: postgres://lanx:lanx@localhost:5432/lanx
+      REDIS_URL: redis://localhost:6379
+      JOBS_REDIS_URL: redis://localhost:6379
+      JWT_SECRET: openapi-export-placeholder-secret-32chars
+      MAIL_TRANSPORT: log
+      EMAIL_FROM: docs@example.com
+      STORAGE_ACCESS_KEY_ID: placeholder
+      STORAGE_SECRET_ACCESS_KEY: placeholder
+      STORAGE_PRIVATE_BUCKET: placeholder-private
+      STORAGE_PUBLIC_BUCKET: placeholder-public
+      STORAGE_PUBLIC_BASE_URL: https://files.example.com
+      PUBLIC_LINK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      OBSERVE_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run openapi:export -- _site/openapi.json
+      - run: cp docs-site/index.html _site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.deployment_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

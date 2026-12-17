@@ -105,9 +105,11 @@ When running on the host, point `DB_URL` at `localhost:5432`, `REDIS_URL` at `lo
 | URL | What |
 |---|---|
 | `http://localhost:3000/api/v1/...` | Versioned API routes |
-| `http://localhost:3000/docs` | Swagger UI (OpenAPI) |
+| `http://localhost:3000/docs` | Swagger UI (OpenAPI), outside production only |
 | `http://localhost:3000/health/live` | Liveness probe |
 | `http://localhost:3000/health/ready` | Readiness probe (database and Redis) |
+
+The public API reference is published from `main` to **[brahimxdev.github.io/lanx-server](https://brahimxdev.github.io/lanx-server/)**.
 
 Owner routes need a bearer access token: sign up or sign in through `/api/v1/auth/*` and send `Authorization: Bearer <token>`. Errors use `application/problem+json`.
 
@@ -124,6 +126,7 @@ A [Bruno](https://www.usebruno.com) collection with a request for every endpoint
 | `npm run db:generate` | Generate a migration from schema changes |
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run db:studio` | Open Drizzle Studio |
+| `npm run openapi:export -- <file>` | Build and write the OpenAPI document to `<file>` (needs Redis and the required env) |
 | `npm run lint` | Lint with oxlint (type-aware) |
 | `npm run format` | Format with Prettier |
 
