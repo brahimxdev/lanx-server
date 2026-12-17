@@ -18,19 +18,19 @@ variables:
   - name: downloadUrl
     value: ""
   - name: clientId
-    value: 01a27591-06ee-74f3-a625-b37039239f6f
+    value: 01a280f3-a42f-7bc1-a677-4b4b871f107b
   - name: clientsNextCursor
     value: ""
   - name: proposalId
-    value: ""
+    value: 01a280f3-b993-770e-b7c4-a16cf070ec77
   - name: proposalToken
-    value: ""
+    value: i-j-T14cduNkXWxzhaem2v2vXPmqoTTT8tr4XISt9_Q
   - name: proposalsNextCursor
     value: ""
   - name: proposalActivityNextCursor
     value: ""
   - name: accessToken
-    value: ""
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6IjRPYjJWU2l6YTFVNi1hdW93RU9YTHciLCJzaWQiOiI4YmFlMWJkMC00NWFhLTQ0MWEtYTkxYy0xMTFmMGRlNDRjMmMiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI4MGYwLWQ2NjktN2RkZi1hYzNkLWYxNTY0NjY3YWQ4NCIsImlhdCI6MTc5NzQ1OTc3MCwiZXhwIjoxNzk3NDYwNjcwfQ.sGfqUwelQxaPlIABNxDOqEWDZR9lZyFUdLvjmhZVEfg
   - name: sessionId
     value: 47b9464a-0c02-43b7-9c6c-d031cbe05f21
   - name: authFirstName

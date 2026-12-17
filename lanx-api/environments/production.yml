@@ -29,7 +29,7 @@ variables:
   - name: proposalActivityNextCursor
     value: ""
   - name: accessToken
-    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2FwaS5sYW54LmJyYWhpbXguZGV2IiwiYXVkIjoibGFueC1hcGkiLCJqdGkiOiJuWEUySWZuLWo0bTdtOXJkRWtmRy13IiwiYW1yIjpbInB3ZCJdLCJzdWIiOiIwMWEyNzZlYS05NDlkLTcxYzEtODc4Yi1lODViOGNmMjk3ODUiLCJpYXQiOjE3OTcyOTE2NjIsImV4cCI6MTc5NzI5MjU2Mn0.eBjrNmjqOr5-9O99i4AskGhJw79HhPX5oBl536CRNBs
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2FwaS5sYW54LmJyYWhpbXguZGV2IiwiYXVkIjoibGFueC1hcGkiLCJqdGkiOiJTQjdtdE9Dd0RvWEFjMGxjZkdqUXZnIiwiYW1yIjpbInB3ZCJdLCJzdWIiOiIwMWEyNzZlYS05NDlkLTcxYzEtODc4Yi1lODViOGNmMjk3ODUiLCJpYXQiOjE3OTc0NTk3MzMsImV4cCI6MTc5NzQ2MDYzM30.LzL2SAuT57gzmuo0ARYCG2MHVwkrfnHyiHReT5v2fHk
   - name: authFirstName
     value: John
   - name: authLastName
