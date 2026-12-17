@@ -1,17 +1,16 @@
 import type { ActivityEventRow } from "@/core/activity/index.js";
+import type { BillingType, InvoiceTrigger, MilestoneInput } from "@/core/billing/index.js";
 import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
 import type { CurrencyCode } from "@/core/reference/currencies.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { SenderProfile } from "@/modules/users/users.service.js";
-import type { BillingType, InvoiceTrigger } from "./domain/billing.js";
 import type { ProposalProblem } from "./domain/proposal-sendability.js";
 import type { NewMilestone, ProposalDraftPatch } from "./proposals.repository.js";
 import type {
   ActivityListResponse,
   ClientSnapshot,
   ListProposalsResponse,
-  MilestoneInput,
   ProposalListItem,
   ProposalResponse,
   PublicProposalResponse,

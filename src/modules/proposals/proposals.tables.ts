@@ -17,10 +17,10 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { BILLING_TYPES, INVOICE_TRIGGERS } from "@/core/billing/index.js";
 import { maxLength } from "@/core/database/column-types.js";
 import { clients } from "@/modules/clients/clients.tables.js";
 import { users } from "@/modules/users/users.tables.js";
-import { BILLING_TYPES, INVOICE_TRIGGERS } from "./domain/billing.js";
 import { PROPOSAL_STATUSES } from "./domain/proposal-status.js";
 import type { ClientSnapshot, SenderSnapshot } from "./proposals.schemas.js";
 

@@ -1,7 +1,7 @@
-export const DOCUMENT_KINDS = ["proposal"] as const;
+export const DOCUMENT_KINDS = ["proposal", "contract"] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
-export const DOCUMENT_PREFIXES = { proposal: "PRO" } as const satisfies Record<
+export const DOCUMENT_PREFIXES = { proposal: "PRO", contract: "CON" } as const satisfies Record<
   DocumentKind,
   string
 >;

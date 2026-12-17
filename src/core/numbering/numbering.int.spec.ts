@@ -37,6 +37,16 @@ describe("DocumentNumbers", () => {
     expect(await next(b.id)).toBe("PRO-0001");
   });
 
+  it("numbers contracts and proposals independently for one owner", async () => {
+    const owner = await insertUser(db);
+    const nextContract = () => db.transaction((tx) => numbers.next(tx, owner.id, "contract"));
+
+    expect(await next(owner.id)).toBe("PRO-0001");
+    expect(await nextContract()).toBe("CON-0001");
+    expect(await next(owner.id)).toBe("PRO-0002");
+    expect(await nextContract()).toBe("CON-0002");
+  });
+
   it("gives 20 concurrent transactions 20 distinct numbers, 1 to 20", async () => {
     const owner = await insertUser(db);
 

@@ -103,6 +103,11 @@ describe("PublicLinksService", () => {
     const { token } = service.issue();
     expect(service.urlFor("proposals", token)).toBe(`${FRONTEND}/p/proposals/${token}`);
   });
+
+  it("builds the frontend URL for a contract", () => {
+    const { token } = service.issue();
+    expect(service.urlFor("contracts", token)).toBe(`${FRONTEND}/p/contracts/${token}`);
+  });
 });
 
 describe("isWellFormedToken", () => {

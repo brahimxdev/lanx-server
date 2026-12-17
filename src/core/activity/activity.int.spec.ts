@@ -73,6 +73,16 @@ describe("ActivityRecorder", () => {
     expect(row.data).toEqual({ revision: 2 });
   });
 
+  it("records and lists events for a contract subject", async () => {
+    const row = await record({ subjectType: "contract", action: "contract.created" });
+
+    expect(row.subjectType).toBe("contract");
+    const page = await recorder.listForSubjectForOwner(ownerId, "contract", subjectId, {
+      limit: 10,
+    });
+    expect(page.data.map((event) => event.id)).toEqual([row.id]);
+  });
+
   it("leaves no row when the transaction rolls back", async () => {
     await expect(
       db.transaction(async (tx) => {

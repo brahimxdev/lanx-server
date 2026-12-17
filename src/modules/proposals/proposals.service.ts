@@ -5,6 +5,7 @@ import {
   type ActivityEventRow,
   ActivityRecorder,
 } from "@/core/activity/index.js";
+import type { MilestoneInput } from "@/core/billing/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import {
@@ -50,7 +51,6 @@ import type {
   DeclineProposalRequest,
   LineItemInput,
   ListProposalsQuery,
-  MilestoneInput,
   UpdateProposalRequest,
 } from "./proposals.schemas.js";
 import type { ProposalLineItemRow, ProposalMilestoneRow, ProposalRow } from "./proposals.tables.js";

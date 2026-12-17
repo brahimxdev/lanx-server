@@ -10,4 +10,12 @@ describe("formatDocumentNumber", () => {
   ])("formats proposal %i as %s", (value, expected) => {
     expect(formatDocumentNumber("proposal", value)).toBe(expected);
   });
+
+  it.each([
+    [1, "CON-0001"],
+    [3, "CON-0003"],
+    [10000, "CON-10000"],
+  ])("formats contract %i as %s", (value, expected) => {
+    expect(formatDocumentNumber("contract", value)).toBe(expected);
+  });
 });

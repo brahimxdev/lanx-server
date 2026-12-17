@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ACTIVITY_ACTORS } from "@/core/activity/index.js";
+import { BILLING_TYPES, INVOICE_TRIGGERS, milestoneInput } from "@/core/billing/index.js";
 import {
   currencyCode,
   isoDate,
@@ -9,7 +10,6 @@ import {
   quantity,
   uuid,
 } from "@/core/http/index.js";
-import { BILLING_TYPES, INVOICE_TRIGGERS } from "./domain/billing.js";
 import { PROPOSAL_PROBLEMS } from "./domain/proposal-sendability.js";
 import { PROPOSAL_STATUSES } from "./domain/proposal-status.js";
 
@@ -54,16 +54,6 @@ export const lineItemInput = z.strictObject({
   unitAmount: minorAmount,
 });
 export type LineItemInput = z.infer<typeof lineItemInput>;
-
-// No .refine (keeps OpenAPI conversion): on_due_date without dueOn is checked in the service.
-export const milestoneInput = z.strictObject({
-  title: z.string().trim().min(1).max(200),
-  description: optionalText(1000),
-  amount: minorAmount.min(1),
-  dueOn: isoDate.nullable().optional(),
-  invoiceTrigger: z.enum(INVOICE_TRIGGERS).default("on_completion"),
-});
-export type MilestoneInput = z.infer<typeof milestoneInput>;
 
 const proposalFields = {
   clientId: uuid,

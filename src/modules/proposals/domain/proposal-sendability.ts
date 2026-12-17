@@ -1,5 +1,5 @@
 import { sumMinor } from "@/core/money/index.js";
-import type { BillingType } from "./billing.js";
+import type { BillingType } from "@/core/billing/index.js";
 
 export const PROPOSAL_PROBLEMS = [
   "no_line_items",
