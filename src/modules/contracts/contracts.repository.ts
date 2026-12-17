@@ -74,6 +74,19 @@ export class ContractsRepository {
     return row ?? null;
   }
 
+  async findByProposalIdForOwner(
+    ownerId: string,
+    proposalId: string,
+    tx: DbExecutor = this.db,
+  ): Promise<ContractRow | null> {
+    const [row] = await tx
+      .select()
+      .from(contracts)
+      .where(and(eq(contracts.proposalId, proposalId), eq(contracts.ownerId, ownerId)))
+      .limit(1);
+    return row ?? null;
+  }
+
   // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
   async listForOwner(
     ownerId: string,

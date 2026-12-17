@@ -2,7 +2,8 @@ import type { ActivityEventRow } from "@/core/activity/index.js";
 import type { MilestoneInput } from "@/core/billing/index.js";
 import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
-import type { ContractDraftPatch } from "./contracts.repository.js";
+import type { AcceptedProposal } from "@/modules/proposals/proposals.mapper.js";
+import type { ContractDraftPatch, NewContract } from "./contracts.repository.js";
 import type {
   ActivityListResponse,
   ContractListItem,
@@ -14,6 +15,7 @@ import type {
 } from "./contracts.schemas.js";
 import type { ContractRow, ContractSignatureRow } from "./contracts.tables.js";
 import { problemsOf } from "./domain/contract-sendability.js";
+import { scopeFromProposal } from "./domain/scope-from-proposal.js";
 import { SIGNER_PARTIES } from "./domain/signature.js";
 
 export interface ContractDetail {
@@ -129,7 +131,31 @@ export const toScheduleColumns = (schedule: ScheduleInput) => ({
   milestoneSchedule: toScheduleItems(schedule.milestones),
 });
 
-export const toContractDraftPatch = (body: UpdateContractRequest): ContractDraftPatch => ({
+export const fromAccepted = (proposal: AcceptedProposal, number: string): NewContract => ({
+  ownerId: proposal.ownerId,
+  number,
+  proposalId: proposal.id,
+  clientId: proposal.clientId,
+  title: proposal.title,
+  scope: scopeFromProposal(proposal),
+  terms: proposal.terms,
+  currency: proposal.currency,
+  billingType: proposal.billingType,
+  totalAmount: proposal.agreedAmount,
+  taxRateBps: proposal.taxRateBps,
+  milestoneSchedule: proposal.milestones.map(
+    ({ position, title, description, amount, dueOn, invoiceTrigger }) => ({
+      position,
+      title,
+      description,
+      amount,
+      dueOn,
+      invoiceTrigger,
+    }),
+  ),
+});
+
+export const toContractDraftPatch =(body: UpdateContractRequest): ContractDraftPatch => ({
   ...(body.clientId !== undefined && { clientId: body.clientId }),
   ...(body.title !== undefined && { title: body.title }),
   ...(body.scope !== undefined && { scope: blankToNull(body.scope) }),

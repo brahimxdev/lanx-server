@@ -1,7 +1,12 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
+import {
+  type ActivityActor,
+  type ActivityEventRow,
+  ActivityRecorder,
+} from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { isUniqueViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import {
   decodeCursor,
@@ -11,11 +16,15 @@ import {
   toPage,
 } from "@/core/http/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
+import { DomainEvents } from "@/core/outbox/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
+import { ProposalsService } from "@/modules/proposals/proposals.service.js";
 import { ContractsErrors } from "./contracts.errors.js";
+import { contractDrafted } from "./contracts.events.js";
 import {
   type ContractDetail,
   type ContractListRow,
+  fromAccepted,
   toContractDraftPatch,
   toScheduleColumns,
 } from "./contracts.mapper.js";
@@ -58,9 +67,34 @@ export class ContractsService {
     @InjectDrizzle() private readonly db: Database,
     private readonly contractsRepository: ContractsRepository,
     private readonly clientsService: ClientsService,
+    private readonly proposalsService: ProposalsService,
     private readonly documentNumbers: DocumentNumbers,
     private readonly activityRecorder: ActivityRecorder,
+    private readonly events: DomainEvents,
   ) {}
+
+  async draftFromProposal(ownerId: string, proposalId: string): Promise<ContractRow> {
+    const existing = await this.contractsRepository.findByProposalIdForOwner(ownerId, proposalId);
+    if (existing) return existing;
+    try {
+      return await this.db.transaction(async (tx) => {
+        const proposal = await this.proposalsService.getAcceptedSnapshot(ownerId, proposalId, tx);
+        const number = await this.documentNumbers.next(tx, ownerId, "contract");
+        const created = await this.contractsRepository.insert(tx, fromAccepted(proposal, number));
+        await this.record(tx, created, "contract.drafted", "system");
+        await this.events.add(tx, contractDrafted, {
+          key: created.id,
+          payload: { contractId: created.id, ownerId, revision: created.revision },
+        });
+        return created;
+      });
+    } catch (err) {
+      if (!isUniqueViolation(err, "contracts_proposal_id_key")) throw err;
+      const winner = await this.contractsRepository.findByProposalIdForOwner(ownerId, proposalId);
+      if (!winner) throw err;
+      return winner;
+    }
+  }
 
   async create(ownerId: string, body: CreateContractRequest): Promise<ContractDetail> {
     const contract = await this.db.transaction(async (tx) => {
@@ -194,13 +228,18 @@ export class ContractsService {
     return { contract, signatures };
   }
 
-  private async record(tx: DbExecutor, contract: ContractRow, action: string): Promise<void> {
+  private async record(
+    tx: DbExecutor,
+    contract: ContractRow,
+    action: string,
+    actor: ActivityActor = "owner",
+  ): Promise<void> {
     await this.activityRecorder.record(tx, {
       ownerId: contract.ownerId,
       subjectType: "contract",
       subjectId: contract.id,
       action,
-      actor: "owner",
+      actor,
       data: { revision: contract.revision },
     });
   }
