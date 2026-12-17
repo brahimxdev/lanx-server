@@ -1,6 +1,10 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type ActivityActor, type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
+import {
+  type ActivityActor,
+  type ActivityEventRow,
+  ActivityRecorder,
+} from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import {
@@ -419,7 +423,8 @@ export class ProposalsService {
     const now = this.clock.now();
     const found = await this.proposalsRepository.findByTokenHash(hash);
     if (!found) throw proposalNotFound();
-    if (!isPublicLinkActive(found, now)) throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+    if (!isPublicLinkActive(found, now))
+      throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
 
     let proposal = found;
     if (found.status === "sent" && found.viewedAt === null) {

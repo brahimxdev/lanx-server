@@ -97,7 +97,10 @@ describe("Public proposal view, accept and decline", () => {
   const http = () => request(app.getHttpServer());
   const view = (token: string) => http().get(`/public/proposals/${token}`);
   const accept = (token: string, body: object = { name: "Ada Obi", agree: true }) =>
-    http().post(`/public/proposals/${token}/accept`).set("User-Agent", "Mozilla/5.0 Test").send(body);
+    http()
+      .post(`/public/proposals/${token}/accept`)
+      .set("User-Agent", "Mozilla/5.0 Test")
+      .send(body);
   const decline = (token: string, body: object = { reason: "Over budget" }) =>
     http().post(`/public/proposals/${token}/decline`).send(body);
   const ownerGet = (id: string) => http().get(`/proposals/${id}`).set(authHeader(ownerToken));
@@ -343,7 +346,10 @@ describe("Public proposal view, accept and decline", () => {
 
       expect(res.status).toBe(200);
       expect(res.headers["cache-control"]).toBe("no-store");
-      expect(res.body).toMatchObject({ status: "declined", declinedAt: "2026-12-08T10:05:00.000Z" });
+      expect(res.body).toMatchObject({
+        status: "declined",
+        declinedAt: "2026-12-08T10:05:00.000Z",
+      });
       expect(res.body).not.toHaveProperty("declineReason");
       expect(JSON.stringify(res.body)).not.toContain("Over budget");
       expect(repeat.status).toBe(200);
@@ -387,21 +393,24 @@ describe("Public proposal view, accept and decline", () => {
     it.each([
       ["accept", (token: string) => accept(token)],
       ["decline", (token: string) => decline(token)],
-    ] as const)("%s writes nothing when the transaction rolls back after the event", async (_, act) => {
-      const { proposal, token } = await insertSent();
-      const events = app.get(DomainEvents, { strict: false });
-      const add = events.add.bind(events);
-      vi.spyOn(events, "add").mockImplementationOnce(async (...args) => {
-        await add(...args);
-        throw new Error("Failure after the event was added");
-      });
-      vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    ] as const)(
+      "%s writes nothing when the transaction rolls back after the event",
+      async (_, act) => {
+        const { proposal, token } = await insertSent();
+        const events = app.get(DomainEvents, { strict: false });
+        const add = events.add.bind(events);
+        vi.spyOn(events, "add").mockImplementationOnce(async (...args) => {
+          await add(...args);
+          throw new Error("Failure after the event was added");
+        });
+        vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
 
-      expect((await act(token)).status).toBe(500);
+        expect((await act(token)).status).toBe(500);
 
-      expect(await reload(proposal.id)).toEqual(proposal);
-      expect(await outboxMessages()).toEqual([]);
-      expect(await activityOf(proposal.id)).toEqual([]);
-    });
+        expect(await reload(proposal.id)).toEqual(proposal);
+        expect(await outboxMessages()).toEqual([]);
+        expect(await activityOf(proposal.id)).toEqual([]);
+      },
+    );
   });
 });
