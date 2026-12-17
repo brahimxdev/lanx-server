@@ -5,8 +5,7 @@ import type { Redis } from "ioredis";
 import request from "supertest";
 import type { App } from "supertest/types.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { activityEvents } from "@/core/activity/index.js";
-import { DomainEvents } from "@/core/outbox/index.js";
+import { ActivityRecorder, activityEvents } from "@/core/activity/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import type { FakeClock } from "../../../../test/fakes/clock.js";
@@ -23,7 +22,6 @@ import {
   truncateAllTables,
 } from "../../../../test/setup/database.js";
 import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.js";
-import { ContractsService } from "../contracts.service.js";
 import { contractSignatures, contracts } from "../contracts.tables.js";
 
 const PUBLIC_URL = /^https:\/\/app\.lanx\.example\/p\/contracts\/[A-Za-z0-9_-]{43}$/;
@@ -189,7 +187,7 @@ describe("Revise and void contracts", () => {
   });
 
   describe("void", () => {
-    it("voids a draft without a link: no revocation, contract.voided emitted", async () => {
+    it("voids a draft without a link: no revocation, contract.voided recorded, no outbox event", async () => {
       const draft = await insertContract(db, ownerA.id, clientA.id);
 
       const res = await voidContract(draft.id, { reason: "Client went elsewhere" });
@@ -203,13 +201,7 @@ describe("Revise and void contracts", () => {
       });
       expect(await reload(draft.id)).toMatchObject({ publicTokenRevokedAt: null });
       expect(await actionsOf(draft.id)).toEqual(["contract.voided"]);
-      expect(await outboxMessages()).toEqual([
-        {
-          topic: "contract.voided",
-          key: draft.id,
-          payload: { contractId: draft.id, ownerId: ownerA.id, revision: 0 },
-        },
-      ]);
+      expect(await outboxMessages()).toEqual([]);
     });
 
     // §9 row 30 (owner side)
@@ -225,15 +217,11 @@ describe("Revise and void contracts", () => {
         publicTokenHash: contract.publicTokenHash,
       });
       expect(await signaturesOf(contract.id)).toHaveLength(1);
-      expect(await outboxMessages()).toEqual([
-        expect.objectContaining({
-          topic: "contract.voided",
-          payload: { contractId: contract.id, ownerId: ownerA.id, revision: 1 },
-        }),
-      ]);
+      expect(await actionsOf(contract.id)).toEqual(["contract.voided"]);
+      expect(await outboxMessages()).toEqual([]);
     });
 
-    it("answers 200 unchanged when already void, with one event", async () => {
+    it("answers 200 unchanged when already void, with one activity row", async () => {
       const contract = await sentContract();
       await voidContract(contract.id, { reason: "First" });
       const before = await reload(contract.id);
@@ -243,7 +231,7 @@ describe("Revise and void contracts", () => {
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ status: "void", voidReason: "First" });
       expect(await reload(contract.id)).toEqual(before);
-      expect(await outboxMessages()).toHaveLength(1);
+      expect(await actionsOf(contract.id)).toEqual(["contract.voided"]);
     });
 
     // §9 row 28
@@ -262,13 +250,13 @@ describe("Revise and void contracts", () => {
       expect(await reload(contract.id)).toEqual(contract);
     });
 
-    it("writes nothing when the transaction rolls back after the event was added", async () => {
+    it("writes nothing when the transaction rolls back after the activity row was added", async () => {
       const contract = await sentContract();
-      const events: DomainEvents = app.get(ContractsService, { strict: false })["events"];
-      const add = events.add.bind(events);
-      vi.spyOn(events, "add").mockImplementationOnce(async (...args) => {
-        await add(...args);
-        throw new Error("Failure after the event was added");
+      const recorder = app.get(ActivityRecorder, { strict: false });
+      const record = recorder.record.bind(recorder);
+      vi.spyOn(recorder, "record").mockImplementationOnce(async (...args) => {
+        await record(...args);
+        throw new Error("Failure after the activity row was added");
       });
       vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
 

@@ -21,6 +21,3 @@ export const proposalDeclined = defineTopic({
   payload: proposalPayload,
 });
 export type ProposalDeclined = TopicPayload<typeof proposalDeclined>;
-
-export const proposalExpired = defineTopic({ name: "proposal.expired", payload: proposalPayload });
-export type ProposalExpired = TopicPayload<typeof proposalExpired>;

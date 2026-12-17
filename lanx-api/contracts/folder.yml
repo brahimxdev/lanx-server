@@ -1,0 +1,24 @@
+info:
+  name: contracts
+  type: folder
+  seq: 8
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # Contracts
+
+    The owner's contracts (create, list and search, read, update, send and sign, revise, void, delete, activity) and the client's public link (view, sign, download the signed PDF). Follows `docs/features/05-contracts/trd.md`.
+
+    **Typical run:** sign in (**auth / Sign in as dev user**) → **clients / Create client** → **Create contract**, or accept a proposal (**proposals / Accept proposal**) and find its draft with **List contracts** and `proposalId` → **Get contract** → **Update contract** → **Send contract** → **View public contract** → **Sign contract** → **Get signed PDF download URL** → **List contract activity**. **Revise contract** takes a sent contract back to draft; **Void contract** ends a draft or sent one. **Delete contract** only works on a manual draft that was never sent.
+
+    **Send contract** needs a verified email. The signed PDF and its emails come from the worker, so keep it running.
+
+    The public requests send no auth. They read `contractToken`, which **Send contract** saves from the response's `publicUrl`, and `contractContentHash`, which **View public contract** saves.
+
+    Another owner's contract answers `404 NOT_FOUND`, the same as an unknown id.
+
+    Variables these requests read or save: `clientId`, `proposalId`, `contractId`, `contractToken`, `contractContentHash`, `contractsNextCursor`, `contractActivityNextCursor`.
+  type: text/markdown

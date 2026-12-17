@@ -3,7 +3,7 @@ import { OutboxDeadLetters, OutboxRelay } from "@nestjs/outbox";
 import { eq, sql } from "drizzle-orm";
 import type { App } from "supertest/types.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ActivityModule, activityEvents } from "@/core/activity/index.js";
+import { ActivityModule, ActivityRecorder, activityEvents } from "@/core/activity/index.js";
 import { NumberingModule } from "@/core/numbering/index.js";
 import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
 import { getProducerToken } from "@/core/queues/index.js";
@@ -112,9 +112,9 @@ describe("contracts.draft-from-proposal", () => {
   const contractsOf = (proposalId: string) =>
     db.select().from(contracts).where(eq(contracts.proposalId, proposalId));
 
-  const outboxMessages = async (topic: string) => {
-    const { rows } = await db.execute<{ topic: string; key: string; payload: unknown }>(
-      sql`select topic, key, payload from nest_outbox.messages where topic = ${topic} order by seq`,
+  const outboxMessagesKeyed = async (key: string) => {
+    const { rows } = await db.execute<{ topic: string }>(
+      sql`select topic from nest_outbox.messages where key = ${key} order by seq`,
     );
     return rows;
   };
@@ -183,7 +183,7 @@ describe("contracts.draft-from-proposal", () => {
     ).toEqual([]);
   });
 
-  it("records contract.drafted by the system and writes one contract.drafted event on commit", async () => {
+  it("records contract.drafted by the system and emits no outbox event", async () => {
     const { proposal } = await insertAccepted();
 
     const contract = await service.draftFromProposal(owner.id, proposal.id);
@@ -193,29 +193,23 @@ describe("contracts.draft-from-proposal", () => {
     ).toEqual([
       expect.objectContaining({ action: "contract.drafted", actor: "system", ownerId: owner.id }),
     ]);
-    expect(await outboxMessages("contract.drafted")).toEqual([
-      {
-        topic: "contract.drafted",
-        key: contract.id,
-        payload: { contractId: contract.id, ownerId: owner.id, revision: 0 },
-      },
-    ]);
+    expect(await outboxMessagesKeyed(contract.id)).toEqual([]);
   });
 
-  it("writes nothing and burns no number when the transaction rolls back after the event", async () => {
+  it("writes nothing and burns no number when the transaction rolls back after the activity row", async () => {
     const { proposal } = await insertAccepted();
-    const add = events.add.bind(events);
-    vi.spyOn(events, "add").mockImplementationOnce(async (...args) => {
-      await add(...args);
-      throw new Error("Failure after the event was added");
+    const recorder = app.get(ActivityRecorder, { strict: false });
+    const record = recorder.record.bind(recorder);
+    vi.spyOn(recorder, "record").mockImplementationOnce(async (...args) => {
+      await record(...args);
+      throw new Error("Failure after the activity row was added");
     });
 
     await expect(service.draftFromProposal(owner.id, proposal.id)).rejects.toThrow(
-      "Failure after the event was added",
+      "Failure after the activity row was added",
     );
 
     expect(await contractsOf(proposal.id)).toEqual([]);
-    expect(await outboxMessages("contract.drafted")).toEqual([]);
     expect(await db.select().from(activityEvents)).toEqual([]);
     const drafted = await service.draftFromProposal(owner.id, proposal.id);
     expect(sequenceOf(drafted.number)).toBe(1);
@@ -236,7 +230,6 @@ describe("contracts.draft-from-proposal", () => {
       });
 
       expect(await contractsOf(proposal.id)).toHaveLength(1);
-      expect(await outboxMessages("contract.drafted")).toHaveLength(1);
     });
 
     it("keeps one contract under two concurrent deliveries, with no numbering gap", async () => {
@@ -247,7 +240,6 @@ describe("contracts.draft-from-proposal", () => {
 
       const drafted = await contractsOf(proposal.id);
       expect(drafted).toHaveLength(1);
-      expect(await outboxMessages("contract.drafted")).toHaveLength(1);
       expect(
         await db.select().from(activityEvents).where(eq(activityEvents.subjectId, drafted[0]!.id)),
       ).toHaveLength(1);

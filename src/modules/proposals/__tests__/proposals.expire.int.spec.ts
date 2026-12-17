@@ -2,8 +2,7 @@ import { Global, Logger, Module } from "@nestjs/common";
 import { Test, type TestingModule } from "@nestjs/testing";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ActivityModule, activityEvents } from "@/core/activity/index.js";
-import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
+import { ActivityModule, ActivityRecorder, activityEvents } from "@/core/activity/index.js";
 import type { DbExecutor } from "@/core/database/database.types.js";
 import { Clock } from "@/core/time/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
@@ -42,7 +41,7 @@ describe("Proposal expiry (expire-sent)", () => {
   let moduleRef: TestingModule;
   let repository: ProposalsRepository;
   let service: ProposalsMaintenanceService;
-  let events: DomainEvents;
+  let recorder: ActivityRecorder;
   let owner: UserRow;
   let client: ClientRow;
   const clock = new FakeClock();
@@ -58,7 +57,6 @@ describe("Proposal expiry (expire-sent)", () => {
         testDatabaseModule(db),
         TestClockModule,
         ActivityModule,
-        OutboxCoreModule.forRoot("api"),
       ],
       providers: [ProposalsRepository, ProposalsMaintenanceService],
     }).compile();
@@ -66,7 +64,7 @@ describe("Proposal expiry (expire-sent)", () => {
 
     repository = moduleRef.get(ProposalsRepository);
     service = moduleRef.get(ProposalsMaintenanceService);
-    events = moduleRef.get(DomainEvents);
+    recorder = moduleRef.get(ActivityRecorder);
   });
 
   afterAll(async () => {
@@ -126,7 +124,7 @@ describe("Proposal expiry (expire-sent)", () => {
       },
     );
 
-  it("expires every due sent proposal with expired_at, a system activity row and one event", async () => {
+  it("expires every due sent proposal with expired_at and a system activity row, emitting no event", async () => {
     const lapsed = await sentExpiringAt(ago(HOUR_MS), { revision: 2 });
     const boundary = await sentExpiringAt(clock.now());
 
@@ -142,21 +140,7 @@ describe("Proposal expiry (expire-sent)", () => {
         { action: "proposal.expired", actor: "system", data: { revision: proposal.revision } },
       ]);
     }
-    expect(await outboxMessages()).toEqual(
-      expect.arrayContaining([
-        {
-          topic: "proposal.expired",
-          key: lapsed.proposal.id,
-          payload: { proposalId: lapsed.proposal.id, ownerId: owner.id, revision: 2 },
-        },
-        {
-          topic: "proposal.expired",
-          key: boundary.proposal.id,
-          payload: { proposalId: boundary.proposal.id, ownerId: owner.id, revision: 1 },
-        },
-      ]),
-    );
-    expect(await outboxMessages()).toHaveLength(2);
+    expect(await outboxMessages()).toEqual([]);
   });
 
   it("leaves not-yet-due, draft, accepted and no-expiry proposals untouched", async () => {
@@ -205,11 +189,10 @@ describe("Proposal expiry (expire-sent)", () => {
 
     expect(expireDue).toHaveBeenCalledTimes(2);
     expect(await db.$count(proposals, eq(proposals.status, "expired"))).toBe(EXPIRE_BATCH_SIZE + 1);
-    expect(await outboxMessages()).toHaveLength(EXPIRE_BATCH_SIZE + 1);
     expect(await db.$count(activityEvents)).toBe(EXPIRE_BATCH_SIZE + 1);
   });
 
-  it("changes nothing and emits nothing on a second run", async () => {
+  it("changes nothing on a second run", async () => {
     const { proposal } = await sentExpiringAt(ago(HOUR_MS));
     await service.expireSent();
     const expired = await reload(proposal.id);
@@ -219,20 +202,19 @@ describe("Proposal expiry (expire-sent)", () => {
 
     expect(await reload(proposal.id)).toEqual(expired);
     expect(await activityOf(proposal.id)).toHaveLength(1);
-    expect(await outboxMessages()).toHaveLength(1);
   });
 
-  it("rolls the batch back with its events when a write fails before commit", async () => {
+  it("rolls the batch back when a write fails before commit", async () => {
     const first = await sentExpiringAt(ago(2 * HOUR_MS));
     const second = await sentExpiringAt(ago(HOUR_MS));
-    const add = events.add.bind(events);
-    vi.spyOn(events, "add")
-      .mockImplementationOnce(add)
+    const record = recorder.record.bind(recorder);
+    vi.spyOn(recorder, "record")
+      .mockImplementationOnce(record)
       .mockImplementationOnce(async () => {
-        throw new Error("Failure after the first event was added");
+        throw new Error("Failure after the first activity row");
       });
 
-    await expect(service.expireSent()).rejects.toThrow("Failure after the first event");
+    await expect(service.expireSent()).rejects.toThrow("Failure after the first activity row");
 
     for (const { proposal } of [first, second]) {
       expect(await reload(proposal.id)).toEqual(proposal);
@@ -249,7 +231,6 @@ describe("Proposal expiry (expire-sent)", () => {
       expect(await service.expireSent()).toBe(1);
 
       expect(await reload(proposal.id)).toMatchObject({ status: "expired", acceptedAt: null });
-      expect((await outboxMessages()).map(({ topic }) => topic)).toEqual(["proposal.expired"]);
     });
 
     it("lets accept win a millisecond before, and the job then leaves it alone", async () => {

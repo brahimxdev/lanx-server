@@ -1,0 +1,79 @@
+info:
+  name: List contracts
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/contracts?status={{contractsStatus}}&sort={{contractsSort}}&limit={{contractsLimit}}&q={{contractsQuery}}&clientId={{clientId}}&proposalId={{proposalId}}"
+  params:
+    - name: status
+      value: "{{contractsStatus}}"
+      type: query
+    - name: sort
+      value: "{{contractsSort}}"
+      type: query
+    - name: limit
+      value: "{{contractsLimit}}"
+      type: query
+    - name: q
+      value: "{{contractsQuery}}"
+      type: query
+    - name: clientId
+      value: "{{clientId}}"
+      type: query
+    - name: proposalId
+      value: "{{proposalId}}"
+      type: query
+  auth: inherit
+
+runtime:
+  variables:
+    - name: contractsStatus
+      value: draft
+      description: draft | sent | signed | void. Remove the status param to list every status
+    - name: contractsSort
+      value: -createdAt
+      description: -createdAt (newest first) | createdAt
+    - name: contractsLimit
+      value: "25"
+      description: 1 to 100
+    - name: contractsQuery
+      value: maintenance
+      description: 1 to 100 characters, matched in title or number. Remove the q param to list everything
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { data, nextCursor } = res.getBody();
+        bru.setEnvVar("contractsNextCursor", nextCursor ?? "");
+        if (data.length === 1) bru.setEnvVar("contractId", data[0].id);
+        console.log(`${data.length} contract(s); ${nextCursor ? "more pages, cursor saved as contractsNextCursor" : "last page"}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a page", () => {
+          const body = res.getBody();
+          expect(body.data).to.be.an("array");
+          expect(body).to.have.property("nextCursor");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List contracts
+
+  `GET /contracts` (owner). One page of the owner's contracts, filtered by `status`, `q`, `clientId` and `proposalId`. Each param is optional: untick the ones you don't want. With `proposalId` set, it finds the contract drafted from that accepted proposal; when the page has exactly one contract, its id is saved as `contractId`.
+
+  Saves `contractsNextCursor`; add `cursor={{contractsNextCursor}}` for the next page.
+
+  Errors: `422 VALIDATION_FAILED`.

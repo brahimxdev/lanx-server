@@ -1,0 +1,48 @@
+info:
+  name: Get signed PDF download URL
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/public/contracts/:contractToken/download-url"
+  params:
+    - name: contractToken
+      value: "{{contractToken}}"
+      type: path
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { url, expiresAt } = res.getBody();
+        console.log(`Signed PDF download URL, valid until ${expiresAt}: ${url}`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a URL that expires", () => {
+          const body = res.getBody();
+          expect(body.url).to.be.a("string");
+          expect(body.expiresAt).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get signed PDF download URL
+
+  `POST /public/contracts/:contractToken/download-url` (public). No body. A short-lived URL to the signed PDF. Open it in a browser; it needs no auth.
+
+  Run it a few seconds after **Sign contract**, once the worker has rendered the PDF (**View public contract** shows `pdfReady: true`).
+
+  Errors: `404 NOT_FOUND`, `409 CONTRACT_PDF_NOT_READY`, `410 PUBLIC_LINK_INACTIVE`, `429 TOO_MANY_REQUESTS`.

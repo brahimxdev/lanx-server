@@ -1,0 +1,60 @@
+info:
+  name: Sign contract
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/public/contracts/:contractToken/sign"
+  params:
+    - name: contractToken
+      value: "{{contractToken}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "{{clientSignerName}}",
+        "agree": true,
+        "contentHash": "{{contractContentHash}}"
+      }
+
+runtime:
+  variables:
+    - name: clientSignerName
+      value: Ada Obi
+      description: 1 to 200 characters, the client's signature
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, signedAt } = res.getBody();
+        console.log(`Contract ${number} signed by the client at ${signedAt}; the signed PDF renders in the worker.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("contract is signed by both parties", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("signed");
+          expect(body.signatures.map((s) => s.party)).to.include.members(["owner", "client"]);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Sign contract
+
+  `POST /public/contracts/:contractToken/sign` (public). The client signs `name`, `agree: true` and the `contentHash` they were shown. Moves a sent contract to `signed`, records the IP and user agent as evidence, and queues the signed PDF, which is then emailed to both parties. Signing again returns `200` unchanged.
+
+  Needs `contractToken` from **Send contract** and `contractContentHash` from **View public contract**.
+
+  Errors: `404 NOT_FOUND`, `409 CONTRACT_CONTENT_CHANGED` (the hash isn't the current one: view again), `410 PUBLIC_LINK_INACTIVE`, `422 VALIDATION_FAILED`, `429 TOO_MANY_REQUESTS`.

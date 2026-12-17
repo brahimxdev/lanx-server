@@ -1,0 +1,67 @@
+info:
+  name: Send contract
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/contracts/:contractId/send"
+  params:
+    - name: contractId
+      value: "{{contractId}}"
+      type: path
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+      description: Required. A new key per click; reuse a fixed value to see a replay
+  body:
+    type: json
+    data: |-
+      {
+        "name": "{{ownerSignerName}}",
+        "agree": true
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: ownerSignerName
+      value: Sam Owner
+      description: 1 to 200 characters, the owner's signature
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, publicUrl, contentHash } = res.getBody();
+        bru.setEnvVar("contractToken", publicUrl ? publicUrl.split("/").pop() : "");
+        bru.setEnvVar("contractContentHash", contentHash ?? "");
+        console.log(`Contract ${number} signed by the owner and sent; public link ${publicUrl} (token saved as contractToken).`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("contract is sent with a public link and the owner's signature", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("sent");
+          expect(body.publicUrl).to.be.a("string").and.include("/p/contracts/");
+          expect(body.signatures.map((s) => s.party)).to.include("owner");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Send contract
+
+  `POST /contracts/:contractId/send` (owner, verified email). The owner signs (`name`, `agree: true`) and the draft moves to `sent`: content is frozen under a `contentHash`, a new public link is issued and the client is emailed. Saves the link's token as `contractToken` and the hash as `contractContentHash`.
+
+  `Idempotency-Key` is required. The header uses a new random key each time.
+
+  Errors: `403 EMAIL_NOT_VERIFIED` (use **auth / Sign in as dev user**), `404 NOT_FOUND`, `409 CONTRACT_INVALID_STATE` (not a draft), `409 CLIENT_ARCHIVED`, `422 CONTRACT_NOT_SENDABLE` (the error's `problems` lists why), `422 VALIDATION_FAILED`, `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

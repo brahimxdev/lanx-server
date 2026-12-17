@@ -117,7 +117,7 @@ describe("renderContractPdf", () => {
   it("puts the audit trail on its own page after the contract", () => {
     const out = render();
 
-    expect(out).toContain(".audit { page-break-before: always; }");
+    expect(out).toMatch(/\.audit \{\s*page-break-before: always;\s*\}/);
     expect(out.indexOf("Payment schedule")).toBeLessThan(out.indexOf('class="audit"'));
   });
 

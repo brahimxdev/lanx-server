@@ -1,0 +1,56 @@
+info:
+  name: Update contract
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/contracts/:contractId"
+  params:
+    - name: contractId
+      value: "{{contractId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "title": "{{contractTitle}}",
+        "terms": "Payment due within 30 days of each milestone invoice."
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: contractTitle
+      value: Website maintenance agreement (2027)
+      description: 1 to 200 characters
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, problems } = res.getBody();
+        console.log(`Contract ${number} updated; problems: ${problems.length ? problems.join(", ") : "none"}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("title is updated", () => {
+          expect(res.getBody().title).to.equal(bru.getRequestVar("contractTitle"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update contract
+
+  `PATCH /contracts/:contractId` (owner). Changes a draft. Send any of `clientId`, `title`, `scope`, `terms`, `currency`, `taxRateBps`, `schedule` (written whole); an empty body is refused. A contract drafted from a proposal keeps its client.
+
+  Errors: `404 NOT_FOUND`, `409 CONTRACT_INVALID_STATE` (not a draft), `409 CLIENT_ARCHIVED`, `422 VALIDATION_FAILED`.

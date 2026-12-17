@@ -1,0 +1,45 @@
+info:
+  name: Get contract
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/contracts/:contractId"
+  params:
+    - name: contractId
+      value: "{{contractId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, status, revision } = res.getBody();
+        console.log(`Contract ${number}: ${status}, revision ${revision}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns the saved contract", () => {
+          expect(res.getBody().id).to.equal(bru.getEnvVar("contractId"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get contract
+
+  `GET /contracts/:contractId` (owner). The full contract: schedule, snapshots, `problems`, signatures, `publicUrl` while it's sent or signed, and `signedPdfFileId` once the signed PDF exists.
+
+  Errors: `404 NOT_FOUND`.

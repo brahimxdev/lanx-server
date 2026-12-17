@@ -1,0 +1,43 @@
+info:
+  name: Delete contract
+  type: http
+  seq: 12
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/contracts/:contractId"
+  params:
+    - name: contractId
+      value: "{{contractId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+
+        for (const name of ["contractId", "contractToken", "contractContentHash", "contractActivityNextCursor"]) {
+          bru.setEnvVar(name, "");
+        }
+        console.log("Contract deleted; saved contract variables cleared.");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Delete contract
+
+  `DELETE /contracts/:contractId` (owner). Deletes a manual draft that was never sent, with its activity. Anything else is voided instead, so run it right after **Create contract**. Clears the saved contract variables.
+
+  Errors: `404 NOT_FOUND`, `409 CONTRACT_INVALID_STATE` (sent before, drafted from a proposal, or not a draft).

@@ -1,0 +1,49 @@
+info:
+  name: View public contract
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/public/contracts/:contractToken"
+  params:
+    - name: contractToken
+      value: "{{contractToken}}"
+      type: path
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, status, contentHash, pdfReady } = res.getBody();
+        bru.setEnvVar("contractContentHash", contentHash);
+        console.log(`Contract ${number}: ${status}; signed PDF ${pdfReady ? "ready" : "not ready"} (hash saved as contractContentHash).`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("shows the content hash and consent text to sign", () => {
+          const body = res.getBody();
+          expect(body.contentHash).to.match(/^[0-9a-f]{64}$/);
+          expect(body.consent.text).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # View public contract
+
+  `GET /public/contracts/:contractToken` (public). What the client sees: the content, the consent text, both signatures and `pdfReady`. The first view records `viewed_at`. Saves `contractContentHash` for **Sign contract**.
+
+  Needs `contractToken` from **Send contract**.
+
+  Errors: `404 NOT_FOUND` (unknown token, or replaced by a resend), `410 PUBLIC_LINK_INACTIVE` (revised or voided), `429 TOO_MANY_REQUESTS`.

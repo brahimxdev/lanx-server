@@ -1,0 +1,45 @@
+info:
+  name: Revise contract
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/contracts/:contractId/revise"
+  params:
+    - name: contractId
+      value: "{{contractId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        bru.setEnvVar("contractToken", "");
+        console.log(`Contract ${res.getBody().number} back to draft; the old link stops working.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("contract is a draft again", () => {
+          expect(res.getBody().status).to.equal("draft");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Revise contract
+
+  `POST /contracts/:contractId/revise` (owner). No body. Takes a sent contract back to draft so it can be edited and sent again as the next revision. The old link answers `410`, then `404` after the resend. Signatures are kept per revision. Revising a draft returns `200` unchanged. Clears `contractToken`.
+
+  Errors: `404 NOT_FOUND`, `409 CONTRACT_INVALID_STATE` (signed or void).

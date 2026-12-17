@@ -21,7 +21,7 @@ This repository is the **backend API and background worker**. The web app is a s
 | Users: profile and business settings, avatars and logos | Built |
 | Clients: CRUD, search, cursor pagination, archive and restore | Built |
 | Proposals: drafts, line items, milestone schedules, send and revise, public view, accept and decline, expiry, emails | Built |
-| Contracts: drafts, auto-draft from an accepted proposal, list and search, send, revise and void | In progress (signing and the signed PDF are next) |
+| Contracts: drafts, auto-draft from an accepted proposal, list and search, send, revise and void, public signing, signed PDF emailed to both parties | Built |
 | Projects and milestones, invoices, payments, expenses, reports, email automation | Planned |
 
 The [roadmap](docs/roadmap.md) is the source of truth for scope and order.

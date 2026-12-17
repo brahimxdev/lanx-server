@@ -1,0 +1,72 @@
+info:
+  name: Create contract
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/contracts"
+  body:
+    type: json
+    data: |-
+      {
+        "clientId": "{{clientId}}",
+        "title": "{{contractTitle}}",
+        "scope": "Monthly maintenance of the marketing site: updates, backups and fixes.",
+        "terms": "Payment due within 14 days of each milestone invoice.",
+        "currency": "{{contractCurrency}}",
+        "taxRateBps": 0,
+        "schedule": {
+          "billingType": "milestone",
+          "totalAmount": 500000,
+          "milestones": [
+            { "title": "Kick-off", "amount": 250000, "invoiceTrigger": "on_completion" },
+            { "title": "Launch", "amount": 250000, "invoiceTrigger": "on_completion" }
+          ]
+        }
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: contractTitle
+      value: Website maintenance agreement
+      description: 1 to 200 characters
+    - name: contractCurrency
+      value: USD
+      description: ISO 4217 code
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 201) return;
+
+        const { id, number, problems } = res.getBody();
+        bru.setEnvVar("contractId", id);
+        console.log(`Contract ${number} created as draft (saved as contractId); problems: ${problems.length ? problems.join(", ") : "none"}.`);
+    - type: tests
+      code: |-
+        test("responds 201 Created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+        test("contract is a draft for the client", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("draft");
+          expect(body.clientId).to.equal(bru.getEnvVar("clientId"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create contract
+
+  `POST /contracts` (owner). Creates a manual draft for `clientId` with a number (`CON-0001`). Only `clientId`, `title` and `currency` are required; `schedule` is written whole and its milestones must add up to `totalAmount` before the contract can be sent. Contracts from an accepted proposal are drafted on their own: find them with **List contracts** and `proposalId`.
+
+  Needs `clientId` from **clients / Create client**. Saves `contractId`. `Idempotency-Key` is optional here.
+
+  Errors: `404 NOT_FOUND` (client unknown or another owner's), `409 CLIENT_ARCHIVED`, `422 VALIDATION_FAILED`.

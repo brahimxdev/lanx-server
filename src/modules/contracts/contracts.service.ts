@@ -26,10 +26,8 @@ import { ProposalsService } from "@/modules/proposals/proposals.service.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { ContractsErrors } from "./contracts.errors.js";
 import {
-  contractDrafted,
   contractSent,
   contractSigned,
-  contractVoided,
 } from "./contracts.events.js";
 import {
   type ContractDetail,
@@ -114,10 +112,6 @@ export class ContractsService {
         const number = await this.documentNumbers.next(tx, ownerId, "contract");
         const created = await this.contractsRepository.insert(tx, fromAccepted(proposal, number));
         await this.record(tx, created, "contract.drafted", "system");
-        await this.events.add(tx, contractDrafted, {
-          key: created.id,
-          payload: { contractId: created.id, ownerId, revision: created.revision },
-        });
         return created;
       });
     } catch (err) {
@@ -402,10 +396,6 @@ export class ContractsService {
       );
       if (!contract) throw contractNotFound();
       await this.record(tx, contract, "contract.voided");
-      await this.events.add(tx, contractVoided, {
-        key: id,
-        payload: { contractId: id, ownerId, revision: contract.revision },
-      });
       return { detail: await this.withSignatures(contract, tx), voided: true };
     });
     if (voided) {
