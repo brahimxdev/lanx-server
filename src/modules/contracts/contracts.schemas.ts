@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { INVOICE_TRIGGERS } from "@/core/billing/index.js";
-import { isoDate, minorAmount, uuid } from "@/core/http/index.js";
+import { BILLING_TYPES, INVOICE_TRIGGERS, milestoneInput } from "@/core/billing/index.js";
+import { currencyCode, isoDate, minorAmount, uuid } from "@/core/http/index.js";
+import { CONTRACT_PROBLEMS } from "./domain/contract-sendability.js";
+import { CONTRACT_STATUSES } from "./domain/contract-status.js";
+import { SIGNER_PARTIES } from "./domain/signature.js";
 
 const nullableText = z.string().nullable();
 
@@ -45,3 +48,91 @@ export const scheduleItemSchema = z.strictObject({
   invoiceTrigger: z.enum(INVOICE_TRIGGERS),
 });
 export type ScheduleItem = z.infer<typeof scheduleItemSchema>;
+
+const optionalText = (max: number) => z.string().trim().max(max).nullable().optional();
+
+export const scheduleInput = z.strictObject({
+  billingType: z.enum(BILLING_TYPES),
+  totalAmount: minorAmount,
+  milestones: z.array(milestoneInput).max(50),
+});
+export type ScheduleInput = z.infer<typeof scheduleInput>;
+
+const contractFields = {
+  clientId: uuid,
+  title: z.string().trim().min(1).max(200),
+  scope: optionalText(120000),
+  terms: optionalText(10000),
+  currency: currencyCode,
+  taxRateBps: z.number().int().min(0).max(10000),
+  schedule: scheduleInput,
+};
+
+export const createContractRequestSchema = z.strictObject({
+  clientId: contractFields.clientId,
+  title: contractFields.title,
+  scope: contractFields.scope.default(null),
+  terms: contractFields.terms.default(null),
+  currency: contractFields.currency,
+  taxRateBps: contractFields.taxRateBps.default(0),
+  schedule: contractFields.schedule.default({
+    billingType: "fixed",
+    totalAmount: 0,
+    milestones: [],
+  }),
+});
+export type CreateContractRequest = z.infer<typeof createContractRequestSchema>;
+
+export const updateContractRequestSchema = z
+  .strictObject({
+    clientId: contractFields.clientId.optional(),
+    title: contractFields.title.optional(),
+    scope: contractFields.scope,
+    terms: contractFields.terms,
+    currency: contractFields.currency.optional(),
+    taxRateBps: contractFields.taxRateBps.optional(),
+    schedule: contractFields.schedule.optional(),
+  })
+  .refine((body) => Object.keys(body).length > 0, "Nothing to update");
+export type UpdateContractRequest = z.infer<typeof updateContractRequestSchema>;
+
+const contractSignatureResponseSchema = z.object({
+  party: z.enum(SIGNER_PARTIES),
+  name: z.string(),
+  email: z.string(),
+  signedAt: z.iso.datetime(),
+});
+
+// Owner only: no signature evidence, snapshots or token columns.
+export const contractResponseSchema = z.object({
+  id: z.uuid(),
+  number: z.string(),
+  status: z.enum(CONTRACT_STATUSES),
+  revision: z.number().int(),
+  proposalId: z.uuid().nullable(),
+  clientId: z.uuid(),
+  title: z.string(),
+  scope: z.string().nullable(),
+  terms: z.string().nullable(),
+  currency: z.string().length(3),
+  taxRateBps: z.number().int(),
+  schedule: z.object({
+    billingType: z.enum(BILLING_TYPES),
+    totalAmount: z.number().int(),
+    milestones: z.array(scheduleItemSchema),
+  }),
+  scheduleTotal: z.number().int(),
+  problems: z.array(z.enum(CONTRACT_PROBLEMS)),
+  contentHash: z.string().nullable(),
+  publicUrl: z.string().nullable(),
+  signatures: z.array(contractSignatureResponseSchema),
+  sentAt: z.iso.datetime().nullable(),
+  viewedAt: z.iso.datetime().nullable(),
+  signedAt: z.iso.datetime().nullable(),
+  voidedAt: z.iso.datetime().nullable(),
+  voidReason: z.string().nullable(),
+  signedPdfFileId: z.uuid().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type ContractResponse = z.infer<typeof contractResponseSchema>;

@@ -1,0 +1,101 @@
+import type { MilestoneInput } from "@/core/billing/index.js";
+import { sumMinor } from "@/core/money/index.js";
+import type { ContractDraftPatch } from "./contracts.repository.js";
+import type {
+  ContractResponse,
+  ScheduleInput,
+  ScheduleItem,
+  UpdateContractRequest,
+} from "./contracts.schemas.js";
+import type { ContractRow, ContractSignatureRow } from "./contracts.tables.js";
+import { problemsOf } from "./domain/contract-sendability.js";
+import { SIGNER_PARTIES } from "./domain/signature.js";
+
+export interface ContractDetail {
+  contract: ContractRow;
+  signatures: ContractSignatureRow[];
+}
+
+const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
+
+const blankToNull = (value: string | null | undefined): string | null =>
+  value === undefined || value === "" ? null : value;
+
+export const toContractResponse = (
+  { contract, signatures }: ContractDetail,
+  { publicUrl }: { publicUrl: string | null },
+): ContractResponse => {
+  const milestones = contract.milestoneSchedule;
+  return {
+    id: contract.id,
+    number: contract.number,
+    status: contract.status,
+    revision: contract.revision,
+    proposalId: contract.proposalId,
+    clientId: contract.clientId,
+    title: contract.title,
+    scope: contract.scope,
+    terms: contract.terms,
+    currency: contract.currency,
+    taxRateBps: contract.taxRateBps,
+    schedule: {
+      billingType: contract.billingType,
+      totalAmount: contract.totalAmount,
+      milestones,
+    },
+    scheduleTotal: sumMinor(milestones.map((milestone) => milestone.amount)),
+    problems:
+      contract.status === "draft"
+        ? problemsOf({
+            scope: contract.scope,
+            billingType: contract.billingType,
+            totalAmount: contract.totalAmount,
+            milestones,
+          })
+        : [],
+    contentHash: contract.contentHash,
+    publicUrl,
+    signatures: [...signatures]
+      .sort((a, b) => SIGNER_PARTIES.indexOf(a.party) - SIGNER_PARTIES.indexOf(b.party))
+      .map((signature) => ({
+        party: signature.party,
+        name: signature.signerName,
+        email: signature.signerEmail,
+        signedAt: signature.signedAt.toISOString(),
+      })),
+    sentAt: iso(contract.sentAt),
+    viewedAt: iso(contract.viewedAt),
+    signedAt: iso(contract.signedAt),
+    voidedAt: iso(contract.voidedAt),
+    voidReason: contract.voidReason,
+    signedPdfFileId: contract.signedPdfFileId,
+    createdAt: contract.createdAt.toISOString(),
+    updatedAt: contract.updatedAt.toISOString(),
+  };
+};
+
+export const toScheduleItems = (milestones: readonly MilestoneInput[]): ScheduleItem[] =>
+  milestones.map((milestone, position) => ({
+    position,
+    title: milestone.title,
+    description: blankToNull(milestone.description),
+    amount: milestone.amount,
+    dueOn: milestone.dueOn ?? null,
+    invoiceTrigger: milestone.invoiceTrigger,
+  }));
+
+export const toScheduleColumns = (schedule: ScheduleInput) => ({
+  billingType: schedule.billingType,
+  totalAmount: schedule.totalAmount,
+  milestoneSchedule: toScheduleItems(schedule.milestones),
+});
+
+export const toContractDraftPatch = (body: UpdateContractRequest): ContractDraftPatch => ({
+  ...(body.clientId !== undefined && { clientId: body.clientId }),
+  ...(body.title !== undefined && { title: body.title }),
+  ...(body.scope !== undefined && { scope: blankToNull(body.scope) }),
+  ...(body.terms !== undefined && { terms: blankToNull(body.terms) }),
+  ...(body.currency !== undefined && { currency: body.currency }),
+  ...(body.taxRateBps !== undefined && { taxRateBps: body.taxRateBps }),
+  ...(body.schedule !== undefined && toScheduleColumns(body.schedule)),
+});
