@@ -2,6 +2,9 @@ FROM node:24-alpine
 
 WORKDIR /app
 
+# Chromium for PDF rendering in the worker (core/pdf), as in the production image
+RUN apk add --no-cache chromium nss freetype harfbuzz ttf-freefont font-noto
+
 # Install dependencies first (layer caching - only re-runs when package.json changes)
 COPY package*.json ./
 RUN npm ci

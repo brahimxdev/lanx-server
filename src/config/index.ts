@@ -4,6 +4,7 @@ export * from "./database.config.js";
 export * from "./email.config.js";
 export * from "./files.config.js";
 export * from "./observe.config.js";
+export * from "./pdf.config.js";
 export * from "./public-links.config.js";
 export * from "./redis.config.js";
 export * from "./storage.config.js";

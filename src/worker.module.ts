@@ -7,6 +7,7 @@ import { OutboxCoreModule } from "./core/outbox/index.js";
 import { PublicLinksModule } from "./core/public-links/index.js";
 import { NumberingModule } from "./core/numbering/index.js";
 import { ActivityModule } from "./core/activity/index.js";
+import { PdfModule } from "./core/pdf/index.js";
 import { QueueCoreModule } from "./core/queues/index.js";
 import { MailWorkerModule } from "./core/mail/index.js";
 import { AppStorageModule } from "./core/storage/index.js";
@@ -32,6 +33,7 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
     PublicLinksModule,
     NumberingModule,
     ActivityModule,
+    PdfModule,
     DatabaseModule.forRoot("worker"),
     AppCacheModule.forRoot("worker"),
     QueueCoreModule.forRoot("worker"),

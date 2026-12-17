@@ -57,6 +57,7 @@ services:
       DB_URL: postgres://${DB_USERNAME}:${DB_PASSWORD}@postgres:5432/${DB_NAME}
       REDIS_URL: redis://redis:6379
       JOBS_REDIS_URL: redis://redis-jobs:6379
+      PDF_CHROMIUM_PATH: /usr/bin/chromium
     depends_on:
       migrate:
         condition: service_completed_successfully

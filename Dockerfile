@@ -26,6 +26,9 @@ ARG GIT_SHA
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV OBSERVE_SERVICE_VERSION=${GIT_SHA:-$RAILWAY_GIT_COMMIT_SHA}
 
+# Chromium for PDF rendering in the worker (core/pdf, PDF_CHROMIUM_PATH=/usr/bin/chromium)
+RUN apk add --no-cache chromium nss freetype harfbuzz ttf-freefont font-noto
+
 # Create non-root user (security best practice)
 RUN addgroup -S lanx && adduser -S lanx -G lanx
 
