@@ -6,6 +6,11 @@ export const AuthErrors = defineModuleErrors("AUTH", {
     title: "Link invalid",
     detail: "This link is invalid or has expired. Ask for a new one.",
   },
+  AUTH_CODE_INVALID: {
+    status: 400,
+    title: "Code invalid",
+    detail: "This code is wrong or has expired. Ask for a new one.",
+  },
   AUTH_CSRF_HEADER_REQUIRED: {
     status: 403,
     title: "CSRF header required",

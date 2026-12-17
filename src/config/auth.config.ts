@@ -3,6 +3,7 @@ import { registerAs, type ConfigType } from "@nestjs/config";
 import { z } from "zod";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/modules/auth/domain/password-policy.js";
 import { duration, toMs, toSeconds } from "./duration.js";
+import { encryptionKey } from "./encryption-key.js";
 import { parseEnv } from "./parse-env.js";
 import { appConfig } from "./app.config.js";
 
@@ -16,6 +17,7 @@ const authEnvSchema = z.object({
   JWT_SECRET: jwtSecret,
   JWT_EXPIRES_IN: duration("15m"),
   REFRESH_TOKEN_EXPIRES_IN: duration("30d"),
+  AUTH_CODE_ENCRYPTION_KEY: encryptionKey,
 
   GOOGLE_CLIENT_ID: optionalString,
   GOOGLE_CLIENT_SECRET: optionalString,
@@ -84,6 +86,7 @@ export const authConfig = registerAs("auth", () => {
     passwordMaxLength: PASSWORD_MAX_LENGTH,
     emailVerificationTtl: EMAIL_VERIFICATION_TTL,
     passwordResetTtl: PASSWORD_RESET_TTL,
+    codeEncryptionKey: env.AUTH_CODE_ENCRYPTION_KEY,
 
     oidc: {
       ...(google && { google }),

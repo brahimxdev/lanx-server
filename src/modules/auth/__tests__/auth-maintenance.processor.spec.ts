@@ -9,6 +9,7 @@ const COUNTS: AuthPruneCounts = {
   oidcLogins: 3,
   emailTokens: 4,
   userSessions: 5,
+  authCodes: 6,
 };
 
 describe("AuthMaintenanceProcessor.pruneExpired", () => {

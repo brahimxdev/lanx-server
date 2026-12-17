@@ -7,6 +7,7 @@ import {
 } from "@nestjs/authentication";
 import { MailService } from "@/core/mail/index.js";
 import { UsersService } from "@/modules/users/users.service.js";
+import { ConfirmationCodesService } from "./confirmation-codes.service.js";
 import { UserSessionsService } from "./sessions/user-sessions.service.js";
 
 @Injectable()
@@ -15,6 +16,7 @@ export class LanxPasswordResetHandler extends PasswordResetHandler {
     private readonly usersService: UsersService,
     private readonly mail: MailService,
     private readonly userSessions: UserSessionsService,
+    private readonly codes: ConfirmationCodesService,
     registry: AuthenticationRegistry,
   ) {
     super();
@@ -29,8 +31,9 @@ export class LanxPasswordResetHandler extends PasswordResetHandler {
   }
 
   // A failure is the package's to log: the request already answered.
-  async send({ email, url }: PasswordResetLink): Promise<void> {
-    await this.mail.sendPasswordReset({ to: email, url });
+  async send({ userId, email, url, expiresAt }: PasswordResetLink): Promise<void> {
+    const code = await this.codes.issue({ userId, purpose: "password-reset", url, expiresAt });
+    await this.mail.sendPasswordReset({ to: email, url, code });
   }
 
   async updatePassword(userId: string, passwordHash: string): Promise<void> {

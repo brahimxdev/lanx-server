@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CurrentOwner } from "@/core/http/index.js";
 import type { MailQueue } from "@/core/mail/mail.queue.js";
 import { QueueUnavailableError } from "@/core/queues/index.js";
-import { emailTokens } from "@/modules/auth/auth.tables.js";
+import { authCodes, emailTokens } from "@/modules/auth/auth.tables.js";
 import { type UserRow, users } from "@/modules/users/users.tables.js";
 import type { FakeClock } from "../../../../test/fakes/clock.js";
 import type { FakeQueueProducer } from "../../../../test/fakes/queue-producer.js";
@@ -31,6 +31,7 @@ interface VerifyEmailJobData {
   to: string;
   name: string;
   url: string;
+  code: string;
 }
 
 @Controller("probe")
@@ -93,6 +94,16 @@ describe("Email verification", () => {
     return tokenOf(job.url);
   };
 
+  const codeSentTo = (to: string): string => {
+    const job = verifyJobs()
+      .filter((data) => data.to === to)
+      .at(-1);
+    if (!job) throw new Error(`No send-verify-email job for ${to}`);
+    return job.code;
+  };
+
+  const wrongCode = (code: string): string => (code === "000000" ? "000001" : "000000");
+
   const tokenOf = (url: string): string => {
     const token = new URL(url).searchParams.get("token");
     if (!token) throw new Error("The link has no token");
@@ -106,6 +117,12 @@ describe("Email verification", () => {
   };
 
   const verify = (token: string) => http().post("/auth/email/verify").send({ token });
+
+  const verifyCode = async (user: UserRow, code: string) =>
+    http()
+      .post("/auth/email/verify-code")
+      .set(authHeader(await issueAccessToken(app, user.id)))
+      .send({ code });
 
   const resend = (user: UserRow) =>
     issueAccessToken(app, user.id).then((token) =>
@@ -265,6 +282,7 @@ describe("Email verification", () => {
           to: "ada@example.com",
           name: "Ada",
           url: expect.stringMatching(`^${VERIFY_PAGE}\\?token=`),
+          code: expect.stringMatching(/^\d{6}$/),
         },
       ]);
       expect((await verify(tokenSentTo("ada@example.com"))).status).toBe(200);
@@ -309,6 +327,125 @@ describe("Email verification", () => {
         const [user] = await db.select().from(users).where(eq(users.email, "ada@example.com"));
         expect(user?.emailVerifiedAt).toBeNull();
       });
+    });
+  });
+
+  describe("POST /auth/email/verify-code", () => {
+    const signedUp = async () => {
+      await signUp();
+      return userWithEmail("ada@example.com");
+    };
+
+    it("verifies with the mailed code: 200 with the user, email_verified_at = now", async () => {
+      const user = await signedUp();
+
+      const res = await verifyCode(user, codeSentTo("ada@example.com"));
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ emailVerified: true, emailVerifiedAt: NOW.toISOString() });
+      expect((await userWithEmail("ada@example.com")).emailVerifiedAt).toEqual(NOW);
+    });
+
+    it("stores neither the code nor the link token in plain text", async () => {
+      await signedUp();
+
+      const rows = JSON.stringify(await db.select().from(authCodes));
+      expect(rows).not.toContain(codeSentTo("ada@example.com"));
+      expect(rows).not.toContain(tokenSentTo("ada@example.com"));
+    });
+
+    it("spends the link with the code: the link then answers 400 AUTH_LINK_INVALID", async () => {
+      const user = await signedUp();
+      expect((await verifyCode(user, codeSentTo("ada@example.com"))).status).toBe(200);
+
+      expectProblem(await verify(tokenSentTo("ada@example.com")), "AUTH_LINK_INVALID", 400);
+    });
+
+    it("refuses a wrong code with 400 AUTH_CODE_INVALID, and the right one still works", async () => {
+      const user = await signedUp();
+      const code = codeSentTo("ada@example.com");
+
+      expectProblem(await verifyCode(user, wrongCode(code)), "AUTH_CODE_INVALID", 400);
+      expect((await verifyCode(user, code)).status).toBe(200);
+    });
+
+    it("stops accepting the right code after 5 wrong ones", async () => {
+      const user = await signedUp();
+      const code = codeSentTo("ada@example.com");
+      for (let i = 0; i < 5; i++) {
+        expectProblem(await verifyCode(user, wrongCode(code)), "AUTH_CODE_INVALID", 400);
+      }
+
+      expectProblem(await verifyCode(user, code), "AUTH_CODE_INVALID", 400);
+      expect((await verify(tokenSentTo("ada@example.com"))).status).toBe(200);
+    });
+
+    it("counts parallel guesses one by one: at most 5 are checked", async () => {
+      const user = await signedUp();
+      const code = codeSentTo("ada@example.com");
+
+      await Promise.all(Array.from({ length: 10 }, () => verifyCode(user, wrongCode(code))));
+
+      const [row] = await db.select().from(authCodes);
+      expect(row?.attempts).toBe(5);
+    });
+
+    it("refuses a code past its 15 minutes, while the link still works", async () => {
+      const user = await signedUp();
+      const code = codeSentTo("ada@example.com");
+      clock.set(new Date(NOW.getTime() + 15 * 60 * 1000));
+
+      expectProblem(await verifyCode(user, code), "AUTH_CODE_INVALID", 400);
+      expect((await verify(tokenSentTo("ada@example.com"))).status).toBe(200);
+    });
+
+    it("replaces the code on resend: only the newest works", async () => {
+      const user = await signedUp();
+      const first = codeSentTo("ada@example.com");
+      expect((await resend(user)).status).toBe(202);
+      const second = codeSentTo("ada@example.com");
+
+      expectProblem(await verifyCode(user, first), "AUTH_CODE_INVALID", 400);
+      expect((await verifyCode(user, second)).status).toBe(200);
+    });
+
+    it("answers 200 without spending a guess once verified", async () => {
+      const user = await signedUp();
+      expect((await verify(tokenSentTo("ada@example.com"))).status).toBe(200);
+
+      const res = await verifyCode(user, "000000");
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ emailVerified: true });
+    });
+
+    it("checks only the caller's own code (ownership)", async () => {
+      await signUp("ada@example.com");
+      await signUp("grace@example.com");
+      const grace = await userWithEmail("grace@example.com");
+
+      expectProblem(
+        await verifyCode(grace, codeSentTo("ada@example.com")),
+        "AUTH_CODE_INVALID",
+        400,
+      );
+      expect((await userWithEmail("ada@example.com")).emailVerifiedAt).toBeNull();
+    });
+
+    it("answers 422 for a code that isn't 6 digits", async () => {
+      const user = await signedUp();
+
+      for (const code of ["12345", "1234567", "12a456", ""]) {
+        expect((await verifyCode(user, code)).status).toBe(422);
+      }
+    });
+
+    it("needs a bearer token", async () => {
+      expectProblem(
+        await http().post("/auth/email/verify-code").send({ code: "123456" }),
+        "UNAUTHORIZED",
+        401,
+      );
     });
   });
 

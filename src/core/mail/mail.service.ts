@@ -21,12 +21,14 @@ export interface VerifyEmailMailRequest {
   name: string;
   // Token included. Never logged.
   url: string;
+  code: string;
 }
 
 export interface PasswordResetMailRequest {
   to: string;
   // Token included. Never logged.
   url: string;
+  code: string;
 }
 
 // A stranger can trigger these jobs: removed once done, kept briefly on failure (TRD §7).
@@ -67,18 +69,18 @@ export class MailService {
   }
 
   // Each link is its own job, so a resend always sends.
-  async sendVerifyEmail({ to, name, url }: VerifyEmailMailRequest): Promise<void> {
+  async sendVerifyEmail({ to, name, url, code }: VerifyEmailMailRequest): Promise<void> {
     await this.producer.enqueue(
       "send-verify-email",
-      { to, name, url },
+      { to, name, url, code },
       { idempotencyKey: linkKey(url), ...SHORT_LIVED_JOB },
     );
   }
 
-  async sendPasswordReset({ to, url }: PasswordResetMailRequest): Promise<void> {
+  async sendPasswordReset({ to, url, code }: PasswordResetMailRequest): Promise<void> {
     await this.producer.enqueue(
       "send-password-reset",
-      { to, url },
+      { to, url, code },
       { idempotencyKey: linkKey(url), ...SHORT_LIVED_JOB },
     );
   }

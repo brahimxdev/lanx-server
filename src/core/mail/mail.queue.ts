@@ -4,6 +4,7 @@ import { defineQueue } from "@/core/queues/index.js";
 const HOUR_SECONDS = 60 * 60;
 
 const recipient = z.string().trim().toLowerCase().pipe(z.email());
+const confirmationCode = z.string().regex(/^\d{6}$/);
 
 const envelope = z.object({
   replyTo: recipient.optional(),
@@ -28,10 +29,12 @@ export const mailQueue = defineQueue({
       to: recipient,
       name: z.string().trim().min(1).max(100),
       url: z.url(),
+      code: confirmationCode,
     }),
     "send-password-reset": envelope.extend({
       to: recipient,
       url: z.url(),
+      code: confirmationCode,
     }),
     "send-proposal": envelope.extend({
       to: recipient,

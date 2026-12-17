@@ -26,7 +26,7 @@ export class AuthMaintenanceProcessor extends QueueProcessor<AuthMaintenanceQueu
     this.logger.log(
       `Pruned expired auth state: ${deleted.sessions} sessions, ${deleted.refreshTokens} refresh tokens, ` +
         `${deleted.oidcLogins} OIDC logins, ${deleted.emailTokens} email tokens, ` +
-        `${deleted.userSessions} user sessions`,
+        `${deleted.userSessions} user sessions, ${deleted.authCodes} confirmation codes`,
     );
     return deleted;
   }

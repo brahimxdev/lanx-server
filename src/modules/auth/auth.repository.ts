@@ -3,7 +3,14 @@ import { InjectDrizzle } from "@nestjs/drizzle";
 import { and, isNotNull, lt, or, type SQL, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { Database } from "@/core/database/database.types.js";
-import { emailTokens, oidcLogins, refreshTokens, sessions, userSessions } from "./auth.tables.js";
+import {
+  authCodes,
+  emailTokens,
+  oidcLogins,
+  refreshTokens,
+  sessions,
+  userSessions,
+} from "./auth.tables.js";
 
 export const REFRESH_TOKEN_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
 export const REVOKED_SESSION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
@@ -14,6 +21,7 @@ export interface AuthPruneCounts {
   oidcLogins: number;
   emailTokens: number;
   userSessions: number;
+  authCodes: number;
 }
 
 @Injectable()
@@ -41,6 +49,7 @@ export class AuthRepository {
         )!,
         batch,
       ),
+      authCodes: await this.pruneTable(authCodes, lt(authCodes.expiresAt, now), batch),
     };
   }
 

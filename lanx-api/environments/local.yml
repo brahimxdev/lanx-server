@@ -52,7 +52,11 @@ variables:
     value: Africa/Lagos
   - name: emailVerificationToken
     value: ""
+  - name: emailVerificationCode
+    value: ""
   - name: passwordResetToken
+    value: ""
+  - name: passwordResetCode
     value: ""
   - name: oidcProvider
     value: google

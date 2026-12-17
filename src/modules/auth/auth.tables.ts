@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -152,8 +153,33 @@ export const emailTokens = pgTable(
   ],
 );
 
+export const authCodes = pgTable(
+  "auth_codes",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    userId: userId(),
+    purpose: text("purpose").$type<EmailTokenPurpose>().notNull(),
+    codeHash: text("code_hash").notNull(),
+    tokenCiphertext: text("token_ciphertext").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: timestamptz("created_at").notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("auth_codes_user_id_purpose_key").on(t.userId, t.purpose),
+    index("auth_codes_expires_at_idx").on(t.expiresAt),
+    check(
+      "auth_codes_purpose_check",
+      sql`${t.purpose} IN (${sql.raw(EMAIL_TOKEN_PURPOSES.map((p) => `'${p}'`).join(", "))})`,
+    ),
+  ],
+);
+
 export type SessionRow = typeof sessions.$inferSelect;
 export type RefreshTokenRow = typeof refreshTokens.$inferSelect;
 export type OidcLoginRow = typeof oidcLogins.$inferSelect;
 export type EmailTokenRow = typeof emailTokens.$inferSelect;
+export type AuthCodeRow = typeof authCodes.$inferSelect;
 export type UserSessionRow = typeof userSessions.$inferSelect;

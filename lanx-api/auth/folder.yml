@@ -14,13 +14,13 @@ docs:
 
     **Tokens.** **Sign in**, **Refresh session**, **Change password** and the OIDC exchange save the access token as `accessToken`. The collection sends it as `Authorization: Bearer {{accessToken}}` on owner routes. The refresh token lives in the `refreshToken` cookie (path `/api/v1/auth`), which Bruno's cookie jar keeps and sends back.
 
-    **Public routes** (sign-up, sign-in, refresh, sign-out, links from emails, OIDC) send no `Authorization` header. **Owner routes** (sign-out everywhere, sessions, resend verification, change password) inherit the bearer token.
+    **Public routes** (sign-up, sign-in, refresh, sign-out, links from emails, the reset code, OIDC) send no `Authorization` header. **Owner routes** (sign-out everywhere, sessions, verify email with code, resend verification, change password) inherit the bearer token.
 
     **Sessions.** One session per device. Browsers are recognised by the `lanx_did` cookie that sign-in sets; other clients can send `X-Device-Id`. **List sessions** saves another device's id as `sessionId` for **Revoke session**.
 
-    **Typical run:** Sign up → Verify email (paste the token from the email into `emailVerificationToken`) → Sign in → anything else.
+    **Typical run:** Sign up → Verify email (paste the token from the email into `emailVerificationToken`) → Sign in → anything else. Or: Sign up → Sign in → Verify email with code (paste the 6-digit code into `emailVerificationCode`).
 
-    Credentials and link tokens are environment variables: `authFirstName`, `authLastName`, `authEmail`, `authPassword`, `newPassword`, `authTimezone`, `emailVerificationToken`, `passwordResetToken`, `oidcProvider`, `oidcRedirectTo`. Scripts fill `sessionId`.
+    Credentials and link tokens are environment variables: `authFirstName`, `authLastName`, `authEmail`, `authPassword`, `newPassword`, `authTimezone`, `emailVerificationToken`, `emailVerificationCode`, `passwordResetToken`, `passwordResetCode`, `oidcProvider`, `oidcRedirectTo`. Scripts fill `sessionId`.
 
     **Expired token.** Access tokens last 15 minutes. An owner route then answers `401 EXPIRED_TOKEN`: run **Refresh session**, which spends the cookie and saves a new `accessToken`.
   type: text/markdown

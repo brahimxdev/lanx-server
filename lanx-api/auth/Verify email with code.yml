@@ -1,0 +1,53 @@
+info:
+  name: Verify email with code
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/email/verify-code"
+  body:
+    type: json
+    data: |-
+      {
+        "code": "{{emailVerificationCode}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        if (!bru.getEnvVar("emailVerificationCode")) {
+          throw new Error("Set emailVerificationCode to the 6-digit code from the verification email.");
+        }
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+        bru.setEnvVar("emailVerificationCode", "");
+        console.log("Email verified with the code.");
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("user is now verified", () => {
+          expect(res.getBody().emailVerified).to.be.true;
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Verify email with code
+
+  `POST /auth/email/verify-code` (owner). Sign in first. Takes the 6-digit code from the same email as the verification link. Paste it into `emailVerificationCode`; it is cleared after success.
+
+  A code lasts 15 minutes and allows 5 guesses. Using it also spends the link, and **Resend verification email** replaces it. An already verified account gets `200` straight away.
+
+  Errors: `400 AUTH_CODE_INVALID` (wrong, expired, out of guesses or already used), `401 UNAUTHORIZED`, `422 VALIDATION_FAILED` (not 6 digits), `429 TOO_MANY_REQUESTS` (more than 10 in 15 minutes).

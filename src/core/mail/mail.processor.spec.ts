@@ -114,34 +114,36 @@ describe("MailProcessor", () => {
     ]);
   });
 
-  it("sends the verify-email mail with the link", async () => {
+  it("sends the verify-email mail with the link and the code", async () => {
     const { processor, mailbox } = await setup();
     const url = "https://lanx.example/verify-email?token=abc";
     const job = {
       id: "send-verify-email-0123456789abcdef0123456789abcdef",
       name: "send-verify-email",
-      data: { to: "Ada@Example.com", name: "Ada", url },
+      data: { to: "Ada@Example.com", name: "Ada", url, code: "042137" },
     };
 
     await processor.process(job as unknown as Job);
 
     const sent = mailbox.assertSent({ to: "ada@example.com", mail: VerifyEmailMail });
     expect(sent.links).toEqual([url]);
+    expect(sent.html).toContain("042137");
   });
 
-  it("sends the password-reset mail with the link", async () => {
+  it("sends the password-reset mail with the link and the code", async () => {
     const { processor, mailbox } = await setup();
     const url = "https://lanx.example/reset-password?token=abc";
     const job = {
       id: "send-password-reset-0123456789abcdef0123456789abcdef",
       name: "send-password-reset",
-      data: { to: "Ada@Example.com", url },
+      data: { to: "Ada@Example.com", url, code: "042137" },
     };
 
     await processor.process(job as unknown as Job);
 
     const sent = mailbox.assertSent({ to: "ada@example.com", mail: PasswordResetMail });
     expect(sent.links).toEqual([url]);
+    expect(sent.html).toContain("042137");
   });
 
   it("sends a built job from the default sender with no Reply-To", async () => {

@@ -28,6 +28,8 @@ import {
   type ChangePasswordRequest,
   changePasswordRequestSchema,
   PASSWORD_RESET_SENT,
+  type PasswordResetConfirmCodeRequest,
+  passwordResetConfirmCodeSchema,
   type PasswordResetConfirmRequest,
   passwordResetConfirmSchema,
   type PasswordResetRequest,
@@ -46,6 +48,8 @@ import {
   VERIFICATION_SENT,
   type VerificationSentResponse,
   verificationSentResponseSchema,
+  type VerifyEmailCodeRequest,
+  verifyEmailCodeRequestSchema,
   type VerifyEmailRequest,
   verifyEmailRequestSchema,
 } from "./auth.schemas.js";
@@ -155,6 +159,19 @@ export class AuthController {
     return toUserResponse(user, avatarUrl);
   }
 
+  @Post("email/verify-code")
+  @ApiBearerAuth("access-token")
+  @Throttle({ user: { limit: 10, ttl: minutes(15) } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: userResponseSchema })
+  async verifyEmailCode(
+    @CurrentOwner() ownerId: string,
+    @Body({ schema: verifyEmailCodeRequestSchema }) { code }: VerifyEmailCodeRequest,
+  ): Promise<UserResponse> {
+    const { user, avatarUrl } = await this.authService.verifyEmailCode(ownerId, code);
+    return toUserResponse(user, avatarUrl);
+  }
+
   @Post("email/verification")
   @ApiBearerAuth("access-token")
   @Throttle({ user: { limit: 3, ttl: minutes(15) } })
@@ -188,6 +205,19 @@ export class AuthController {
     @Body({ schema: passwordResetConfirmSchema }) { token, password }: PasswordResetConfirmRequest,
   ): Promise<void> {
     await this.authService.confirmPasswordReset(token, password);
+  }
+
+  @Public()
+  @Post("password-reset/confirm-code")
+  @Throttle({ default: { limit: 10, ttl: minutes(15) } })
+  @AccountThrottle({ limit: 5, ttl: minutes(15) })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiNoContentResponse()
+  async confirmPasswordResetCode(
+    @Body({ schema: passwordResetConfirmCodeSchema })
+    { email, code, password }: PasswordResetConfirmCodeRequest,
+  ): Promise<void> {
+    await this.authService.confirmPasswordResetCode(email, code, password);
   }
 
   @Post("password")

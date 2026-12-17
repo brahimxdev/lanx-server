@@ -35,6 +35,7 @@ export const TEST_AUTH_CONFIG = {
   refreshCsrfHeader: { name: "x-requested-with", value: "lanx" },
   emailVerificationTtl: "24h",
   passwordResetTtl: "30m",
+  codeEncryptionKey: Buffer.alloc(32, 7),
   oidc: {
     google: { clientId: "test-google-client", clientSecret: "test-google-secret" },
     github: { clientId: "test-github-client", clientSecret: "test-github-secret" },

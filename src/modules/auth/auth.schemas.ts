@@ -11,6 +11,7 @@ import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
 } from "./domain/password-policy.js";
+import { CONFIRMATION_CODE_PATTERN } from "./domain/confirmation-code.js";
 
 export const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 
@@ -65,6 +66,11 @@ export const verifyEmailRequestSchema = z.strictObject({
 });
 export type VerifyEmailRequest = z.infer<typeof verifyEmailRequestSchema>;
 
+const confirmationCode = z.string().regex(CONFIRMATION_CODE_PATTERN, "Must be 6 digits");
+
+export const verifyEmailCodeRequestSchema = z.strictObject({ code: confirmationCode });
+export type VerifyEmailCodeRequest = z.infer<typeof verifyEmailCodeRequestSchema>;
+
 export const VERIFICATION_SENT = {
   status: "verification_sent",
   detail: "Check your email for a new verification link.",
@@ -96,6 +102,13 @@ export const passwordResetConfirmSchema = z.strictObject({
   password,
 });
 export type PasswordResetConfirmRequest = z.infer<typeof passwordResetConfirmSchema>;
+
+export const passwordResetConfirmCodeSchema = z.strictObject({
+  email,
+  code: confirmationCode,
+  password,
+});
+export type PasswordResetConfirmCodeRequest = z.infer<typeof passwordResetConfirmCodeSchema>;
 
 export const changePasswordRequestSchema = z.strictObject({
   currentPassword: existingPassword,

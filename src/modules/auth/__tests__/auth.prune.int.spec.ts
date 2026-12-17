@@ -7,7 +7,7 @@ import {
   type TestDatabase,
   truncateAllTables,
 } from "../../../../test/setup/database.js";
-import { emailTokens, oidcLogins, refreshTokens, sessions } from "../auth.tables.js";
+import { authCodes, emailTokens, oidcLogins, refreshTokens, sessions } from "../auth.tables.js";
 import { AuthRepository, REFRESH_TOKEN_GRACE_MS } from "../auth.repository.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -71,6 +71,16 @@ describe("AuthRepository.pruneExpired", () => {
       expiresAt,
     });
 
+  const insertAuthCode = (purpose: "password-reset" | "email-verification", expiresAt: Date) =>
+    db.insert(authCodes).values({
+      userId,
+      purpose,
+      codeHash: "hash",
+      tokenCiphertext: "sealed",
+      createdAt: ago(HOUR),
+      expiresAt,
+    });
+
   const ids = async () => ({
     sessions: (await db.select({ id: sessions.id }).from(sessions)).map((r) => r.id).sort(),
     refreshTokens: (await db.select({ id: refreshTokens.id }).from(refreshTokens))
@@ -81,6 +91,9 @@ describe("AuthRepository.pruneExpired", () => {
       .sort(),
     emailTokens: (await db.select({ id: emailTokens.id }).from(emailTokens))
       .map((r) => r.id)
+      .sort(),
+    authCodes: (await db.select({ purpose: authCodes.purpose }).from(authCodes))
+      .map((r) => r.purpose)
       .sort(),
   });
 
@@ -103,18 +116,23 @@ describe("AuthRepository.pruneExpired", () => {
     await insertEmailToken("email-expired", ago(1));
     await insertEmailToken("email-live", ahead(1));
 
+    await insertAuthCode("email-verification", ago(1));
+    await insertAuthCode("password-reset", ahead(1));
+
     await expect(repository.pruneExpired(clock.now(), 500)).resolves.toEqual({
       sessions: 1,
       refreshTokens: 2,
       oidcLogins: 1,
       emailTokens: 1,
       userSessions: 0,
+      authCodes: 1,
     });
     expect(await ids()).toEqual({
       sessions: ["session-at-now", "session-live"],
       refreshTokens: ["rt-at-grace", "rt-family-at-now", "rt-live", "rt-within-grace"],
       oidcLogins: ["oidc-live"],
       emailTokens: ["email-live"],
+      authCodes: ["password-reset"],
     });
 
     // Redelivered job: nothing left to delete, nothing changes.
@@ -124,6 +142,7 @@ describe("AuthRepository.pruneExpired", () => {
       oidcLogins: 0,
       emailTokens: 0,
       userSessions: 0,
+      authCodes: 0,
     });
     expect((await ids()).sessions).toEqual(["session-at-now", "session-live"]);
   });

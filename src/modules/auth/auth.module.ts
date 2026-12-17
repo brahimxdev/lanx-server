@@ -22,6 +22,8 @@ import { UsersModule } from "@/modules/users/users.module.js";
 import { AuthEventsLogger } from "./auth-events.logger.js";
 import { AuthController } from "./auth.controller.js";
 import { AuthService } from "./auth.service.js";
+import { ConfirmationCodesRepository } from "./confirmation-codes.repository.js";
+import { ConfirmationCodesService } from "./confirmation-codes.service.js";
 import { DrizzleAuthenticationStore } from "./drizzle-authentication.store.js";
 import { LanxEmailVerificationHandler } from "./email-verification.handler.js";
 import { LanxJwtProvider } from "./lanx-jwt.provider.js";
@@ -140,6 +142,8 @@ export const authenticationOptions = (
     LanxOidcAccountResolver,
     OidcSignInService,
     CredentialsService,
+    ConfirmationCodesRepository,
+    ConfirmationCodesService,
     LanxEmailVerificationHandler,
     LanxPasswordResetHandler,
     AuthService,

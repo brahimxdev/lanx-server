@@ -1,7 +1,7 @@
 info:
   name: Complete OIDC sign-in
   type: http
-  seq: 16
+  seq: 18
 
 http:
   method: GET

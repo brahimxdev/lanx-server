@@ -5,7 +5,7 @@ import { VerifyEmailMail } from "../templates/verify-email.mail.js";
 const URL_WITH_TOKEN = "https://lanx.example/verify-email?token=abc123";
 
 const render = (name: string, url: string) => {
-  const content = new VerifyEmailMail().render({ name, url });
+  const content = new VerifyEmailMail().render({ name, url, code: "042137" });
   return { subject: content.subject, html: String(content.html as string | SafeHtml) };
 };
 
@@ -18,6 +18,14 @@ describe("VerifyEmailMail", () => {
     expect(html).toContain(`href="${URL_WITH_TOKEN}"`);
     expect(html).toContain("expires in 24 hours");
     expect(html).toContain("If you didn't sign up");
+  });
+
+  it("shows the code, with its own shorter expiry", () => {
+    const { subject, html } = render("Ada", URL_WITH_TOKEN);
+
+    expect(html).toContain("042137");
+    expect(subject).not.toContain("042137");
+    expect(html).toContain("code expires in 15 minutes");
   });
 
   it("escapes the name", () => {

@@ -12,11 +12,15 @@ import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { MailService } from "@/core/mail/index.js";
 import { QueueUnavailableError } from "@/core/queues/index.js";
 import { Clock } from "@/core/time/index.js";
-import { canRequestVerification } from "@/modules/users/domain/email-verification.js";
+import {
+  canRequestVerification,
+  isVerificationNoOp,
+} from "@/modules/users/domain/email-verification.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { AuthErrors } from "./auth.errors.js";
 import type { ChangePasswordRequest, SignInRequest, SignUpRequest } from "./auth.schemas.js";
+import { ConfirmationCodesService } from "./confirmation-codes.service.js";
 import type { SignInContext } from "./sessions/sign-in-context.js";
 import { type SignInOptions, UserSessionsService } from "./sessions/user-sessions.service.js";
 import { CredentialsService } from "./users-credentials.adapter.js";
@@ -60,6 +64,7 @@ export class AuthService {
     private readonly passwordReset: PasswordResetService,
     private readonly passwordHasher: PasswordHasher,
     private readonly clock: Clock,
+    private readonly codes: ConfirmationCodesService,
   ) {}
 
   // Answers the same whether the email was new or taken (TRD §9 row 3).
@@ -130,8 +135,20 @@ export class AuthService {
   async verifyEmail(token: string): Promise<UserWithAvatar> {
     const verified = await this.emailVerification.verify(token);
     if (!verified) throw new AppException(AuthErrors.AUTH_LINK_INVALID);
-    const user = await this.usersService.getById(verified.userId);
-    return { user, avatarUrl: await this.usersService.avatarUrlFor(user) };
+    return this.withAvatar(verified.userId);
+  }
+
+  // A verified user gets 200 without spending a guess, as a used link does.
+  async verifyEmailCode(ownerId: string, code: string): Promise<UserWithAvatar> {
+    const user = await this.usersService.getById(ownerId);
+    if (isVerificationNoOp(user)) {
+      return { user, avatarUrl: await this.usersService.avatarUrlFor(user) };
+    }
+    const token = await this.codes.redeem(ownerId, "email-verification", code);
+    if (!token || !(await this.emailVerification.verify(token))) {
+      throw new AppException(AuthErrors.AUTH_CODE_INVALID);
+    }
+    return this.withAvatar(ownerId);
   }
 
   // Unlike sign-up, a jobs Redis outage is the caller's 503: nothing else happened that the answer would hide.
@@ -151,6 +168,17 @@ export class AuthService {
   async confirmPasswordReset(token: string, password: string): Promise<void> {
     const reset = await this.passwordReset.reset(token, password, { signIn: false });
     if (!reset) throw new AppException(AuthErrors.AUTH_LINK_INVALID);
+  }
+
+  // Unknown and provider-only accounts get the same 400 as a wrong code.
+  async confirmPasswordResetCode(email: string, code: string, password: string): Promise<void> {
+    const user = await this.usersService.findByEmail(email);
+    const token = user?.passwordHash
+      ? await this.codes.redeem(user.id, "password-reset", code)
+      : null;
+    if (!token || !(await this.passwordReset.reset(token, password, { signIn: false }))) {
+      throw new AppException(AuthErrors.AUTH_CODE_INVALID);
+    }
   }
 
   // The hash is stored first: if revoking fails, the new password already works and the owner can sign out everywhere.
@@ -184,5 +212,10 @@ export class AuthService {
     const { tokens } = await this.userSessions.signIn(ownerId, context, PASSWORD_SIGN_IN);
     const updated = await this.usersService.getById(ownerId);
     return { tokens, user: updated, avatarUrl: await this.usersService.avatarUrlFor(updated) };
+  }
+
+  private async withAvatar(userId: string): Promise<UserWithAvatar> {
+    const user = await this.usersService.getById(userId);
+    return { user, avatarUrl: await this.usersService.avatarUrlFor(user) };
   }
 }

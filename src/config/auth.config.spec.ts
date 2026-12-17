@@ -7,6 +7,7 @@ const BASE = {
   API_DOMAIN: "https://api.lanx.example",
   API_VERSION: "v1",
   JWT_SECRET: "x".repeat(32),
+  AUTH_CODE_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
 } as const;
 
 const OAUTH = [
@@ -54,9 +55,9 @@ describe("authConfig", () => {
     expect(authConfig().refreshCookieSecure).toBe(false);
   });
 
-  it("has no confirmation-code settings", () => {
+  it("decodes the confirmation-code key", () => {
     stubEnv(BASE);
-    expect(authConfig()).not.toHaveProperty("confirmationCodeTtlSeconds");
+    expect(authConfig().codeEncryptionKey).toEqual(Buffer.alloc(32, 7));
   });
 
   it("exposes the link TTLs and password bounds", () => {
