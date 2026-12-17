@@ -1,4 +1,9 @@
 export { MailModule } from "./mail.module.js";
+export {
+  MAIL_ATTACHMENT_LOADER,
+  type MailAttachmentLoader,
+  MailAttachmentNotFoundError,
+} from "./mail-attachments.js";
 export { MailWorkerModule } from "./mail-worker.module.js";
 export {
   type AccountExistsMailRequest,

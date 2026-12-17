@@ -17,6 +17,7 @@ import { AuthWorkerModule } from "./modules/auth/auth-worker.module.js";
 import { AccountExistsMail } from "./modules/auth/templates/account-exists.mail.js";
 import { PasswordResetMail } from "./modules/auth/templates/password-reset.mail.js";
 import { VerifyEmailMail } from "./modules/auth/templates/verify-email.mail.js";
+import { FilesMailAttachmentLoader } from "./modules/files/files-mail-attachment.loader.js";
 import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
 import { ProposalsWorkerModule } from "./modules/proposals/proposals-worker.module.js";
 import { ProposalAcceptedMail } from "./modules/proposals/templates/proposal-accepted.mail.js";
@@ -50,6 +51,7 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
         "send-proposal-accepted": ProposalAcceptedMail,
         "send-proposal-declined": ProposalDeclinedMail,
       },
+      attachments: { imports: [FilesWorkerModule], loader: FilesMailAttachmentLoader },
     }),
     FilesWorkerModule,
     AuthWorkerModule,

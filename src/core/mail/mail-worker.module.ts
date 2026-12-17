@@ -1,7 +1,8 @@
-import { type DynamicModule, Module } from "@nestjs/common";
+import { type DynamicModule, Module, type ModuleMetadata, type Type } from "@nestjs/common";
 import { LogMailTransport, MailModule, type MailTransport, ResendTransport } from "@nestjs/mail";
 import { emailConfig, type EmailConfig } from "@/config/index.js";
 import { QueueModule } from "@/core/queues/index.js";
+import { MAIL_ATTACHMENT_LOADER, type MailAttachmentLoader } from "./mail-attachments.js";
 import { MAIL_TEMPLATES, type MailTemplates } from "./mail-templates.js";
 import { mailQueue } from "./mail.queue.js";
 import { MailProcessor } from "./mail.processor.js";
@@ -14,11 +15,15 @@ const createTransport = ({ transport, apiKey }: EmailConfig): MailTransport => {
 
 export interface MailWorkerModuleOptions {
   templates: MailTemplates;
+  attachments?: {
+    imports: ModuleMetadata["imports"];
+    loader: Type<MailAttachmentLoader>;
+  };
 }
 
 @Module({})
 export class MailWorkerModule {
-  static forRoot({ templates }: MailWorkerModuleOptions): DynamicModule {
+  static forRoot({ templates, attachments }: MailWorkerModuleOptions): DynamicModule {
     return {
       module: MailWorkerModule,
       imports: [
@@ -31,11 +36,13 @@ export class MailWorkerModule {
             retry: false,
           }),
         }),
+        ...(attachments?.imports ?? []),
       ],
       providers: [
         MailProcessor,
         { provide: MAIL_TEMPLATES, useValue: templates },
         ...Object.values(templates),
+        ...(attachments ? [{ provide: MAIL_ATTACHMENT_LOADER, useExisting: attachments.loader }] : []),
       ],
     };
   }

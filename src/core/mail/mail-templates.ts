@@ -5,7 +5,7 @@ import type { MailQueue } from "./mail.queue.js";
 
 export type MailTemplateData<Name extends JobName<MailQueue>> = Omit<
   JobData<MailQueue, Name>,
-  "to" | "replyTo" | "fromName"
+  "to" | "replyTo" | "fromName" | "attachments"
 >;
 
 // core can't import modules, so the worker root passes the templates to MailWorkerModule.forRoot.

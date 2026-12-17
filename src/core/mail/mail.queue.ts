@@ -8,6 +8,10 @@ const recipient = z.string().trim().toLowerCase().pipe(z.email());
 const envelope = z.object({
   replyTo: recipient.optional(),
   fromName: z.string().trim().min(1).max(100).optional(),
+  attachments: z
+    .array(z.strictObject({ fileId: z.uuid(), fileName: z.string().trim().min(1).max(255) }))
+    .max(3)
+    .optional(),
 });
 
 export const mailQueue = defineQueue({

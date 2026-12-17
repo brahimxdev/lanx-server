@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { Test } from "@nestjs/testing";
 import { InMemoryMailTransport, MailModule, MailSmtpError, MailTransport } from "@nestjs/mail";
 import { type Job, UnrecoverableError } from "bullmq";
@@ -10,13 +12,19 @@ import { ProposalAcceptedMail } from "@/modules/proposals/templates/proposal-acc
 import { ProposalDeclinedMail } from "@/modules/proposals/templates/proposal-declined.mail.js";
 import { ProposalSentMail } from "@/modules/proposals/templates/proposal-sent.mail.js";
 import { WelcomeMail } from "@/modules/users/templates/welcome.mail.js";
+import {
+  MAIL_ATTACHMENT_LOADER,
+  type MailAttachmentLoader,
+  MailAttachmentNotFoundError,
+} from "./mail-attachments.js";
 import { MAIL_TEMPLATES, type MailTemplates } from "./mail-templates.js";
+import { mailQueue } from "./mail.queue.js";
 import { MailProcessor } from "./mail.processor.js";
 import { vi, describe, it, expect } from "vitest";
 
 const FROM = "hello@mail.brahimx.dev";
 
-const setup = async () => {
+const setup = async ({ loader }: { loader?: MailAttachmentLoader } = {}) => {
   const mailbox = new InMemoryMailTransport();
   const moduleRef = await Test.createTestingModule({
     imports: [
@@ -64,6 +72,7 @@ const setup = async () => {
           mark: vi.fn().mockResolvedValue(undefined),
         },
       },
+      ...(loader ? [{ provide: MAIL_ATTACHMENT_LOADER, useValue: loader }] : []),
     ],
   })
     .overrideProvider(MailTransport)
@@ -232,5 +241,112 @@ describe("MailProcessor", () => {
     await expect(processor.process(welcomeJob as unknown as Job)).rejects.not.toBeInstanceOf(
       UnrecoverableError,
     );
+  });
+
+  describe("attachments", () => {
+    const pdf = Buffer.from("%PDF-1.7 signed contract");
+    const fileId = randomUUID();
+
+    const fakeLoader = (files: Record<string, Buffer>) => ({
+      open: vi.fn(async (id: string) => {
+        const bytes = files[id];
+        if (!bytes) throw new MailAttachmentNotFoundError(id);
+        return Readable.from([bytes]);
+      }),
+    });
+
+    const withAttachments = (attachments: unknown) =>
+      ({ ...welcomeJob, data: { ...welcomeJob.data, attachments } }) as unknown as Job;
+
+    it("sends each attachment as a PDF under its file name", async () => {
+      const loader = fakeLoader({ [fileId]: pdf });
+      const { processor, mailbox } = await setup({ loader });
+
+      await processor.process(withAttachments([{ fileId, fileName: "CON-0001-signed.pdf" }]));
+
+      const sent = mailbox.assertSent({ mail: WelcomeMail });
+      expect(sent.attachments).toHaveLength(1);
+      expect(sent.attachment("CON-0001-signed.pdf")).toMatchObject({
+        content: pdf,
+        contentType: "application/pdf",
+        disposition: "attachment",
+      });
+      expect(loader.open).toHaveBeenCalledWith(fileId);
+    });
+
+    it("leaves the loader untouched when the job has no attachments", async () => {
+      const loader = fakeLoader({});
+      const { processor, mailbox } = await setup({ loader });
+
+      await processor.process(welcomeJob as unknown as Job);
+
+      expect(mailbox.assertSent({ mail: WelcomeMail }).attachments).toEqual([]);
+      expect(loader.open).not.toHaveBeenCalled();
+    });
+
+    it("fails an unknown file permanently without sending", async () => {
+      const { processor, mailbox } = await setup({ loader: fakeLoader({}) });
+
+      await expect(
+        processor.process(withAttachments([{ fileId, fileName: "CON-0001-signed.pdf" }])),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(mailbox.mails).toEqual([]);
+    });
+
+    it("closes the files it opened when a later one is missing", async () => {
+      const opened = Readable.from([pdf]);
+      const loader = {
+        open: vi
+          .fn()
+          .mockResolvedValueOnce(opened)
+          .mockRejectedValueOnce(new MailAttachmentNotFoundError(fileId)),
+      };
+      const { processor } = await setup({ loader });
+
+      await expect(
+        processor.process(
+          withAttachments([
+            { fileId: randomUUID(), fileName: "a.pdf" },
+            { fileId, fileName: "b.pdf" },
+          ]),
+        ),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(opened.destroyed).toBe(true);
+    });
+
+    it("leaves any other loader error for BullMQ to retry", async () => {
+      const loader = { open: vi.fn().mockRejectedValue(new Error("R2 unreachable")) };
+      const { processor } = await setup({ loader });
+
+      await expect(
+        processor.process(withAttachments([{ fileId, fileName: "CON-0001-signed.pdf" }])),
+      ).rejects.not.toBeInstanceOf(UnrecoverableError);
+    });
+
+    it("fails permanently when the worker has no attachment loader", async () => {
+      const { processor, mailbox } = await setup();
+
+      await expect(
+        processor.process(withAttachments([{ fileId, fileName: "CON-0001-signed.pdf" }])),
+      ).rejects.toBeInstanceOf(UnrecoverableError);
+      expect(mailbox.mails).toEqual([]);
+    });
+
+    it.each([
+      [
+        "more than 3 attachments",
+        Array.from({ length: 4 }, (_, i) => ({ fileId: randomUUID(), fileName: `${i}.pdf` })),
+      ],
+      ["an empty file name", [{ fileId: randomUUID(), fileName: "  " }]],
+      ["a file id that isn't a uuid", [{ fileId: "123", fileName: "a.pdf" }]],
+      ["an unknown field", [{ fileId: randomUUID(), fileName: "a.pdf", path: "/etc/passwd" }]],
+    ])("rejects job data with %s", (_, attachments) => {
+      const result = mailQueue.jobs["send-welcome"].safeParse({
+        to: "ada@example.com",
+        name: "Ada",
+        attachments,
+      });
+      expect(result.success).toBe(false);
+    });
   });
 });

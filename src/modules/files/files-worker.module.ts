@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { QueueModule } from "@/core/queues/index.js";
 import { FileProcessingService } from "./file-processing.service.js";
+import { FilesMailAttachmentLoader } from "./files-mail-attachment.loader.js";
 import { FilesHandlers } from "./files.handlers.js";
 import { FilesMaintenanceService } from "./files-maintenance.service.js";
 import { FilesModule } from "./files.module.js";
@@ -17,11 +18,12 @@ import { SystemFilesService } from "./system-files.service.js";
     FileProcessingService,
     FilesMaintenanceService,
     SystemFilesService,
+    FilesMailAttachmentLoader,
     FilesHandlers,
     FilesProcessor,
     FilesMaintenanceProcessor,
     FilesMaintenanceScheduler,
   ],
-  exports: [FilesModule, SystemFilesService],
+  exports: [FilesModule, SystemFilesService, FilesMailAttachmentLoader],
 })
 export class FilesWorkerModule {}
