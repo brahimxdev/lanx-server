@@ -1,8 +1,13 @@
+import type { ActivityEventRow } from "@/core/activity/index.js";
 import type { MilestoneInput } from "@/core/billing/index.js";
+import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
 import type { ContractDraftPatch } from "./contracts.repository.js";
 import type {
+  ActivityListResponse,
+  ContractListItem,
   ContractResponse,
+  ListContractsResponse,
   ScheduleInput,
   ScheduleItem,
   UpdateContractRequest,
@@ -74,7 +79,41 @@ export const toContractResponse = (
   };
 };
 
-export const toScheduleItems = (milestones: readonly MilestoneInput[]): ScheduleItem[] =>
+export type ContractListRow = ContractRow & { clientName: string };
+
+export const toContractListItem = (row: ContractListRow): ContractListItem => ({
+  id: row.id,
+  number: row.number,
+  status: row.status,
+  clientId: row.clientId,
+  clientName: row.clientName,
+  proposalId: row.proposalId,
+  title: row.title,
+  currency: row.currency,
+  totalAmount: row.totalAmount,
+  sentAt: iso(row.sentAt),
+  signedAt: iso(row.signedAt),
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export const toContractListResponse = (page: Page<ContractListRow>): ListContractsResponse => ({
+  data: page.data.map(toContractListItem),
+  nextCursor: page.nextCursor,
+});
+
+export const toActivityListResponse = (page: Page<ActivityEventRow>): ActivityListResponse => ({
+  data: page.data.map((event) => ({
+    id: event.id,
+    action: event.action,
+    actor: event.actor,
+    occurredAt: event.occurredAt.toISOString(),
+    data: event.data,
+  })),
+  nextCursor: page.nextCursor,
+});
+
+export const toScheduleItems =(milestones: readonly MilestoneInput[]): ScheduleItem[] =>
   milestones.map((milestone, position) => ({
     position,
     title: milestone.title,

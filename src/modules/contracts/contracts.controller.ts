@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from "@nestjs/common";
 import { Idempotent } from "@nestjs/idempotency";
 import {
   ApiBearerAuth,
@@ -7,12 +18,24 @@ import {
   ApiOkResponse,
 } from "@nestjs/swagger";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
-import { toContractResponse } from "./contracts.mapper.js";
 import {
+  toActivityListResponse,
+  toContractListResponse,
+  toContractResponse,
+} from "./contracts.mapper.js";
+import {
+  type ActivityListResponse,
+  type ActivityQuery,
+  activityListResponseSchema,
+  activityQuerySchema,
   type ContractResponse,
   contractResponseSchema,
   type CreateContractRequest,
   createContractRequestSchema,
+  type ListContractsQuery,
+  type ListContractsResponse,
+  listContractsQuerySchema,
+  listContractsResponseSchema,
   type UpdateContractRequest,
   updateContractRequestSchema,
 } from "./contracts.schemas.js";
@@ -34,6 +57,16 @@ export class ContractsController {
   ): Promise<ContractResponse> {
     const detail = await this.contractsService.create(ownerId, body);
     return toContractResponse(detail, NO_LINK);
+  }
+
+  @Get()
+  @ApiOkResponse({ standardSchema: listContractsResponseSchema })
+  async listContracts(
+    @CurrentOwner() ownerId: string,
+    @Query({ schema: listContractsQuerySchema }) query: ListContractsQuery,
+  ): Promise<ListContractsResponse> {
+    const page = await this.contractsService.list(ownerId, query);
+    return toContractListResponse(page);
   }
 
   @Get(":id")
@@ -65,5 +98,16 @@ export class ContractsController {
     @Param("id", { schema: uuid }) contractId: string,
   ): Promise<void> {
     await this.contractsService.delete(ownerId, contractId);
+  }
+
+  @Get(":id/activity")
+  @ApiOkResponse({ standardSchema: activityListResponseSchema })
+  async listContractActivity(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) contractId: string,
+    @Query({ schema: activityQuerySchema }) query: ActivityQuery,
+  ): Promise<ActivityListResponse> {
+    const page = await this.contractsService.activity(ownerId, contractId, query);
+    return toActivityListResponse(page);
   }
 }

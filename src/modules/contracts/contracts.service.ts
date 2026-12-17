@@ -1,16 +1,29 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { ActivityRecorder } from "@/core/activity/index.js";
+import { type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
-import type { FieldError } from "@/core/http/index.js";
+import {
+  decodeCursor,
+  encodeCursor,
+  type FieldError,
+  type Page,
+  toPage,
+} from "@/core/http/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { ContractsErrors } from "./contracts.errors.js";
-import { type ContractDetail, toContractDraftPatch, toScheduleColumns } from "./contracts.mapper.js";
+import {
+  type ContractDetail,
+  type ContractListRow,
+  toContractDraftPatch,
+  toScheduleColumns,
+} from "./contracts.mapper.js";
 import { ContractsRepository } from "./contracts.repository.js";
 import type {
+  ActivityQuery,
   CreateContractRequest,
+  ListContractsQuery,
   ScheduleInput,
   UpdateContractRequest,
 } from "./contracts.schemas.js";
@@ -77,6 +90,40 @@ export class ContractsService {
     const contract = await this.contractsRepository.findByIdForOwner(ownerId, id);
     if (!contract) throw contractNotFound();
     return this.withSignatures(contract);
+  }
+
+  async list(ownerId: string, query: ListContractsQuery): Promise<Page<ContractListRow>> {
+    const { sort, limit, cursor } = query;
+    const after = cursor === undefined ? undefined : decodeCursor(cursor, sort, null);
+    const rows = await this.contractsRepository.listForOwner(ownerId, {
+      status: query.status,
+      clientId: query.clientId,
+      proposalId: query.proposalId,
+      q: query.q,
+      sort,
+      limit,
+      after: after === undefined ? undefined : { id: after.id },
+    });
+    const page = toPage(rows, limit, (last) => encodeCursor(sort, { id: last.id }));
+
+    const names = await this.clientsService.getDisplayNamesForOwner(
+      ownerId,
+      page.data.map((row) => row.clientId),
+    );
+    return {
+      data: page.data.map((row) => ({ ...row, clientName: names.get(row.clientId) ?? "" })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async activity(
+    ownerId: string,
+    id: string,
+    query: ActivityQuery,
+  ): Promise<Page<ActivityEventRow>> {
+    const contract = await this.contractsRepository.findByIdForOwner(ownerId, id);
+    if (!contract) throw contractNotFound();
+    return this.activityRecorder.listForSubjectForOwner(ownerId, "contract", id, query);
   }
 
   async update(ownerId: string, id: string, body: UpdateContractRequest): Promise<ContractDetail> {
