@@ -11,7 +11,8 @@ import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import type { FakeClock } from "../../../../test/fakes/clock.js";
 import { insertClient } from "../../../../test/factories/clients.js";
-import { insertSentContract } from "../../../../test/factories/contracts.js";
+import { insertSentContract, insertSignedContract } from "../../../../test/factories/contracts.js";
+import { insertReadyFile } from "../../../../test/factories/files.js";
 import { insertBusinessProfile, insertVerifiedUser } from "../../../../test/factories/users.js";
 import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
 import { createContractsTestApp } from "../../../../test/helpers/contracts-app.js";
@@ -48,7 +49,7 @@ const PUBLIC_KEYS = [
 
 const NOW = new Date("2026-12-17T10:05:00.000Z");
 
-// TRD §9 rows 11–16, 29, 30, 38, 42
+// TRD §9 rows 11–16, 29, 30, 37, 38, 42
 describe("Public contract view and sign", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -87,10 +88,7 @@ describe("Public contract view and sign", () => {
   const http = () => request(app.getHttpServer());
   const view = (token: string) => http().get(`/public/contracts/${token}`);
   const sign = (token: string, body: object) =>
-    http()
-      .post(`/public/contracts/${token}/sign`)
-      .set("User-Agent", "Mozilla/5.0 Test")
-      .send(body);
+    http().post(`/public/contracts/${token}/sign`).set("User-Agent", "Mozilla/5.0 Test").send(body);
   const ownerAction = (id: string, action: "revise" | "void") =>
     http().post(`/contracts/${id}/${action}`).set(authHeader(ownerToken)).send({});
   const ownerSend = (id: string) =>
@@ -373,5 +371,71 @@ describe("Public contract view and sign", () => {
     expect(await clientSignaturesOf(contract.id)).toEqual([]);
     expect(await activityOf(contract.id)).toEqual([]);
     expect(await outboxMessages()).toEqual([]);
+  });
+
+  describe("download-url", () => {
+    const download = (token: string) => http().post(`/public/contracts/${token}/download-url`);
+
+    const insertSignedWithPdf = async (ownerId = owner.id, clientId = client.id) => {
+      const pdf = await insertReadyFile(db, ownerId, "contract_pdf");
+      const signed = await insertSignedContract(db, ownerId, clientId, { signedPdfFileId: pdf.id });
+      return { ...signed, pdf };
+    };
+
+    it("answers 200 with a signed attachment URL once the PDF is attached, and pdfReady is true", async () => {
+      const { token, pdf, contract } = await insertSignedWithPdf();
+
+      const res = await download(token);
+
+      expect(res.status).toBe(200);
+      expect(res.headers["cache-control"]).toBe("no-store");
+      expect(res.body).toEqual({
+        url: expect.any(String),
+        expiresAt: new Date(NOW.getTime() + 300_000).toISOString(),
+      });
+      const url = new URL(res.body.url as string);
+      expect(url.searchParams.get("key")).toBe(pdf.storageKey);
+      expect(url.searchParams.get("disposition")).toContain("attachment");
+      expect((await view(token)).body).toMatchObject({ status: "signed", pdfReady: true });
+      expect(await activityOf(contract.id)).toEqual([]);
+    });
+
+    it("answers 409 CONTRACT_PDF_NOT_READY for a signed contract without its PDF yet", async () => {
+      const { token } = await insertSignedContract(db, owner.id, client.id);
+
+      expectProblem(await download(token), "CONTRACT_PDF_NOT_READY", 409);
+      expect((await view(token)).body).toMatchObject({ status: "signed", pdfReady: false });
+    });
+
+    it("answers 409 CONTRACT_PDF_NOT_READY for a sent contract", async () => {
+      const { token } = await insertSent();
+
+      expectProblem(await download(token), "CONTRACT_PDF_NOT_READY", 409);
+    });
+
+    it("answers 410 after void", async () => {
+      const { contract, token } = await insertSent();
+      expect((await ownerAction(contract.id, "void")).status).toBe(200);
+
+      expectProblem(await download(token), "PUBLIC_LINK_INACTIVE", 410);
+    });
+
+    it("answers 404 for an unknown or malformed token", async () => {
+      expectProblem(await download("A".repeat(43)), "NOT_FOUND", 404);
+      expectProblem(await download("not-a-token"), "NOT_FOUND", 404);
+    });
+
+    it("only ever signs the contract's own file", async () => {
+      const ownerB = await insertVerifiedUser(db);
+      const clientB = await insertClient(db, ownerB.id);
+      const a = await insertSignedWithPdf();
+      const b = await insertSignedWithPdf(ownerB.id, clientB.id);
+
+      const keyOf = async (token: string) =>
+        new URL((await download(token)).body.url as string).searchParams.get("key");
+
+      expect(await keyOf(a.token)).toBe(a.pdf.storageKey);
+      expect(await keyOf(b.token)).toBe(b.pdf.storageKey);
+    });
   });
 });

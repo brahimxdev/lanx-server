@@ -20,11 +20,17 @@ import { DomainEvents } from "@/core/outbox/index.js";
 import { isWellFormedToken, PublicLinksService } from "@/core/public-links/index.js";
 import { Clock } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
+import { FilesService, type SignedDownload } from "@/modules/files/files.service.js";
 import { toClientSnapshot } from "@/modules/proposals/proposals.mapper.js";
 import { ProposalsService } from "@/modules/proposals/proposals.service.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { ContractsErrors } from "./contracts.errors.js";
-import { contractDrafted, contractSent, contractSigned, contractVoided } from "./contracts.events.js";
+import {
+  contractDrafted,
+  contractSent,
+  contractSigned,
+  contractVoided,
+} from "./contracts.events.js";
 import {
   type ContractDetail,
   type ContractListRow,
@@ -96,6 +102,7 @@ export class ContractsService {
     private readonly events: DomainEvents,
     private readonly publicLinks: PublicLinksService,
     private readonly clock: Clock,
+    private readonly filesService: FilesService,
   ) {}
 
   async draftFromProposal(ownerId: string, proposalId: string): Promise<ContractRow> {
@@ -260,11 +267,7 @@ export class ContractsService {
         });
       }
 
-      const client = await this.clientsService.requireActiveForOwner(
-        ownerId,
-        current.clientId,
-        tx,
-      );
+      const client = await this.clientsService.requireActiveForOwner(ownerId, current.clientId, tx);
       const clientSnapshot = toClientSnapshot(client);
       const senderSnapshot = toContractSenderSnapshot(
         await this.usersService.getSenderProfile(ownerId),
@@ -489,6 +492,19 @@ export class ContractsService {
       });
     }
     return result;
+  }
+
+  async createPublicDownloadUrl(token: string): Promise<SignedDownload> {
+    const contract = await this.contractsRepository.findByTokenHash(this.hashOf(token));
+    if (!contract) throw contractNotFound();
+    if (!isContractLinkActive(contract))
+      throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+    if (contract.status !== "signed" || contract.signedPdfFileId === null) {
+      throw new AppException(ContractsErrors.CONTRACT_PDF_NOT_READY);
+    }
+    return this.filesService.createDownloadUrl(contract.ownerId, contract.signedPdfFileId, {
+      disposition: "attachment",
+    });
   }
 
   private hashOf(token: string): string {

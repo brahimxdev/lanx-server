@@ -14,8 +14,12 @@ import {
 import { ApiOkResponse } from "@nestjs/swagger";
 import { minutes, Throttle } from "@nestjs/throttler";
 import { PublicTokenThrottle } from "@/core/http/index.js";
+import {
+  type DownloadUrlResponse,
+  downloadUrlResponseSchema,
+} from "@/modules/files/files.schemas.js";
 import { signatureEvidence } from "./contracts.controller.js";
-import { toPublicContract } from "./contracts.mapper.js";
+import { toDownloadUrlResponse, toPublicContract } from "./contracts.mapper.js";
 import {
   type PublicContractResponse,
   publicContractResponseSchema,
@@ -57,5 +61,14 @@ export class PublicContractsController {
       signatureEvidence(ip, userAgent),
     );
     return toResponse(content);
+  }
+
+  @Post(":token/download-url")
+  @PublicTokenThrottle()
+  @HttpCode(HttpStatus.OK)
+  @Header("Cache-Control", "no-store")
+  @ApiOkResponse({ standardSchema: downloadUrlResponseSchema })
+  async createDownloadUrl(@Param("token") token: string): Promise<DownloadUrlResponse> {
+    return toDownloadUrlResponse(await this.contractsService.createPublicDownloadUrl(token));
   }
 }

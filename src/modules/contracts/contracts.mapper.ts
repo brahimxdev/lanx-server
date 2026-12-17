@@ -3,6 +3,8 @@ import type { MilestoneInput } from "@/core/billing/index.js";
 import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
 import type { AcceptedProposal } from "@/modules/proposals/proposals.mapper.js";
+import type { SignedDownload } from "@/modules/files/files.service.js";
+import type { DownloadUrlResponse } from "@/modules/files/files.schemas.js";
 import type { SenderProfile } from "@/modules/users/users.service.js";
 import type { ContractDraftPatch, NewContract } from "./contracts.repository.js";
 import type {
@@ -31,9 +33,7 @@ export interface ContractDetail {
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
 const byParty = (signatures: readonly ContractSignatureRow[]): ContractSignatureRow[] =>
-  [...signatures].sort(
-    (a, b) => SIGNER_PARTIES.indexOf(a.party) - SIGNER_PARTIES.indexOf(b.party),
-  );
+  [...signatures].sort((a, b) => SIGNER_PARTIES.indexOf(a.party) - SIGNER_PARTIES.indexOf(b.party));
 
 const blankToNull = (value: string | null | undefined): string | null =>
   value === undefined || value === "" ? null : value;
@@ -74,11 +74,11 @@ export const toContractResponse = ({
     contentHash: contract.contentHash,
     publicUrl,
     signatures: byParty(signatures).map((signature) => ({
-        party: signature.party,
-        name: signature.signerName,
-        email: signature.signerEmail,
-        signedAt: signature.signedAt.toISOString(),
-      })),
+      party: signature.party,
+      name: signature.signerName,
+      email: signature.signerEmail,
+      signedAt: signature.signedAt.toISOString(),
+    })),
     sentAt: iso(contract.sentAt),
     viewedAt: iso(contract.viewedAt),
     signedAt: iso(contract.signedAt),
@@ -188,7 +188,7 @@ export const toActivityListResponse = (page: Page<ActivityEventRow>): ActivityLi
   nextCursor: page.nextCursor,
 });
 
-export const toScheduleItems =(milestones: readonly MilestoneInput[]): ScheduleItem[] =>
+export const toScheduleItems = (milestones: readonly MilestoneInput[]): ScheduleItem[] =>
   milestones.map((milestone, position) => ({
     position,
     title: milestone.title,
@@ -228,7 +228,7 @@ export const fromAccepted = (proposal: AcceptedProposal, number: string): NewCon
   ),
 });
 
-export const toContractDraftPatch =(body: UpdateContractRequest): ContractDraftPatch => ({
+export const toContractDraftPatch = (body: UpdateContractRequest): ContractDraftPatch => ({
   ...(body.clientId !== undefined && { clientId: body.clientId }),
   ...(body.title !== undefined && { title: body.title }),
   ...(body.scope !== undefined && { scope: blankToNull(body.scope) }),
@@ -236,4 +236,9 @@ export const toContractDraftPatch =(body: UpdateContractRequest): ContractDraftP
   ...(body.currency !== undefined && { currency: body.currency }),
   ...(body.taxRateBps !== undefined && { taxRateBps: body.taxRateBps }),
   ...(body.schedule !== undefined && toScheduleColumns(body.schedule)),
+});
+
+export const toDownloadUrlResponse = ({ url, expiresAt }: SignedDownload): DownloadUrlResponse => ({
+  url,
+  expiresAt: expiresAt.toISOString(),
 });

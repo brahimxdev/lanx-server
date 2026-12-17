@@ -6,12 +6,15 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { ActivityModule, activityEvents } from "@/core/activity/index.js";
 import { NumberingModule } from "@/core/numbering/index.js";
 import { DomainEvents, OutboxCoreModule } from "@/core/outbox/index.js";
+import { getProducerToken } from "@/core/queues/index.js";
 import { ClientsModule } from "@/modules/clients/clients.module.js";
 import { type ClientRow, clients } from "@/modules/clients/clients.tables.js";
+import { FilesService } from "@/modules/files/files.service.js";
 import { proposalAccepted } from "@/modules/proposals/proposals.events.js";
 import { ProposalsModule } from "@/modules/proposals/proposals.module.js";
 import { UsersModule } from "@/modules/users/users.module.js";
 import { type UserRow, users } from "@/modules/users/users.tables.js";
+import { FakeQueueProducer } from "../../../../test/fakes/queue-producer.js";
 import { insertClient } from "../../../../test/factories/clients.js";
 import { insertProposal, insertSentProposal } from "../../../../test/factories/proposals.js";
 import { insertVerifiedUser } from "../../../../test/factories/users.js";
@@ -23,6 +26,7 @@ import {
   truncateAllTables,
 } from "../../../../test/setup/database.js";
 import { ContractsHandlers } from "../contracts.handlers.js";
+import { contractsQueue, type ContractsQueue } from "../contracts.queue.js";
 import { ContractsRepository } from "../contracts.repository.js";
 import { ContractsService } from "../contracts.service.js";
 import { contracts } from "../contracts.tables.js";
@@ -31,7 +35,16 @@ import { scopeFromProposal } from "../domain/scope-from-proposal.js";
 
 @Module({
   imports: [ClientsModule, ProposalsModule, UsersModule],
-  providers: [ContractsRepository, ContractsService, ContractsHandlers],
+  providers: [
+    ContractsRepository,
+    ContractsService,
+    ContractsHandlers,
+    { provide: FilesService, useValue: {} },
+    {
+      provide: getProducerToken(contractsQueue),
+      useValue: new FakeQueueProducer<ContractsQueue>().asProducer(),
+    },
+  ],
 })
 class TestContractsWorkerModule {}
 
@@ -214,7 +227,11 @@ describe("contracts.draft-from-proposal", () => {
       await accept(proposal.id);
 
       expect(await relay.runOnce()).toMatchObject({ published: 2, deadLettered: 0 });
-      await handlers.onProposalAccepted({ proposalId: proposal.id, ownerId: owner.id, revision: 1 });
+      await handlers.onProposalAccepted({
+        proposalId: proposal.id,
+        ownerId: owner.id,
+        revision: 1,
+      });
 
       expect(await contractsOf(proposal.id)).toHaveLength(1);
       expect(await outboxMessages("contract.drafted")).toHaveLength(1);

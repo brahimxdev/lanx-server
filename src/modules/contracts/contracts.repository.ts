@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
 import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
@@ -223,7 +223,10 @@ export class ContractsRepository {
       .select()
       .from(contractSignatures)
       .where(
-        and(eq(contractSignatures.contractId, contractId), eq(contractSignatures.revision, revision)),
+        and(
+          eq(contractSignatures.contractId, contractId),
+          eq(contractSignatures.revision, revision),
+        ),
       )
       .orderBy(asc(contractSignatures.signedAt), asc(contractSignatures.id));
   }
@@ -259,6 +262,46 @@ export class ContractsRepository {
       )
       .returning();
     return row ?? null;
+  }
+
+  // system
+  async setSignedPdfIfAbsent(
+    tx: DbExecutor,
+    id: string,
+    fileId: string,
+  ): Promise<ContractRow | null> {
+    const [row] = await tx
+      .update(contracts)
+      .set({ signedPdfFileId: fileId })
+      .where(
+        and(
+          eq(contracts.id, id),
+          eq(contracts.status, "signed"),
+          isNull(contracts.signedPdfFileId),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  }
+
+  // system
+  async findSignedWithoutPdf(
+    before: Date,
+    limit: number,
+    tx: DbExecutor = this.db,
+  ): Promise<Pick<ContractRow, "id">[]> {
+    return tx
+      .select({ id: contracts.id })
+      .from(contracts)
+      .where(
+        and(
+          eq(contracts.status, "signed"),
+          isNull(contracts.signedPdfFileId),
+          lt(contracts.signedAt, before),
+        ),
+      )
+      .orderBy(asc(contracts.signedAt))
+      .limit(limit);
   }
 
   // system

@@ -1,9 +1,16 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { NonRetryableMessageError, OnOutboxMessage } from "@nestjs/outbox";
+import {
+  NonRetryableMessageError,
+  OnOutboxMessage,
+  type OutboxHandlerContext,
+} from "@nestjs/outbox";
 import { AppException } from "@/core/errors/index.js";
-import { parseTopicPayload } from "@/core/outbox/index.js";
+import { parseTopicPayload, traceIdOf } from "@/core/outbox/index.js";
+import { InjectProducer, type QueueProducer } from "@/core/queues/index.js";
 import { ProposalsErrors } from "@/modules/proposals/proposals.errors.js";
 import { proposalAccepted } from "@/modules/proposals/proposals.events.js";
+import { contractSigned } from "./contracts.events.js";
+import { contractsQueue, type ContractsQueue } from "./contracts.queue.js";
 import { ContractsService } from "./contracts.service.js";
 
 const isPermanent = (err: unknown): err is AppException =>
@@ -14,7 +21,21 @@ const isPermanent = (err: unknown): err is AppException =>
 export class ContractsHandlers {
   private readonly logger = new Logger(ContractsHandlers.name);
 
-  constructor(private readonly contractsService: ContractsService) {}
+  constructor(
+    private readonly contractsService: ContractsService,
+    @InjectProducer(contractsQueue)
+    private readonly contractsProducer: QueueProducer<ContractsQueue>,
+  ) {}
+
+  @OnOutboxMessage(contractSigned.name, { consumer: "contracts.render-signed-pdf" })
+  async onContractSigned(raw: unknown, { message }: OutboxHandlerContext): Promise<void> {
+    const { contractId } = parseTopicPayload(contractSigned, raw);
+    await this.contractsProducer.enqueue(
+      "render-signed-pdf",
+      { contractId },
+      { idempotencyKey: contractId, traceId: traceIdOf(message) },
+    );
+  }
 
   @OnOutboxMessage(proposalAccepted.name, { consumer: "contracts.draft-from-proposal" })
   async onProposalAccepted(raw: unknown): Promise<void> {

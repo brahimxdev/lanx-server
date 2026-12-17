@@ -142,3 +142,39 @@ export const insertSentContract = async (
   if (!signature) throw new Error("insertSentContract signature returned no row");
   return { contract, signature, token: link.token };
 };
+
+export interface InsertedSignedContract extends InsertedSentContract {
+  clientSignature: ContractSignatureRow;
+}
+
+export const insertSignedContract = async (
+  db: DbExecutor,
+  ownerId: string,
+  clientId: string,
+  { signedAt = new Date(), ...overrides }: Partial<NewContractRow> & { signedAt?: Date } = {},
+): Promise<InsertedSignedContract> => {
+  const sent = await insertSentContract(db, ownerId, clientId, {
+    status: "signed",
+    signedAt,
+    ...overrides,
+  });
+  const { contract } = sent;
+  const [clientSignature] = await db
+    .insert(contractSignatures)
+    .values({
+      ownerId,
+      contractId: contract.id,
+      revision: contract.revision,
+      party: "client",
+      signerName: "Chidi Client",
+      signerEmail: contract.clientSnapshot?.email ?? "client@example.com",
+      signedAt,
+      ip: "198.51.100.4",
+      userAgent: "Mozilla/5.0 Client",
+      consentVersion: CONSENT_VERSION,
+      contentHash: contract.contentHash ?? "",
+    })
+    .returning();
+  if (!clientSignature) throw new Error("insertSignedContract signature returned no row");
+  return { ...sent, clientSignature };
+};
