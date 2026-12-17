@@ -3,6 +3,7 @@ import type { MilestoneInput } from "@/core/billing/index.js";
 import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
 import type { AcceptedProposal } from "@/modules/proposals/proposals.mapper.js";
+import type { SenderProfile } from "@/modules/users/users.service.js";
 import type { ContractDraftPatch, NewContract } from "./contracts.repository.js";
 import type {
   ActivityListResponse,
@@ -11,6 +12,7 @@ import type {
   ListContractsResponse,
   ScheduleInput,
   ScheduleItem,
+  SenderSnapshot,
   UpdateContractRequest,
 } from "./contracts.schemas.js";
 import type { ContractRow, ContractSignatureRow } from "./contracts.tables.js";
@@ -21,6 +23,7 @@ import { SIGNER_PARTIES } from "./domain/signature.js";
 export interface ContractDetail {
   contract: ContractRow;
   signatures: ContractSignatureRow[];
+  publicUrl: string | null;
 }
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
@@ -28,10 +31,11 @@ const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 const blankToNull = (value: string | null | undefined): string | null =>
   value === undefined || value === "" ? null : value;
 
-export const toContractResponse = (
-  { contract, signatures }: ContractDetail,
-  { publicUrl }: { publicUrl: string | null },
-): ContractResponse => {
+export const toContractResponse = ({
+  contract,
+  signatures,
+  publicUrl,
+}: ContractDetail): ContractResponse => {
   const milestones = contract.milestoneSchedule;
   return {
     id: contract.id,
@@ -80,6 +84,16 @@ export const toContractResponse = (
     updatedAt: contract.updatedAt.toISOString(),
   };
 };
+
+export const toContractSenderSnapshot = (profile: SenderProfile): SenderSnapshot => ({
+  businessName: profile.businessName,
+  legalName: profile.legalName,
+  email: profile.email,
+  taxId: profile.taxId,
+  address: profile.address,
+  logoUrl: profile.logoUrl,
+  logoFileId: profile.logoFileId,
+});
 
 export type ContractListRow = ContractRow & { clientName: string };
 

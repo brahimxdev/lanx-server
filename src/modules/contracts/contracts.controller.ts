@@ -1,10 +1,13 @@
+import { Authenticate } from "@nestjs/authentication";
 import {
   Body,
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   HttpStatus,
+  Ip,
   Param,
   Patch,
   Post,
@@ -17,6 +20,7 @@ import {
   ApiNoContentResponse,
   ApiOkResponse,
 } from "@nestjs/swagger";
+import { normalizeIp } from "@nestjs/throttler";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
 import {
   toActivityListResponse,
@@ -36,12 +40,16 @@ import {
   type ListContractsResponse,
   listContractsQuerySchema,
   listContractsResponseSchema,
+  type SendContractRequest,
+  sendContractRequestSchema,
   type UpdateContractRequest,
   updateContractRequestSchema,
+  type VoidContractRequest,
+  voidContractRequestSchema,
 } from "./contracts.schemas.js";
 import { ContractsService } from "./contracts.service.js";
 
-const NO_LINK = { publicUrl: null };
+const USER_AGENT_MAX_LENGTH = 512;
 
 @Controller("contracts")
 @ApiBearerAuth("access-token")
@@ -56,7 +64,7 @@ export class ContractsController {
     @Body({ schema: createContractRequestSchema }) body: CreateContractRequest,
   ): Promise<ContractResponse> {
     const detail = await this.contractsService.create(ownerId, body);
-    return toContractResponse(detail, NO_LINK);
+    return toContractResponse(detail);
   }
 
   @Get()
@@ -76,7 +84,7 @@ export class ContractsController {
     @Param("id", { schema: uuid }) contractId: string,
   ): Promise<ContractResponse> {
     const detail = await this.contractsService.get(ownerId, contractId);
-    return toContractResponse(detail, NO_LINK);
+    return toContractResponse(detail);
   }
 
   @Patch(":id")
@@ -87,7 +95,7 @@ export class ContractsController {
     @Body({ schema: updateContractRequestSchema }) body: UpdateContractRequest,
   ): Promise<ContractResponse> {
     const detail = await this.contractsService.update(ownerId, contractId, body);
-    return toContractResponse(detail, NO_LINK);
+    return toContractResponse(detail);
   }
 
   @Delete(":id")
@@ -98,6 +106,48 @@ export class ContractsController {
     @Param("id", { schema: uuid }) contractId: string,
   ): Promise<void> {
     await this.contractsService.delete(ownerId, contractId);
+  }
+
+  @Post(":id/send")
+  @Authenticate({ verifiedEmail: true })
+  @Idempotent({ required: true })
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: contractResponseSchema })
+  async sendContract(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) contractId: string,
+    @Body({ schema: sendContractRequestSchema }) body: SendContractRequest,
+    @Ip() ip: string | undefined,
+    @Headers("user-agent") userAgent: string | undefined,
+  ): Promise<ContractResponse> {
+    const detail = await this.contractsService.send(ownerId, contractId, body, {
+      ip: ip ? normalizeIp(ip) || null : null,
+      userAgent: userAgent ? userAgent.slice(0, USER_AGENT_MAX_LENGTH) : null,
+    });
+    return toContractResponse(detail);
+  }
+
+  @Post(":id/revise")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: contractResponseSchema })
+  async reviseContract(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) contractId: string,
+  ): Promise<ContractResponse> {
+    const detail = await this.contractsService.revise(ownerId, contractId);
+    return toContractResponse(detail);
+  }
+
+  @Post(":id/void")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: contractResponseSchema })
+  async voidContract(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) contractId: string,
+    @Body({ schema: voidContractRequestSchema }) body: VoidContractRequest,
+  ): Promise<ContractResponse> {
+    const detail = await this.contractsService.voidContract(ownerId, contractId, body);
+    return toContractResponse(detail);
   }
 
   @Get(":id/activity")

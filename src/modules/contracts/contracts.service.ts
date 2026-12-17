@@ -17,15 +17,20 @@ import {
 } from "@/core/http/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { DomainEvents } from "@/core/outbox/index.js";
+import { PublicLinksService } from "@/core/public-links/index.js";
+import { Clock } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
+import { toClientSnapshot } from "@/modules/proposals/proposals.mapper.js";
 import { ProposalsService } from "@/modules/proposals/proposals.service.js";
+import { UsersService } from "@/modules/users/users.service.js";
 import { ContractsErrors } from "./contracts.errors.js";
-import { contractDrafted } from "./contracts.events.js";
+import { contractDrafted, contractSent, contractVoided } from "./contracts.events.js";
 import {
   type ContractDetail,
   type ContractListRow,
   fromAccepted,
   toContractDraftPatch,
+  toContractSenderSnapshot,
   toScheduleColumns,
 } from "./contracts.mapper.js";
 import { ContractsRepository } from "./contracts.repository.js";
@@ -34,10 +39,21 @@ import type {
   CreateContractRequest,
   ListContractsQuery,
   ScheduleInput,
+  SendContractRequest,
   UpdateContractRequest,
+  VoidContractRequest,
 } from "./contracts.schemas.js";
 import type { ContractRow } from "./contracts.tables.js";
-import { assertTransition } from "./domain/contract-status.js";
+import { CONSENT_VERSION } from "./domain/consent.js";
+import { contentHashOf } from "./domain/content-hash.js";
+import { problemsOf } from "./domain/contract-sendability.js";
+import { allowedFrom, assertTransition } from "./domain/contract-status.js";
+import { isContractLinkActive } from "./domain/public-link.js";
+
+export interface SignatureEvidence {
+  ip: string | null;
+  userAgent: string | null;
+}
 
 const contractNotFound = () =>
   new AppException(PlatformErrors.NOT_FOUND, { detail: "Contract not found." });
@@ -68,9 +84,12 @@ export class ContractsService {
     private readonly contractsRepository: ContractsRepository,
     private readonly clientsService: ClientsService,
     private readonly proposalsService: ProposalsService,
+    private readonly usersService: UsersService,
     private readonly documentNumbers: DocumentNumbers,
     private readonly activityRecorder: ActivityRecorder,
     private readonly events: DomainEvents,
+    private readonly publicLinks: PublicLinksService,
+    private readonly clock: Clock,
   ) {}
 
   async draftFromProposal(ownerId: string, proposalId: string): Promise<ContractRow> {
@@ -117,7 +136,7 @@ export class ContractsService {
       return created;
     });
     this.logger.log("Contract created", { contractId: contract.id, ownerId });
-    return { contract, signatures: [] };
+    return { contract, signatures: [], publicUrl: null };
   }
 
   async get(ownerId: string, id: string): Promise<ContractDetail> {
@@ -212,6 +231,184 @@ export class ContractsService {
     this.logger.log("Contract deleted", { contractId: id, ownerId });
   }
 
+  async send(
+    ownerId: string,
+    id: string,
+    body: SendContractRequest,
+    evidence: SignatureEvidence,
+  ): Promise<ContractDetail> {
+    const detail = await this.db.transaction(async (tx) => {
+      const current = await this.contractsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw contractNotFound();
+      assertTransition(current.status, "send");
+
+      const problems = problemsOf({
+        scope: current.scope,
+        billingType: current.billingType,
+        totalAmount: current.totalAmount,
+        milestones: current.milestoneSchedule,
+      });
+      if (problems.length > 0) {
+        throw new AppException(ContractsErrors.CONTRACT_NOT_SENDABLE, {
+          extensions: { problems },
+        });
+      }
+
+      const client = await this.clientsService.requireActiveForOwner(
+        ownerId,
+        current.clientId,
+        tx,
+      );
+      const clientSnapshot = toClientSnapshot(client);
+      const senderSnapshot = toContractSenderSnapshot(
+        await this.usersService.getSenderProfile(ownerId),
+      );
+      const revision = current.revision + 1;
+      const contentHash = contentHashOf({
+        number: current.number,
+        revision,
+        title: current.title,
+        scope: current.scope,
+        terms: current.terms,
+        currency: current.currency,
+        billingType: current.billingType,
+        totalAmount: current.totalAmount,
+        taxRateBps: current.taxRateBps,
+        milestones: current.milestoneSchedule,
+        client: clientSnapshot,
+        sender: senderSnapshot,
+        consentVersion: CONSENT_VERSION,
+      });
+      const link = this.publicLinks.issue();
+      const now = this.clock.now();
+
+      const contract = await this.contractsRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom("send"),
+        {
+          status: "sent",
+          revision,
+          clientSnapshot,
+          senderSnapshot,
+          contentHash,
+          publicTokenHash: link.hash,
+          publicTokenCiphertext: link.ciphertext,
+          publicTokenRevokedAt: null,
+          sentAt: now,
+          viewedAt: null,
+        },
+      );
+      if (!contract) throw contractNotFound();
+      await this.contractsRepository.insertSignature(tx, {
+        ownerId,
+        contractId: id,
+        revision,
+        party: "owner",
+        signerName: body.name,
+        signerEmail: senderSnapshot.email,
+        signedAt: now,
+        ip: evidence.ip,
+        userAgent: evidence.userAgent,
+        consentVersion: CONSENT_VERSION,
+        contentHash,
+      });
+      await this.record(tx, contract, "contract.sent");
+      await this.events.add(tx, contractSent, {
+        key: id,
+        payload: { contractId: id, ownerId, revision },
+      });
+      return this.withSignatures(contract, tx);
+    });
+    this.logger.log("Contract sent", {
+      ownerId,
+      contractId: id,
+      revision: detail.contract.revision,
+    });
+    return detail;
+  }
+
+  async revise(ownerId: string, id: string): Promise<ContractDetail> {
+    const { detail, revised } = await this.db.transaction(async (tx) => {
+      const current = await this.contractsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw contractNotFound();
+      if (current.status === "draft") {
+        return { detail: await this.withSignatures(current, tx), revised: false };
+      }
+      assertTransition(current.status, "revise");
+
+      // The hash stays so the old link answers 410 rather than 404.
+      const contract = await this.contractsRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom("revise"),
+        {
+          status: "draft",
+          publicTokenRevokedAt: this.clock.now(),
+          contentHash: null,
+          viewedAt: null,
+        },
+      );
+      if (!contract) throw contractNotFound();
+      await this.record(tx, contract, "contract.revised");
+      return { detail: await this.withSignatures(contract, tx), revised: true };
+    });
+    if (revised) {
+      this.logger.log("Contract revised", {
+        ownerId,
+        contractId: id,
+        revision: detail.contract.revision,
+      });
+    }
+    return detail;
+  }
+
+  async voidContract(
+    ownerId: string,
+    id: string,
+    body: VoidContractRequest,
+  ): Promise<ContractDetail> {
+    const { detail, voided } = await this.db.transaction(async (tx) => {
+      const current = await this.contractsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw contractNotFound();
+      if (current.status === "void") {
+        return { detail: await this.withSignatures(current, tx), voided: false };
+      }
+      assertTransition(current.status, "void");
+
+      const now = this.clock.now();
+      const contract = await this.contractsRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom("void"),
+        {
+          status: "void",
+          voidedAt: now,
+          voidReason: body.reason || null,
+          ...(current.publicTokenHash !== null && { publicTokenRevokedAt: now }),
+        },
+      );
+      if (!contract) throw contractNotFound();
+      await this.record(tx, contract, "contract.voided");
+      await this.events.add(tx, contractVoided, {
+        key: id,
+        payload: { contractId: id, ownerId, revision: contract.revision },
+      });
+      return { detail: await this.withSignatures(contract, tx), voided: true };
+    });
+    if (voided) {
+      this.logger.log("Contract voided", {
+        ownerId,
+        contractId: id,
+        revision: detail.contract.revision,
+      });
+    }
+    return detail;
+  }
+
   private async withSignatures(
     contract: ContractRow,
     tx: DbExecutor = this.db,
@@ -225,7 +422,17 @@ export class ContractsService {
             contract.revision,
             tx,
           );
-    return { contract, signatures };
+    return { contract, signatures, publicUrl: this.publicUrlOf(contract) };
+  }
+
+  private publicUrlOf(contract: ContractRow): string | null {
+    if (!isContractLinkActive(contract) || contract.publicTokenCiphertext === null) return null;
+    const token = this.publicLinks.reveal(contract.publicTokenCiphertext);
+    if (token === null) {
+      this.logger.error("Public link could not be revealed", { contractId: contract.id });
+      return null;
+    }
+    return this.publicLinks.urlFor("contracts", token);
   }
 
   private async record(

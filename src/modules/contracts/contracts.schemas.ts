@@ -104,6 +104,19 @@ export const updateContractRequestSchema = z
   .refine((body) => Object.keys(body).length > 0, "Nothing to update");
 export type UpdateContractRequest = z.infer<typeof updateContractRequestSchema>;
 
+export const signatureInput = z.strictObject({
+  name: z.string().trim().min(1).max(200),
+  agree: z.literal(true),
+});
+
+export const sendContractRequestSchema = signatureInput;
+export type SendContractRequest = z.infer<typeof sendContractRequestSchema>;
+
+export const voidContractRequestSchema = z.strictObject({
+  reason: z.string().trim().max(1000).nullable().optional(),
+});
+export type VoidContractRequest = z.infer<typeof voidContractRequestSchema>;
+
 const contractSignatureResponseSchema = z.object({
   party: z.enum(SIGNER_PARTIES),
   name: z.string(),

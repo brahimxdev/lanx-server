@@ -8,12 +8,13 @@ import { ContractsController } from "@/modules/contracts/contracts.controller.js
 import { ContractsRepository } from "@/modules/contracts/contracts.repository.js";
 import { ContractsService } from "@/modules/contracts/contracts.service.js";
 import { ProposalsModule } from "@/modules/proposals/proposals.module.js";
+import { UsersModule } from "@/modules/users/users.module.js";
 import type { TestDatabase } from "../setup/database.js";
 import { type AuthTestApp, createAuthTestApp } from "./auth-app.js";
 
 // ContractsModule also imports FilesModule, which needs storage disks the HTTP test app doesn't have.
 @Module({
-  imports: [ClientsModule, ProposalsModule],
+  imports: [ClientsModule, ProposalsModule, UsersModule],
   controllers: [ContractsController],
   providers: [ContractsRepository, ContractsService],
 })
@@ -21,6 +22,7 @@ class TestContractsModule {}
 
 export const createContractsTestApp = (db: TestDatabase): Promise<AuthTestApp> =>
   createAuthTestApp(db, {
+    profile: true,
     imports: [
       NumberingModule,
       ActivityModule,

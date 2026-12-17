@@ -97,10 +97,7 @@ const sentRow = () =>
 
 describe("toContractResponse", () => {
   it("maps a fresh draft with ISO dates, the default schedule and its problems", () => {
-    const res = toContractResponse(
-      { contract: contractRow(), signatures: [] },
-      { publicUrl: null },
-    );
+    const res = toContractResponse({ contract: contractRow(), signatures: [], publicUrl: null });
 
     expect(res).toMatchObject({
       id: contractId,
@@ -127,8 +124,8 @@ describe("toContractResponse", () => {
           milestoneSchedule: schedule,
         }),
         signatures: [],
+        publicUrl: null,
       },
-      { publicUrl: null },
     );
 
     expect(res.schedule.milestones).toEqual(schedule);
@@ -137,16 +134,17 @@ describe("toContractResponse", () => {
   });
 
   it("computes problems for drafts only", () => {
-    const res = toContractResponse({ contract: sentRow(), signatures: [] }, { publicUrl: null });
+    const res = toContractResponse({ contract: sentRow(), signatures: [], publicUrl: null });
 
     expect(res.problems).toEqual([]);
   });
 
   it("returns signatures in owner, client order without IP, user agent or consent version", () => {
-    const res = toContractResponse(
-      { contract: sentRow(), signatures: [signatureRow("client"), signatureRow("owner")] },
-      { publicUrl: "https://app.lanx.test/p/contracts/x" },
-    );
+    const res = toContractResponse({
+      contract: sentRow(),
+      signatures: [signatureRow("client"), signatureRow("owner")],
+      publicUrl: "https://app.lanx.test/p/contracts/x",
+    });
 
     expect(res.signatures).toEqual([
       {
@@ -170,7 +168,7 @@ describe("toContractResponse", () => {
   });
 
   it("never returns token, snapshot or owner columns", () => {
-    const res = toContractResponse({ contract: sentRow(), signatures: [] }, { publicUrl: null });
+    const res = toContractResponse({ contract: sentRow(), signatures: [], publicUrl: null });
 
     for (const key of [
       "ownerId",

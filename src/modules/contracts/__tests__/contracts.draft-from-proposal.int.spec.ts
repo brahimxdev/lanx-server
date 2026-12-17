@@ -10,6 +10,7 @@ import { ClientsModule } from "@/modules/clients/clients.module.js";
 import { type ClientRow, clients } from "@/modules/clients/clients.tables.js";
 import { proposalAccepted } from "@/modules/proposals/proposals.events.js";
 import { ProposalsModule } from "@/modules/proposals/proposals.module.js";
+import { UsersModule } from "@/modules/users/users.module.js";
 import { type UserRow, users } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
 import { insertProposal, insertSentProposal } from "../../../../test/factories/proposals.js";
@@ -29,7 +30,7 @@ import { problemsOf } from "../domain/contract-sendability.js";
 import { scopeFromProposal } from "../domain/scope-from-proposal.js";
 
 @Module({
-  imports: [ClientsModule, ProposalsModule],
+  imports: [ClientsModule, ProposalsModule, UsersModule],
   providers: [ContractsRepository, ContractsService, ContractsHandlers],
 })
 class TestContractsWorkerModule {}
