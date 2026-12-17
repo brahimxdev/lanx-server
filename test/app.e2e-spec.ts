@@ -380,3 +380,59 @@ describe("OpenAPI document (e2e)", () => {
     });
   });
 });
+
+describe("Docs origin (e2e)", () => {
+  const docsOrigin = "https://docs.example";
+  let app: INestApplication<App>;
+
+  const preflight = (origin: string) =>
+    request(app.getHttpServer())
+      .options("/api/v1/auth/sign-in")
+      .set("Origin", origin)
+      .set("Access-Control-Request-Method", "POST")
+      .set("Access-Control-Request-Headers", "content-type,authorization");
+
+  beforeAll(async () => {
+    app = await createPrefixedApp((config) => ({ ...config, docsOrigin }));
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it("allows the docs origin without credentials", async () => {
+    const res = await preflight(docsOrigin);
+    expect(res.status).toBe(204);
+    expect(res.headers["access-control-allow-origin"]).toBe(docsOrigin);
+    expect(res.headers["access-control-allow-credentials"]).toBeUndefined();
+    expect(res.headers["access-control-allow-headers"]).toBe(
+      "Authorization,Content-Type,Idempotency-Key,X-Request-Id,X-Requested-With",
+    );
+  });
+
+  it("still sends no CORS headers to another origin", async () => {
+    const res = await preflight("https://evil.example");
+    const corsHeaders = Object.keys(res.headers).filter((name) =>
+      name.startsWith("access-control-"),
+    );
+    expect(corsHeaders).toEqual([]);
+  });
+
+  it("lets the docs origin POST cross-site", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/v1/auth/sign-in")
+      .set("Origin", docsOrigin)
+      .set("Sec-Fetch-Site", "cross-site")
+      .send({});
+    expect(res.status).not.toBe(403);
+  });
+
+  it("still refuses another origin's cross-site POST", async () => {
+    const res = await request(app.getHttpServer())
+      .post("/api/v1/auth/sign-in")
+      .set("Origin", "https://evil.example")
+      .set("Sec-Fetch-Site", "cross-site")
+      .send({});
+    expect(res.status).toBe(403);
+  });
+});

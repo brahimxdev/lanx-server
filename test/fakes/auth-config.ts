@@ -5,6 +5,7 @@ export const TEST_APP_CONFIG = {
   port: 3000,
   frontEndDomain: "http://localhost:3001",
   apiDomain: "http://localhost:3000",
+  docsOrigin: undefined,
   apiVersion: "v1",
   shutdownDrainMs: 0,
   nodeEnv: "test",

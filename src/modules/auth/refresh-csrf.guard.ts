@@ -7,7 +7,7 @@ interface RequestWithHeaders {
   headers: Record<string, string | string[] | undefined>;
 }
 
-// A custom header can't be sent cross-site without a CORS preflight, which only FRONTEND_DOMAIN passes.
+// A custom header can't be sent cross-site without a CORS preflight, which only FRONTEND_DOMAIN passes with credentials.
 @Injectable()
 export class RefreshCsrfGuard implements CanActivate {
   constructor(@Inject(authConfig.KEY) private readonly auth: AuthConfig) {}

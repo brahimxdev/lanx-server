@@ -11,6 +11,10 @@ const appEnvSchema = z.object({
 
   FRONTEND_DOMAIN: z.url({ protocol: /^https?$/ }),
   API_DOMAIN: z.url({ protocol: /^https?$/ }),
+  DOCS_ORIGIN: z.preprocess(
+    (v) => (v === "" ? undefined : v),
+    z.url({ protocol: /^https?$/ }).optional(),
+  ),
 
   API_VERSION: z
     .string()
@@ -29,6 +33,7 @@ export const appConfig = registerAs("app", () => {
     port: env.PORT,
     frontEndDomain: env.FRONTEND_DOMAIN,
     apiDomain: env.API_DOMAIN,
+    docsOrigin: env.DOCS_ORIGIN === undefined ? undefined : new URL(env.DOCS_ORIGIN).origin,
     apiVersion: env.API_VERSION,
     shutdownDrainMs: env.SHUTDOWN_DRAIN_MS,
     nodeEnv: env.NODE_ENV,
