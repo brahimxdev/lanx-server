@@ -47,9 +47,17 @@ import {
   type VoidContractRequest,
   voidContractRequestSchema,
 } from "./contracts.schemas.js";
-import { ContractsService } from "./contracts.service.js";
+import { ContractsService, type SignatureEvidence } from "./contracts.service.js";
 
 const USER_AGENT_MAX_LENGTH = 512;
+
+export const signatureEvidence = (
+  ip: string | undefined,
+  userAgent: string | undefined,
+): SignatureEvidence => ({
+  ip: ip ? normalizeIp(ip) || null : null,
+  userAgent: userAgent ? userAgent.slice(0, USER_AGENT_MAX_LENGTH) : null,
+});
 
 @Controller("contracts")
 @ApiBearerAuth("access-token")
@@ -120,10 +128,12 @@ export class ContractsController {
     @Ip() ip: string | undefined,
     @Headers("user-agent") userAgent: string | undefined,
   ): Promise<ContractResponse> {
-    const detail = await this.contractsService.send(ownerId, contractId, body, {
-      ip: ip ? normalizeIp(ip) || null : null,
-      userAgent: userAgent ? userAgent.slice(0, USER_AGENT_MAX_LENGTH) : null,
-    });
+    const detail = await this.contractsService.send(
+      ownerId,
+      contractId,
+      body,
+      signatureEvidence(ip, userAgent),
+    );
     return toContractResponse(detail);
   }
 

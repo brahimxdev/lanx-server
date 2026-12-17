@@ -1,6 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { toContractDraftPatch, toContractResponse, toScheduleItems } from "../contracts.mapper.js";
+import {
+  buildContractClientSnapshot,
+  buildContractSenderSnapshot,
+} from "../../../../test/factories/contracts.js";
+import {
+  toContractDraftPatch,
+  toContractResponse,
+  toPublicContract,
+  toScheduleItems,
+} from "../contracts.mapper.js";
 import type { ContractRow, ContractSignatureRow } from "../contracts.tables.js";
 
 const createdAt = new Date("2026-12-14T09:00:00.000Z");
@@ -244,5 +253,118 @@ describe("toContractDraftPatch", () => {
         },
       ],
     });
+  });
+});
+
+describe("toPublicContract", () => {
+  const signedAt = new Date("2026-12-16T12:00:00.000Z");
+  const clientSnapshot = buildContractClientSnapshot({ email: "chidi@client.test" });
+  const senderSnapshot = buildContractSenderSnapshot({ email: "ada@studio.test" });
+  const publicRow = (overrides: Partial<ContractRow> = {}) =>
+    contractRow({
+      ...sentRow(),
+      proposalId: randomUUID(),
+      clientSnapshot,
+      senderSnapshot,
+      publicTokenHash: "b".repeat(64),
+      publicTokenCiphertext: "ciphertext",
+      ...overrides,
+    });
+  const signatures = [
+    signatureRow("client", { signedAt }),
+    signatureRow("owner", { signerName: "Ada Obi" }),
+  ];
+
+  it("returns exactly the public keys", () => {
+    const res = toPublicContract(publicRow(), signatures);
+
+    expect(Object.keys(res).sort()).toEqual(
+      [
+        "number",
+        "status",
+        "revision",
+        "title",
+        "scope",
+        "terms",
+        "currency",
+        "taxRateBps",
+        "schedule",
+        "contentHash",
+        "consent",
+        "signatures",
+        "sentAt",
+        "signedAt",
+        "pdfReady",
+        "from",
+        "to",
+      ].sort(),
+    );
+    expect(Object.keys(res.schedule).sort()).toEqual(["billingType", "milestones", "totalAmount"]);
+    expect(res.schedule.milestones.map((m) => Object.keys(m).sort())).toEqual([
+      ["amount", "description", "dueOn", "title"],
+      ["amount", "description", "dueOn", "title"],
+    ]);
+    expect(res.signatures.map((s) => Object.keys(s).sort())).toEqual([
+      ["name", "party", "signedAt"],
+      ["name", "party", "signedAt"],
+    ]);
+    expect(Object.keys(res.from).sort()).toEqual(
+      ["address", "businessName", "email", "legalName", "logoUrl", "taxId"].sort(),
+    );
+    expect(Object.keys(res.to).sort()).toEqual(["address", "displayName", "email", "taxId"]);
+  });
+
+  it("leaks no ids, signer emails, evidence, token data or invoice triggers", () => {
+    const row = publicRow({ voidReason: "secret reason" });
+    const json = JSON.stringify(toPublicContract(row, signatures));
+
+    for (const hidden of [
+      row.id,
+      row.ownerId,
+      row.clientId,
+      row.proposalId ?? "",
+      "203.0.113.7",
+      "Mozilla/5.0",
+      "b".repeat(64),
+      "ciphertext",
+      "secret reason",
+      "invoiceTrigger",
+      "on_due_date",
+      ...signatures.map((s) => s.id),
+    ]) {
+      expect(json).not.toContain(hidden);
+    }
+  });
+
+  it("orders signatures owner first and maps consent, dates and parties", () => {
+    const res = toPublicContract(publicRow({ status: "signed", signedAt }), signatures);
+
+    expect(res).toMatchObject({
+      status: "signed",
+      contentHash: HASH,
+      consent: {
+        version: "2026-12-v1",
+        text: "I agree to sign this contract electronically, and that my typed name is my signature.",
+      },
+      signatures: [
+        { party: "owner", name: "Ada Obi", signedAt: sentAt.toISOString() },
+        { party: "client", name: "Chidi Client", signedAt: signedAt.toISOString() },
+      ],
+      sentAt: sentAt.toISOString(),
+      signedAt: signedAt.toISOString(),
+      from: { email: "ada@studio.test" },
+      to: { email: "chidi@client.test" },
+    });
+  });
+
+  it("sets pdfReady only once the signed PDF is attached", () => {
+    expect(toPublicContract(publicRow(), signatures).pdfReady).toBe(false);
+    expect(
+      toPublicContract(publicRow({ signedPdfFileId: randomUUID() }), signatures).pdfReady,
+    ).toBe(true);
+  });
+
+  it("refuses a row that was never sent", () => {
+    expect(() => toPublicContract(contractRow(), [])).toThrow(/no sent content/);
   });
 });

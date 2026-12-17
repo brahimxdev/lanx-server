@@ -17,14 +17,14 @@ import {
 } from "@/core/http/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { DomainEvents } from "@/core/outbox/index.js";
-import { PublicLinksService } from "@/core/public-links/index.js";
+import { isWellFormedToken, PublicLinksService } from "@/core/public-links/index.js";
 import { Clock } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { toClientSnapshot } from "@/modules/proposals/proposals.mapper.js";
 import { ProposalsService } from "@/modules/proposals/proposals.service.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { ContractsErrors } from "./contracts.errors.js";
-import { contractDrafted, contractSent, contractVoided } from "./contracts.events.js";
+import { contractDrafted, contractSent, contractSigned, contractVoided } from "./contracts.events.js";
 import {
   type ContractDetail,
   type ContractListRow,
@@ -40,10 +40,11 @@ import type {
   ListContractsQuery,
   ScheduleInput,
   SendContractRequest,
+  SignContractRequest,
   UpdateContractRequest,
   VoidContractRequest,
 } from "./contracts.schemas.js";
-import type { ContractRow } from "./contracts.tables.js";
+import type { ContractRow, ContractSignatureRow } from "./contracts.tables.js";
 import { CONSENT_VERSION } from "./domain/consent.js";
 import { contentHashOf } from "./domain/content-hash.js";
 import { problemsOf } from "./domain/contract-sendability.js";
@@ -53,6 +54,11 @@ import { isContractLinkActive } from "./domain/public-link.js";
 export interface SignatureEvidence {
   ip: string | null;
   userAgent: string | null;
+}
+
+export interface PublicContract {
+  contract: ContractRow;
+  signatures: ContractSignatureRow[];
 }
 
 const contractNotFound = () =>
@@ -407,6 +413,99 @@ export class ContractsService {
       });
     }
     return detail;
+  }
+
+  async viewPublic(token: string): Promise<PublicContract> {
+    const found = await this.contractsRepository.findByTokenHash(this.hashOf(token));
+    if (!found) throw contractNotFound();
+    if (!isContractLinkActive(found)) throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+
+    let contract = found;
+    if (found.status === "sent" && found.viewedAt === null) {
+      contract = await this.db.transaction(async (tx) => {
+        const viewed = await this.contractsRepository.markViewed(tx, found.id, this.clock.now());
+        if (!viewed) return found;
+        await this.record(tx, viewed, "contract.viewed", "client");
+        return viewed;
+      });
+    }
+    return this.withPublicSignatures(contract);
+  }
+
+  async signPublic(
+    token: string,
+    body: SignContractRequest,
+    evidence: SignatureEvidence,
+  ): Promise<PublicContract> {
+    const hash = this.hashOf(token);
+    const now = this.clock.now();
+    const { result, signed } = await this.db.transaction(async (tx) => {
+      const updated = await this.contractsRepository.transitionByTokenHash(
+        tx,
+        hash,
+        allowedFrom("sign"),
+        { contentHash: body.contentHash },
+        { status: "signed", signedAt: now },
+      );
+      if (updated) {
+        const { id, ownerId, revision, clientSnapshot } = updated;
+        if (!clientSnapshot) throw new Error(`Contract ${id} has no client snapshot`);
+        await this.contractsRepository.insertSignature(tx, {
+          ownerId,
+          contractId: id,
+          revision,
+          party: "client",
+          signerName: body.name,
+          signerEmail: clientSnapshot.email,
+          signedAt: now,
+          ip: evidence.ip,
+          userAgent: evidence.userAgent,
+          consentVersion: CONSENT_VERSION,
+          contentHash: body.contentHash,
+        });
+        await this.record(tx, updated, "contract.signed", "client");
+        await this.events.add(tx, contractSigned, {
+          key: id,
+          payload: { contractId: id, ownerId, revision },
+        });
+        return { result: await this.withPublicSignatures(updated, tx), signed: true };
+      }
+
+      const current = await this.contractsRepository.findByTokenHash(hash, tx);
+      if (!current) throw contractNotFound();
+      if (current.status === "signed") {
+        return { result: await this.withPublicSignatures(current, tx), signed: false };
+      }
+      if (!isContractLinkActive(current)) {
+        throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+      }
+      throw new AppException(ContractsErrors.CONTRACT_CONTENT_CHANGED);
+    });
+    if (signed) {
+      this.logger.log("Contract signed", {
+        ownerId: result.contract.ownerId,
+        contractId: result.contract.id,
+        revision: result.contract.revision,
+      });
+    }
+    return result;
+  }
+
+  private hashOf(token: string): string {
+    if (!isWellFormedToken(token)) throw contractNotFound();
+    return this.publicLinks.hashToken(token);
+  }
+
+  private async withPublicSignatures(
+    contract: ContractRow,
+    tx: DbExecutor = this.db,
+  ): Promise<PublicContract> {
+    const signatures = await this.contractsRepository.findSignatures(
+      contract.id,
+      contract.revision,
+      tx,
+    );
+    return { contract, signatures };
   }
 
   private async withSignatures(

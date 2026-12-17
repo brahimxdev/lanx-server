@@ -10,12 +10,14 @@ import type {
   ContractListItem,
   ContractResponse,
   ListContractsResponse,
+  PublicContractResponse,
   ScheduleInput,
   ScheduleItem,
   SenderSnapshot,
   UpdateContractRequest,
 } from "./contracts.schemas.js";
 import type { ContractRow, ContractSignatureRow } from "./contracts.tables.js";
+import { CONSENT_TEXT, CONSENT_VERSION } from "./domain/consent.js";
 import { problemsOf } from "./domain/contract-sendability.js";
 import { scopeFromProposal } from "./domain/scope-from-proposal.js";
 import { SIGNER_PARTIES } from "./domain/signature.js";
@@ -27,6 +29,11 @@ export interface ContractDetail {
 }
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
+
+const byParty = (signatures: readonly ContractSignatureRow[]): ContractSignatureRow[] =>
+  [...signatures].sort(
+    (a, b) => SIGNER_PARTIES.indexOf(a.party) - SIGNER_PARTIES.indexOf(b.party),
+  );
 
 const blankToNull = (value: string | null | undefined): string | null =>
   value === undefined || value === "" ? null : value;
@@ -66,9 +73,7 @@ export const toContractResponse = ({
         : [],
     contentHash: contract.contentHash,
     publicUrl,
-    signatures: [...signatures]
-      .sort((a, b) => SIGNER_PARTIES.indexOf(a.party) - SIGNER_PARTIES.indexOf(b.party))
-      .map((signature) => ({
+    signatures: byParty(signatures).map((signature) => ({
         party: signature.party,
         name: signature.signerName,
         email: signature.signerEmail,
@@ -82,6 +87,60 @@ export const toContractResponse = ({
     signedPdfFileId: contract.signedPdfFileId,
     createdAt: contract.createdAt.toISOString(),
     updatedAt: contract.updatedAt.toISOString(),
+  };
+};
+
+export const toPublicContract = (
+  contract: ContractRow,
+  signatures: readonly ContractSignatureRow[],
+): PublicContractResponse => {
+  const { clientSnapshot, senderSnapshot, contentHash } = contract;
+  if (!clientSnapshot || !senderSnapshot || !contentHash) {
+    throw new Error(`Contract ${contract.id} has no sent content`);
+  }
+  return {
+    number: contract.number,
+    status: contract.status,
+    revision: contract.revision,
+    title: contract.title,
+    scope: contract.scope,
+    terms: contract.terms,
+    currency: contract.currency,
+    taxRateBps: contract.taxRateBps,
+    schedule: {
+      billingType: contract.billingType,
+      totalAmount: contract.totalAmount,
+      milestones: contract.milestoneSchedule.map(({ title, description, amount, dueOn }) => ({
+        title,
+        description,
+        amount,
+        dueOn,
+      })),
+    },
+    contentHash,
+    consent: { version: CONSENT_VERSION, text: CONSENT_TEXT },
+    signatures: byParty(signatures).map((signature) => ({
+      party: signature.party,
+      name: signature.signerName,
+      signedAt: signature.signedAt.toISOString(),
+    })),
+    sentAt: iso(contract.sentAt),
+    signedAt: iso(contract.signedAt),
+    pdfReady: contract.signedPdfFileId !== null,
+    from: {
+      businessName: senderSnapshot.businessName,
+      legalName: senderSnapshot.legalName,
+      email: senderSnapshot.email,
+      taxId: senderSnapshot.taxId,
+      address: senderSnapshot.address,
+      logoUrl: senderSnapshot.logoUrl,
+    },
+    to: {
+      displayName: clientSnapshot.displayName,
+      email: clientSnapshot.email,
+      address: clientSnapshot.address,
+      taxId: clientSnapshot.taxId,
+    },
   };
 };
 

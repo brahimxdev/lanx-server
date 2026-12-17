@@ -212,4 +212,62 @@ export class ContractsRepository {
     const [row] = await tx.select().from(contracts).where(eq(contracts.id, id)).limit(1);
     return row ?? null;
   }
+
+  // system
+  async findSignatures(
+    contractId: string,
+    revision: number,
+    tx: DbExecutor = this.db,
+  ): Promise<ContractSignatureRow[]> {
+    return tx
+      .select()
+      .from(contractSignatures)
+      .where(
+        and(eq(contractSignatures.contractId, contractId), eq(contractSignatures.revision, revision)),
+      )
+      .orderBy(asc(contractSignatures.signedAt), asc(contractSignatures.id));
+  }
+
+  // system: scoped by the token, not an owner
+  async findByTokenHash(hash: string, tx: DbExecutor = this.db): Promise<ContractRow | null> {
+    const [row] = await tx
+      .select()
+      .from(contracts)
+      .where(eq(contracts.publicTokenHash, hash))
+      .limit(1);
+    return row ?? null;
+  }
+
+  // system: scoped by the token, not an owner
+  async transitionByTokenHash(
+    tx: DbExecutor,
+    hash: string,
+    from: readonly ContractStatus[],
+    { contentHash }: { contentHash: string },
+    patch: ContractTransitionPatch,
+  ): Promise<ContractRow | null> {
+    const [row] = await tx
+      .update(contracts)
+      .set(patch)
+      .where(
+        and(
+          eq(contracts.publicTokenHash, hash),
+          inArray(contracts.status, [...from]),
+          isNull(contracts.publicTokenRevokedAt),
+          eq(contracts.contentHash, contentHash),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  }
+
+  // system
+  async markViewed(tx: DbExecutor, id: string, viewedAt: Date): Promise<ContractRow | null> {
+    const [row] = await tx
+      .update(contracts)
+      .set({ viewedAt })
+      .where(and(eq(contracts.id, id), eq(contracts.status, "sent"), isNull(contracts.viewedAt)))
+      .returning();
+    return row ?? null;
+  }
 }

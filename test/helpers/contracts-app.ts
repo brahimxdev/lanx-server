@@ -5,6 +5,7 @@ import { NumberingModule } from "@/core/numbering/index.js";
 import { OutboxCoreModule } from "@/core/outbox/index.js";
 import { ClientsModule } from "@/modules/clients/clients.module.js";
 import { ContractsController } from "@/modules/contracts/contracts.controller.js";
+import { PublicContractsController } from "@/modules/contracts/contracts.public.controller.js";
 import { ContractsRepository } from "@/modules/contracts/contracts.repository.js";
 import { ContractsService } from "@/modules/contracts/contracts.service.js";
 import { ProposalsModule } from "@/modules/proposals/proposals.module.js";
@@ -15,7 +16,7 @@ import { type AuthTestApp, createAuthTestApp } from "./auth-app.js";
 // ContractsModule also imports FilesModule, which needs storage disks the HTTP test app doesn't have.
 @Module({
   imports: [ClientsModule, ProposalsModule, UsersModule],
-  controllers: [ContractsController],
+  controllers: [ContractsController, PublicContractsController],
   providers: [ContractsRepository, ContractsService],
 })
 class TestContractsModule {}

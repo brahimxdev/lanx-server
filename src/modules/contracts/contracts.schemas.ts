@@ -112,6 +112,11 @@ export const signatureInput = z.strictObject({
 export const sendContractRequestSchema = signatureInput;
 export type SendContractRequest = z.infer<typeof sendContractRequestSchema>;
 
+export const signContractRequestSchema = signatureInput.extend({
+  contentHash: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type SignContractRequest = z.infer<typeof signContractRequestSchema>;
+
 export const voidContractRequestSchema = z.strictObject({
   reason: z.string().trim().max(1000).nullable().optional(),
 });
@@ -205,3 +210,54 @@ export const activityItemSchema = z.object({
 
 export const activityListResponseSchema = listResponseSchema(activityItemSchema);
 export type ActivityListResponse = z.infer<typeof activityListResponseSchema>;
+
+// Public: no ids, signer emails, evidence, void reason, token data or invoice triggers.
+export const publicContractResponseSchema = z.object({
+  number: z.string(),
+  status: z.enum(CONTRACT_STATUSES),
+  revision: z.number().int(),
+  title: z.string(),
+  scope: z.string().nullable(),
+  terms: z.string().nullable(),
+  currency: z.string().length(3),
+  taxRateBps: z.number().int(),
+  schedule: z.object({
+    billingType: z.enum(BILLING_TYPES),
+    totalAmount: z.number().int(),
+    milestones: z.array(
+      z.object({
+        title: z.string(),
+        description: z.string().nullable(),
+        amount: z.number().int(),
+        dueOn: z.iso.date().nullable(),
+      }),
+    ),
+  }),
+  contentHash: z.string(),
+  consent: z.object({ version: z.string(), text: z.string() }),
+  signatures: z.array(
+    z.object({
+      party: z.enum(SIGNER_PARTIES),
+      name: z.string(),
+      signedAt: z.iso.datetime(),
+    }),
+  ),
+  sentAt: z.iso.datetime().nullable(),
+  signedAt: z.iso.datetime().nullable(),
+  pdfReady: z.boolean(),
+  from: z.object({
+    businessName: z.string(),
+    legalName: z.string().nullable(),
+    email: z.string(),
+    taxId: z.string().nullable(),
+    address: snapshotAddressSchema,
+    logoUrl: z.string().nullable(),
+  }),
+  to: z.object({
+    displayName: z.string(),
+    email: z.string(),
+    address: snapshotAddressSchema,
+    taxId: z.string().nullable(),
+  }),
+});
+export type PublicContractResponse = z.infer<typeof publicContractResponseSchema>;
