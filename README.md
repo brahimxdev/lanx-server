@@ -240,7 +240,7 @@ Pass the commit so telemetry in NestJS Observe is tagged with the release:
 docker build --build-arg GIT_SHA="$(git rev-parse HEAD)" -t lanx-server .
 ```
 
-For a self-managed setup, [`docker-compose.prod.yml`](docker-compose.prod.yml) runs `app` and `worker` from that image with `.env.production`, against external Postgres, Redis, storage and email. Production runs on Railway as separate API and worker services with Postgres and two Redis instances. See the [Railway runbook](docs/runbooks/deploy-railway.md) and [12 — Infrastructure](docs/foundation/12-infrastructure.md).
+For a self-managed setup, [`docker-compose.prod.yml`](docker-compose.prod.yml) runs `app` and `worker` from that image with `.env.production`, against external Postgres, Redis, storage and email. Production runs on Railway as separate API and worker services with Postgres and two Redis instances.
 
 ## Security and operations
 
