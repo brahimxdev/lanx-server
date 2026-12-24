@@ -28,8 +28,20 @@ variables:
     value: ""
   - name: proposalActivityNextCursor
     value: ""
+  - name: contractId
+    value: ""
+  - name: contractToken
+    value: ""
+  - name: contractContentHash
+    value: ""
+  - name: contractsNextCursor
+    value: ""
+  - name: contractActivityNextCursor
+    value: ""
   - name: accessToken
-    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwczovL2FwaS5sYW54LmJyYWhpbXguZGV2IiwiYXVkIjoibGFueC1hcGkiLCJqdGkiOiJTQjdtdE9Dd0RvWEFjMGxjZkdqUXZnIiwiYW1yIjpbInB3ZCJdLCJzdWIiOiIwMWEyNzZlYS05NDlkLTcxYzEtODc4Yi1lODViOGNmMjk3ODUiLCJpYXQiOjE3OTc0NTk3MzMsImV4cCI6MTc5NzQ2MDYzM30.LzL2SAuT57gzmuo0ARYCG2MHVwkrfnHyiHReT5v2fHk
+    value: ""
+  - name: sessionId
+    value: ""
   - name: authFirstName
     value: John
   - name: authLastName
@@ -37,14 +49,18 @@ variables:
   - name: authEmail
     value: ibrahim.elitecareerdeck@gmail.com
   - name: authPassword
-    value: IBRahim123!!!
+    value: ""
   - name: newPassword
     value: ""
   - name: authTimezone
     value: Africa/Lagos
   - name: emailVerificationToken
     value: ""
+  - name: emailVerificationCode
+    value: ""
   - name: passwordResetToken
+    value: ""
+  - name: passwordResetCode
     value: ""
   - name: oidcProvider
     value: google
