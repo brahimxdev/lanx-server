@@ -75,7 +75,7 @@ export class AuthService {
       ...(timezone && { timezone }),
     });
 
-    // After commit. A jobs Redis outage loses the mail but not the account (TRD §9 row 23).
+    // After commit. A jobs Redis outage loses the mail but not the account
     try {
       if (created) {
         await this.mail.sendWelcome({ userId: user.id, to: user.email, name: user.firstName });
