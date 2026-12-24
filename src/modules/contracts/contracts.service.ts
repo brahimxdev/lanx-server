@@ -33,11 +33,13 @@ import {
   type ContractDetail,
   type ContractListRow,
   fromAccepted,
+  type SignedContract,
   toContractDraftPatch,
   toContractSenderSnapshot,
   toScheduleColumns,
+  toSignedContract,
 } from "./contracts.mapper.js";
-import { ContractsRepository } from "./contracts.repository.js";
+import { ContractsRepository, type ListSignedOptions } from "./contracts.repository.js";
 import type {
   ActivityQuery,
   CreateContractRequest,
@@ -495,6 +497,28 @@ export class ContractsService {
     return this.filesService.createDownloadUrl(contract.ownerId, contract.signedPdfFileId, {
       disposition: "attachment",
     });
+  }
+
+  async getSignedSnapshot(
+    ownerId: string,
+    id: string,
+    tx: DbExecutor = this.db,
+  ): Promise<SignedContract> {
+    const contract = await this.contractsRepository.findByIdForOwner(ownerId, id, tx);
+    if (!contract) throw contractNotFound();
+    if (contract.status !== "signed") {
+      throw new AppException(ContractsErrors.CONTRACT_INVALID_STATE, {
+        detail: "The contract hasn't been signed.",
+      });
+    }
+    return toSignedContract(contract);
+  }
+
+  // system
+  async listSignedForSystem(
+    options: ListSignedOptions,
+  ): Promise<Pick<ContractRow, "id" | "ownerId">[]> {
+    return this.contractsRepository.listSigned(options);
   }
 
   private hashOf(token: string): string {
