@@ -8,3 +8,4 @@ export * from "@/core/numbering/numbering.tables.js";
 export * from "@/core/activity/activity.tables.js";
 export * from "@/modules/proposals/proposals.tables.js";
 export * from "@/modules/contracts/contracts.tables.js";
+export * from "@/modules/projects/projects.tables.js";
