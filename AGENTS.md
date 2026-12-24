@@ -25,7 +25,7 @@ Nest's packages are ESM only, and this project is ESM too: relative imports end 
 
 ## Code comments
 
-None by default. Add a comment only for a non-obvious *why* (a constraint, a workaround, a trap) that the code can't express, and keep it to one short line. Never restate a name, type, route, test title or what the next line does. Before finishing, check `git diff -U0 | grep -E '^\+\s*(//|/\*|\*)'` and delete any added comment that fails this. Full rule: `docs/foundation/04-code-conventions.md` (Code style).
+None by default. Add a comment only for a non-obvious *why* (a constraint, a workaround, a trap) that the code can't express, and keep it to one short line. Never restate a name, type, route, test title or what the next line does. Before finishing, check `git diff -U0 | grep -E '^\+\s*(//|/\*|\*)'` and delete any added comment that fails this.
 
 ## Production data: NestJS Observe
 
