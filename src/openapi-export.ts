@@ -7,7 +7,7 @@ import { AppModule } from "./app.module.js";
 import { HEALTH_ROUTES } from "./core/health/index.js";
 import { buildOpenApiDocument } from "./core/http/index.js";
 
-async function exportOpenApi(outFile: string) {
+const exportOpenApi = async (outFile: string) => {
   const app = await NestFactory.create(AppModule, new NodeAdapter(), {
     logger: ["error", "warn"],
   });
@@ -18,7 +18,7 @@ async function exportOpenApi(outFile: string) {
   await mkdir(dirname(outFile), { recursive: true });
   await writeFile(outFile, `${JSON.stringify(document, null, 2)}\n`);
   await app.close();
-}
+};
 
 const outFile = process.argv[2];
 if (!outFile) {

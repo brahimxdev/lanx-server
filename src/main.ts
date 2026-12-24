@@ -7,7 +7,7 @@ import { HEALTH_ROUTES } from "./core/health/index.js";
 import { nestOptions } from "./core/observability/observe.js";
 import { configureHttp, TRUSTED_PROXIES } from "./core/http/index.js";
 
-async function bootstrap() {
+const bootstrap = async () => {
   const app = await NestFactory.create<NestNodeApplication>(
     AppModule,
     new NodeAdapter({ querystringParser: (str) => qs.parse(str), trustProxy: TRUSTED_PROXIES }),
@@ -24,5 +24,5 @@ async function bootstrap() {
   app.enableShutdownHooks(["SIGTERM", "SIGINT"], { useProcessExit: true });
 
   await app.listen(config.port);
-}
+};
 await bootstrap();

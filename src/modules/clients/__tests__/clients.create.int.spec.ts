@@ -333,6 +333,7 @@ describe("Create and get clients", () => {
   describe("OpenAPI", () => {
     it("documents the three routes with request and response schemas", () => {
       // As `/docs-json` serves it: plain JSON, read without the OpenAPI types.
+      // oxlint-disable-next-line typescript/no-explicit-any
       const document: any = JSON.parse(
         JSON.stringify(SwaggerModule.createDocument(app, new DocumentBuilder().build())),
       );
