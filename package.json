@@ -32,6 +32,9 @@
     "test:int": "vitest run --config ./vitest.config.int.ts",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "openapi:export": "nest build && node dist/openapi-export.js",
+    "check:env": "tsx scripts/ci/check-env-example.ts",
+    "check:bruno": "tsx scripts/ci/check-bruno.ts",
+    "check:pr": "tsx scripts/ci/check-pr.ts",
     "smoke:storage": "tsx --env-file=.env scripts/smoke/presigned-put.ts"
   },
   "dependencies": {
@@ -91,6 +94,7 @@
     "tsx": "^4.23.15",
     "typescript": "^6.0.2",
     "vite": "^8.0.0",
-    "vitest": "^4.1.2"
+    "vitest": "^4.1.2",
+    "yaml": "^2.9.1"
   }
 }
