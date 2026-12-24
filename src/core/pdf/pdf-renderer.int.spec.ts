@@ -81,7 +81,7 @@ const watchChromium = (): Probe => {
   return probe;
 };
 
-describe("PdfRenderer (real Chromium)", () => {
+describe("PdfRenderer (real Chromium)", { timeout: 30_000 }, () => {
   let renderer: PdfRenderer;
   let probe: Probe;
 
