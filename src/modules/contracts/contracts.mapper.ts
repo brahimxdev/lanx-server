@@ -1,7 +1,8 @@
 import type { ActivityEventRow } from "@/core/activity/index.js";
-import type { MilestoneInput } from "@/core/billing/index.js";
+import type { BillingType, InvoiceTrigger, MilestoneInput } from "@/core/billing/index.js";
 import type { Page } from "@/core/http/index.js";
 import { sumMinor } from "@/core/money/index.js";
+import type { CurrencyCode } from "@/core/reference/index.js";
 import type { AcceptedProposal } from "@/modules/proposals/proposals.mapper.js";
 import type { SignedDownload } from "@/modules/files/files.service.js";
 import type { DownloadUrlResponse } from "@/modules/files/files.schemas.js";
@@ -28,6 +29,29 @@ export interface ContractDetail {
   contract: ContractRow;
   signatures: ContractSignatureRow[];
   publicUrl: string | null;
+}
+
+export interface SignedContract {
+  id: string;
+  number: string;
+  ownerId: string;
+  clientId: string;
+  proposalId: string | null;
+  title: string;
+  currency: CurrencyCode;
+  taxRateBps: number;
+  billingType: BillingType;
+  totalAmount: number;
+  milestones: {
+    position: number;
+    title: string;
+    description: string | null;
+    amount: number;
+    dueOn: string | null;
+    invoiceTrigger: InvoiceTrigger;
+  }[];
+  revision: number;
+  signedAt: Date;
 }
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
@@ -227,6 +251,36 @@ export const fromAccepted = (proposal: AcceptedProposal, number: string): NewCon
     }),
   ),
 });
+
+export const toSignedContract = (contract: ContractRow): SignedContract => {
+  const { signedAt } = contract;
+  if (!signedAt) throw new Error(`Contract ${contract.id} has no signature date`);
+  return {
+    id: contract.id,
+    number: contract.number,
+    ownerId: contract.ownerId,
+    clientId: contract.clientId,
+    proposalId: contract.proposalId,
+    title: contract.title,
+    // Validated as a CurrencyCode by the write schemas.
+    currency: contract.currency as CurrencyCode,
+    taxRateBps: contract.taxRateBps,
+    billingType: contract.billingType,
+    totalAmount: contract.totalAmount,
+    milestones: contract.milestoneSchedule
+      .map(({ position, title, description, amount, dueOn, invoiceTrigger }) => ({
+        position,
+        title,
+        description,
+        amount,
+        dueOn,
+        invoiceTrigger,
+      }))
+      .sort((a, b) => a.position - b.position),
+    revision: contract.revision,
+    signedAt,
+  };
+};
 
 export const toContractDraftPatch = (body: UpdateContractRequest): ContractDraftPatch => ({
   ...(body.clientId !== undefined && { clientId: body.clientId }),

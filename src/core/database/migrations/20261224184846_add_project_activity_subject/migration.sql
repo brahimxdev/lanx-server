@@ -1,0 +1,1 @@
+ALTER TYPE "activity_subject_type" ADD VALUE 'project';

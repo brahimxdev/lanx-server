@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "27625e58-4cc2-43c2-9a2f-05e744d61992",
+  "prevIds": [
+    "ef8d885f-da76-4d63-beed-50604e68e208"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "activity_subject_type"
+      ],
+      "writes": [
+        "s|enum|public.activity_subject_type"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"activity_subject_type\"]",
+      "set": {
+        "values": [
+          "proposal",
+          "contract",
+          "project"
+        ]
+      }
+    }
+  ]
+}

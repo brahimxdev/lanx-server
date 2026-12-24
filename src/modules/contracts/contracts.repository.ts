@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
 import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
@@ -47,6 +47,12 @@ export interface ListContractsOptions {
   sort: ContractSort;
   limit: number;
   after?: KeysetCursor | undefined;
+}
+
+export interface ListSignedOptions {
+  signedBefore: Date;
+  afterId?: string | undefined;
+  limit: number;
 }
 
 const KEYSET_COLUMNS = { id: contracts.id };
@@ -301,6 +307,25 @@ export class ContractsRepository {
         ),
       )
       .orderBy(asc(contracts.signedAt))
+      .limit(limit);
+  }
+
+  // system
+  async listSigned(
+    { signedBefore, afterId, limit }: ListSignedOptions,
+    tx: DbExecutor = this.db,
+  ): Promise<Pick<ContractRow, "id" | "ownerId">[]> {
+    return tx
+      .select({ id: contracts.id, ownerId: contracts.ownerId })
+      .from(contracts)
+      .where(
+        and(
+          eq(contracts.status, "signed"),
+          lt(contracts.signedAt, signedBefore),
+          afterId === undefined ? undefined : gt(contracts.id, afterId),
+        ),
+      )
+      .orderBy(asc(contracts.id))
       .limit(limit);
   }
 
