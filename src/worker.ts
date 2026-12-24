@@ -28,11 +28,11 @@ process.on("uncaughtException", (err) => {
   process.exit(1);
 });
 
-async function bootstrap() {
+const bootstrap = async () => {
   const app = await NestFactory.createApplicationContext(WorkerModule, nestOptions());
 
   app.enableShutdownHooks();
 
   logger.log("Worker started, waiting for jobs");
-}
+};
 await bootstrap();
