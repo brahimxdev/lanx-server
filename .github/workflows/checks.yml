@@ -1,0 +1,155 @@
+name: Checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: Lint, types and files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: npm run lint
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: npm run typecheck
+      - name: Migrations are consistent
+        if: ${{ !cancelled() }}
+        run: npm run db:check
+      - name: Every env variable is in .env.example
+        if: ${{ !cancelled() }}
+        run: npm run check:env
+      - name: Bruno collection is consistent
+        if: ${{ !cancelled() }}
+        run: npm run check:bruno
+      - name: No private files are tracked
+        if: ${{ !cancelled() }}
+        run: |
+          tracked=$(git ls-files docs .claude .env '.env.*' ':!.env.example')
+          if [ -n "$tracked" ]; then
+            echo "These must not be committed:"
+            echo "$tracked"
+            exit 1
+          fi
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  integration:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PDF_CHROMIUM_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:int
+
+  e2e:
+    name: E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.4-alpine
+        env:
+          POSTGRES_USER: lanx
+          POSTGRES_PASSWORD: lanx
+          POSTGRES_DB: lanx
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lanx"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:8.8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      FRONTEND_DOMAIN: https://app.example.com
+      API_DOMAIN: https://api.example.com
+      DB_URL: postgres://lanx:lanx@localhost:5432/lanx
+      REDIS_URL: redis://localhost:6379
+      JOBS_REDIS_URL: redis://localhost:6379
+      JWT_SECRET: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      AUTH_CODE_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      PUBLIC_LINK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      MAIL_TRANSPORT: log
+      EMAIL_FROM: ci@example.com
+      STORAGE_ACCESS_KEY_ID: placeholder
+      STORAGE_SECRET_ACCESS_KEY: placeholder
+      STORAGE_PRIVATE_BUCKET: placeholder-private
+      STORAGE_PUBLIC_BUCKET: placeholder-public
+      STORAGE_PUBLIC_BASE_URL: https://files.example.com
+      OBSERVE_ENABLED: "false"
+      E2E_SKIP_STORAGE: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      # files.e2e-spec.ts needs real R2 buckets.
+      - run: npm run test:e2e -- --exclude test/e2e/files.e2e-spec.ts
+
+  secrets:
+    name: Secret scan
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+      - name: Scan this PR's commits
+        run: '"$RUNNER_TEMP/gitleaks" git . --redact --verbose --no-banner --log-opts="$BASE_SHA..$HEAD_SHA"'
