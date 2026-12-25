@@ -1,4 +1,4 @@
-export const ACTIVITY_SUBJECT_TYPES = ["proposal", "contract", "project"] as const;
+export const ACTIVITY_SUBJECT_TYPES = ["proposal", "contract", "project", "invoice"] as const;
 export type ActivitySubjectType = (typeof ACTIVITY_SUBJECT_TYPES)[number];
 
 export const ACTIVITY_ACTORS = ["owner", "client", "system"] as const;

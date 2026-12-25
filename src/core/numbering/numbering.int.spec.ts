@@ -6,6 +6,7 @@ import {
   type TestDatabase,
   truncateAllTables,
 } from "../../../test/setup/database.js";
+import type { DocumentKind } from "./document-number.js";
 import { DocumentNumbers } from "./numbering.service.js";
 
 class Rollback extends Error {}
@@ -45,6 +46,19 @@ describe("DocumentNumbers", () => {
     expect(await nextContract()).toBe("CON-0001");
     expect(await next(owner.id)).toBe("PRO-0002");
     expect(await nextContract()).toBe("CON-0002");
+  });
+
+  it("numbers invoices independently of the other kinds", async () => {
+    const owner = await insertUser(db);
+    const nextOf = (kind: DocumentKind) => db.transaction((tx) => numbers.next(tx, owner.id, kind));
+    await nextOf("proposal");
+    await nextOf("proposal");
+    await nextOf("contract");
+
+    expect(await nextOf("invoice")).toBe("INV-0001");
+    expect(await nextOf("invoice")).toBe("INV-0002");
+    expect(await nextOf("proposal")).toBe("PRO-0003");
+    expect(await nextOf("contract")).toBe("CON-0002");
   });
 
   it("gives 20 concurrent transactions 20 distinct numbers, 1 to 20", async () => {
