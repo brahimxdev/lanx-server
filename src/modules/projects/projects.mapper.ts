@@ -1,7 +1,11 @@
-import type { MilestoneInput } from "@/core/billing/index.js";
 import { sumMinor } from "@/core/money/index.js";
-import type { NewMilestone } from "./projects.repository.js";
-import type { MilestoneResponse, ProjectProgress, ProjectResponse } from "./projects.schemas.js";
+import type { ProjectPatch } from "./projects.repository.js";
+import type {
+  MilestoneResponse,
+  ProjectProgress,
+  ProjectResponse,
+  UpdateProjectRequest,
+} from "./projects.schemas.js";
 import type { MilestoneRow, ProjectRow } from "./projects.tables.js";
 
 export interface ProjectDetail {
@@ -9,19 +13,19 @@ export interface ProjectDetail {
   milestones: MilestoneRow[];
 }
 
-export type MilestoneItem = Omit<NewMilestone, "ownerId" | "projectId">;
-
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
-export const toMilestoneItems = (milestones: readonly MilestoneInput[]): MilestoneItem[] =>
-  milestones.map((milestone, position) => ({
-    position,
-    title: milestone.title,
-    description: milestone.description || null,
-    amount: milestone.amount,
-    dueOn: milestone.dueOn ?? null,
-    invoiceTrigger: milestone.invoiceTrigger,
-  }));
+export const toProjectPatch = (body: UpdateProjectRequest): ProjectPatch => ({
+  ...(body.clientId !== undefined && { clientId: body.clientId }),
+  ...(body.title !== undefined && { title: body.title }),
+  ...(body.description !== undefined && { description: body.description || null }),
+  ...(body.currency !== undefined && { currency: body.currency }),
+  ...(body.taxRateBps !== undefined && { taxRateBps: body.taxRateBps }),
+  ...(body.schedule !== undefined && {
+    billingType: body.schedule.billingType,
+    totalAmount: body.schedule.totalAmount,
+  }),
+});
 
 export const progressOf = (
   milestones: readonly Pick<MilestoneRow, "status" | "amount">[],

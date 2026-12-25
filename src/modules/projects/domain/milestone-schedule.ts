@@ -1,5 +1,6 @@
-import type { BillingType } from "@/core/billing/index.js";
+import type { BillingType, MilestoneInput } from "@/core/billing/index.js";
 import { sumMinor } from "@/core/money/index.js";
+import type { MilestoneRow } from "../projects.tables.js";
 
 export const PROJECT_SCHEDULE_PROBLEMS = [
   "zero_total",
@@ -14,6 +15,21 @@ export interface ScheduleInput {
   totalAmount: number;
   milestones: readonly { amount: number }[];
 }
+
+export type MilestoneItem = Pick<
+  MilestoneRow,
+  "position" | "title" | "description" | "amount" | "dueOn" | "invoiceTrigger"
+>;
+
+export const toMilestoneItems = (milestones: readonly MilestoneInput[]): MilestoneItem[] =>
+  milestones.map((milestone, position) => ({
+    position,
+    title: milestone.title,
+    description: milestone.description || null,
+    amount: milestone.amount,
+    dueOn: milestone.dueOn ?? null,
+    invoiceTrigger: milestone.invoiceTrigger,
+  }));
 
 export const problemsOf = ({
   billingType,
