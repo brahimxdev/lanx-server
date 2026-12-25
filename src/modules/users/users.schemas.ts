@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { countryCode, professionCode, uuid } from "@/core/http/index.js";
+import { MAX_PAYMENT_TERMS_DAYS } from "./domain/payment-terms.js";
 import { isSupportedTimezone } from "./domain/timezones.js";
 
 export const timezone = z.string().max(64).refine(isSupportedTimezone, "Unknown timezone");
@@ -52,6 +53,7 @@ export const updateBusinessProfileRequestSchema = z.strictObject({
     .optional(),
   profession: professionCode.nullable().optional(),
   professionOther: optionalText(100),
+  paymentTermsDays: z.int().min(0).max(MAX_PAYMENT_TERMS_DAYS).optional(),
   logoFileId: uuid.nullable().optional(),
 });
 export type UpdateBusinessProfileRequest = z.infer<typeof updateBusinessProfileRequestSchema>;
@@ -73,6 +75,7 @@ export const businessProfileResponseSchema = z.object({
   profession: z.string().nullable(),
   professionOther: z.string().nullable(),
   professionLabel: z.string().nullable(),
+  paymentTermsDays: z.int(),
   logoUrl: z.url().nullable(),
   logoFileId: z.uuid().nullable(),
   updatedAt: z.iso.datetime().nullable(),

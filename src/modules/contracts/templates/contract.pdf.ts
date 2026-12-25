@@ -1,7 +1,7 @@
+import { formatDateOn, formatInstantIn } from "@/core/mail/index.js";
 import { applyRateBps, formatMoney } from "@/core/money/index.js";
 import { html, type SafeHtml } from "@/core/pdf/index.js";
 import type { CurrencyCode } from "@/core/reference/index.js";
-import { formatDateOn, formatInstantIn } from "@/modules/proposals/domain/mail-format.js";
 import type { ClientSnapshot, ScheduleItem, SenderSnapshot } from "../contracts.schemas.js";
 import type { SignerParty } from "../domain/signature.js";
 

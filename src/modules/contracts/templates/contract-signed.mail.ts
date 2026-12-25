@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { html, type Mailable, type MailContent } from "@nestjs/mail";
-import { formatInstantIn } from "@/modules/proposals/domain/mail-format.js";
+import { formatInstantIn } from "@/core/mail/index.js";
 
 export interface ContractSignedMailData {
   recipient: "owner" | "client";

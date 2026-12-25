@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDateOn, formatInstantIn, fromNameFor } from "../domain/mail-format.js";
+import { formatDateOn, formatInstantIn, fromNameFor } from "./mail-format.js";
 
 describe("formatDateOn", () => {
   it("formats a date-only value without shifting the day", () => {

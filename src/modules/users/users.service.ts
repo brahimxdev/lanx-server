@@ -6,6 +6,7 @@ import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { OTHER_PROFESSION, professionLabel } from "@/core/reference/index.js";
 import { FilesService } from "@/modules/files/files.service.js";
 import { isEmailVerified } from "./domain/email-verification.js";
+import { DEFAULT_PAYMENT_TERMS_DAYS } from "./domain/payment-terms.js";
 import { fullName } from "./domain/person-name.js";
 import type { AuthProvider } from "./domain/identity.js";
 import { toBusinessProfilePatch } from "./users.mapper.js";
@@ -262,6 +263,11 @@ export class UsersService {
 
   async getTimezone(ownerId: string): Promise<string> {
     return (await this.getById(ownerId)).timezone;
+  }
+
+  async getPaymentTermsDays(ownerId: string, tx?: DbExecutor): Promise<number> {
+    const profile = await this.usersRepository.findBusinessProfile(ownerId, tx);
+    return profile?.paymentTermsDays ?? DEFAULT_PAYMENT_TERMS_DAYS;
   }
 
   // Postgres checks the upsert's INSERT row (no profession) first, so add the stored "other" when only professionOther is sent.

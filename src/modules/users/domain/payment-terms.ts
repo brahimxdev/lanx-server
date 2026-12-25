@@ -1,0 +1,2 @@
+export const DEFAULT_PAYMENT_TERMS_DAYS = 14;
+export const MAX_PAYMENT_TERMS_DAYS = 365;

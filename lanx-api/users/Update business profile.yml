@@ -22,7 +22,8 @@ http:
         "phone": "+234 800 000 0000",
         "website": "https://example.com",
         "profession": "backend_developer",
-        "professionOther": null
+        "professionOther": null,
+        "paymentTermsDays": 14
       }
   auth: inherit
 
@@ -62,6 +63,8 @@ docs: |-
 
   `profession` is a code from **reference / List professions**. For a profession that isn't listed, send `"profession": "other"` with your own words in `professionOther`; `professionLabel` in the response is what documents print. Choosing another profession clears `professionOther`.
 
+  `paymentTermsDays` is the default number of days before an invoice is due: a whole number from 0 to 365, 14 until you set it. It can't be `null`.
+
   To change the logo, use **Set logo**.
 
-  Errors: `422 VALIDATION_FAILED` (lowercase or unassigned country, unknown profession, `professionOther` without `profession: "other"`, bad URL, too long, unknown field).
+  Errors: `422 VALIDATION_FAILED` (lowercase or unassigned country, unknown profession, `professionOther` without `profession: "other"`, `paymentTermsDays` out of range or `null`, bad URL, too long, unknown field).
