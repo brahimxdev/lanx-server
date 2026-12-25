@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import { Idempotent } from "@nestjs/idempotency";
 import {
@@ -17,10 +18,22 @@ import {
   ApiOkResponse,
 } from "@nestjs/swagger";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
-import { toProjectResponse } from "./projects.mapper.js";
 import {
+  toActivityListResponse,
+  toProjectListResponse,
+  toProjectResponse,
+} from "./projects.mapper.js";
+import {
+  type ActivityListResponse,
+  type ActivityQuery,
+  activityListResponseSchema,
+  activityQuerySchema,
   type CreateProjectRequest,
   createProjectRequestSchema,
+  type ListProjectsQuery,
+  type ListProjectsResponse,
+  listProjectsQuerySchema,
+  listProjectsResponseSchema,
   type ProjectResponse,
   projectResponseSchema,
   type UpdateProjectRequest,
@@ -44,6 +57,16 @@ export class ProjectsController {
     return toProjectResponse(detail);
   }
 
+  @Get()
+  @ApiOkResponse({ standardSchema: listProjectsResponseSchema })
+  async listProjects(
+    @CurrentOwner() ownerId: string,
+    @Query({ schema: listProjectsQuerySchema }) query: ListProjectsQuery,
+  ): Promise<ListProjectsResponse> {
+    const page = await this.projectsService.list(ownerId, query);
+    return toProjectListResponse(page);
+  }
+
   @Get(":id")
   @ApiOkResponse({ standardSchema: projectResponseSchema })
   async getProject(
@@ -52,6 +75,17 @@ export class ProjectsController {
   ): Promise<ProjectResponse> {
     const detail = await this.projectsService.get(ownerId, projectId);
     return toProjectResponse(detail);
+  }
+
+  @Get(":id/activity")
+  @ApiOkResponse({ standardSchema: activityListResponseSchema })
+  async listProjectActivity(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) projectId: string,
+    @Query({ schema: activityQuerySchema }) query: ActivityQuery,
+  ): Promise<ActivityListResponse> {
+    const page = await this.projectsService.activity(ownerId, projectId, query);
+    return toActivityListResponse(page);
   }
 
   @Patch(":id")
