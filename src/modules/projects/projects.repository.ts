@@ -5,6 +5,7 @@ import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
 import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
 import type { MilestoneItem } from "./domain/milestone-schedule.js";
+import type { MilestoneStatus } from "./domain/milestone-status.js";
 import type { ProjectStatus } from "./domain/project-status.js";
 import type { ProjectProgress, ProjectSort } from "./projects.schemas.js";
 import {
@@ -51,6 +52,11 @@ export type ProjectPatch = Partial<
 export type ProjectTransitionPatch = { status: ProjectStatus } & Partial<
   Pick<NewProjectRow, "completedAt" | "archivedAt">
 >;
+
+export interface MilestoneTransitionPatch {
+  status: MilestoneStatus;
+  completedAt: Date | null;
+}
 
 export interface ListProjectsOptions {
   status?: ProjectStatus | undefined;
@@ -130,6 +136,19 @@ export class ProjectsRepository {
       .from(milestones)
       .where(and(eq(milestones.projectId, projectId), eq(milestones.ownerId, ownerId)))
       .orderBy(asc(milestones.position));
+  }
+
+  async findMilestoneByIdForOwner(
+    ownerId: string,
+    id: string,
+    tx: DbExecutor = this.db,
+  ): Promise<MilestoneRow | null> {
+    const [row] = await tx
+      .select()
+      .from(milestones)
+      .where(and(eq(milestones.id, id), eq(milestones.ownerId, ownerId)))
+      .limit(1);
+    return row ?? null;
   }
 
   // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
@@ -249,6 +268,27 @@ export class ProjectsRepository {
           eq(milestones.ownerId, ownerId),
         ),
       );
+  }
+
+  async transitionMilestoneForOwner(
+    tx: DbExecutor,
+    ownerId: string,
+    id: string,
+    from: readonly MilestoneStatus[],
+    patch: MilestoneTransitionPatch,
+  ): Promise<MilestoneRow | null> {
+    const [row] = await tx
+      .update(milestones)
+      .set(patch)
+      .where(
+        and(
+          eq(milestones.id, id),
+          eq(milestones.ownerId, ownerId),
+          inArray(milestones.status, [...from]),
+        ),
+      )
+      .returning();
+    return row ?? null;
   }
 
   async deleteForOwner(tx: DbExecutor, ownerId: string, id: string): Promise<boolean> {
