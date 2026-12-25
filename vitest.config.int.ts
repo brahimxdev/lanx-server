@@ -1,4 +1,13 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { parseEnv } from "node:util";
 import { defineConfig } from "vitest/config";
+
+const envFile = join(import.meta.dirname, ".env");
+// Only this variable: the rest of .env points at real services.
+const chromiumPath =
+  process.env.PDF_CHROMIUM_PATH ??
+  (existsSync(envFile) ? parseEnv(readFileSync(envFile, "utf8")).PDF_CHROMIUM_PATH : undefined);
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
@@ -12,5 +21,6 @@ export default defineConfig({
     // Spec files share one database and one Redis, and empty them between tests.
     fileParallelism: false,
     hookTimeout: 120_000,
+    env: chromiumPath === undefined ? {} : { PDF_CHROMIUM_PATH: chromiumPath },
   },
 });
