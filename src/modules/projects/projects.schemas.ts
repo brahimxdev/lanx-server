@@ -1,6 +1,13 @@
 import { z } from "zod";
+import { ACTIVITY_ACTORS } from "@/core/activity/index.js";
 import { BILLING_TYPES, INVOICE_TRIGGERS, milestoneInput } from "@/core/billing/index.js";
-import { currencyCode, minorAmount, uuid } from "@/core/http/index.js";
+import {
+  currencyCode,
+  listResponseSchema,
+  minorAmount,
+  paginationQuery,
+  uuid,
+} from "@/core/http/index.js";
 import { MILESTONE_STATUSES } from "./domain/milestone-status.js";
 import { PROJECT_STATUSES } from "./domain/project-status.js";
 
@@ -80,3 +87,51 @@ export const projectResponseSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 export type ProjectResponse = z.infer<typeof projectResponseSchema>;
+
+// createdAt sorts by the UUIDv7 id.
+export const PROJECT_SORTS = ["-createdAt", "createdAt"] as const;
+export type ProjectSort = (typeof PROJECT_SORTS)[number];
+
+export const listProjectsQuerySchema = z.strictObject({
+  ...paginationQuery.shape,
+  status: z.enum(PROJECT_STATUSES).optional(),
+  clientId: uuid.optional(),
+  contractId: uuid.optional(),
+  q: z.string().trim().min(1).max(100).optional(),
+  sort: z.enum(PROJECT_SORTS).default("-createdAt"),
+});
+export type ListProjectsQuery = z.infer<typeof listProjectsQuerySchema>;
+
+export const projectListItemSchema = z.object({
+  id: z.uuid(),
+  status: z.enum(PROJECT_STATUSES),
+  clientId: z.uuid(),
+  clientName: z.string(),
+  contractId: z.uuid().nullable(),
+  title: z.string(),
+  currency: z.string().length(3),
+  totalAmount: z.number().int(),
+  progress: progressSchema,
+  completedAt: z.iso.datetime().nullable(),
+  archivedAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type ProjectListItem = z.infer<typeof projectListItemSchema>;
+
+export const listProjectsResponseSchema = listResponseSchema(projectListItemSchema);
+export type ListProjectsResponse = z.infer<typeof listProjectsResponseSchema>;
+
+export const activityQuerySchema = paginationQuery;
+export type ActivityQuery = z.infer<typeof activityQuerySchema>;
+
+export const activityItemSchema = z.object({
+  id: z.uuid(),
+  action: z.string(),
+  actor: z.enum(ACTIVITY_ACTORS),
+  occurredAt: z.iso.datetime(),
+  data: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+});
+
+export const activityListResponseSchema = listResponseSchema(activityItemSchema);
+export type ActivityListResponse = z.infer<typeof activityListResponseSchema>;
