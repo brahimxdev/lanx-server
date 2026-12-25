@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import type { MilestoneItem } from "./domain/milestone-schedule.js";
 import type { ProjectStatus } from "./domain/project-status.js";
 import {
   type MilestoneRow,
@@ -35,6 +36,13 @@ export type NewMilestone = Pick<
   | "amount"
   | "dueOn"
   | "invoiceTrigger"
+>;
+
+export type ProjectPatch = Partial<
+  Pick<
+    NewProjectRow,
+    "clientId" | "title" | "description" | "currency" | "billingType" | "totalAmount" | "taxRateBps"
+  >
 >;
 
 export type ProjectTransitionPatch = { status: ProjectStatus } & Partial<
@@ -89,6 +97,80 @@ export class ProjectsRepository {
       .limit(1)
       .for("update");
     return row ?? null;
+  }
+
+  async updateActiveForOwner(
+    tx: DbExecutor,
+    ownerId: string,
+    id: string,
+    patch: ProjectPatch,
+  ): Promise<ProjectRow | null> {
+    const [row] = await tx
+      .update(projects)
+      .set(patch)
+      .where(and(eq(projects.id, id), eq(projects.ownerId, ownerId), eq(projects.status, "active")))
+      .returning();
+    return row ?? null;
+  }
+
+  async deleteMilestonesForOwner(
+    tx: DbExecutor,
+    ownerId: string,
+    projectId: string,
+    ids: readonly string[],
+  ): Promise<void> {
+    if (ids.length === 0) return;
+    await tx
+      .delete(milestones)
+      .where(
+        and(
+          eq(milestones.projectId, projectId),
+          eq(milestones.ownerId, ownerId),
+          inArray(milestones.id, [...ids]),
+        ),
+      );
+  }
+
+  // Frees positions 0-49, so a reorder can't collide on milestones_project_position_key.
+  async shiftMilestonesForOwner(tx: DbExecutor, ownerId: string, projectId: string): Promise<void> {
+    await tx
+      .update(milestones)
+      .set({ position: sql`${milestones.position} + 50` })
+      .where(and(eq(milestones.projectId, projectId), eq(milestones.ownerId, ownerId)));
+  }
+
+  async updateMilestoneForOwner(
+    tx: DbExecutor,
+    ownerId: string,
+    projectId: string,
+    id: string,
+    item: MilestoneItem,
+  ): Promise<void> {
+    await tx
+      .update(milestones)
+      .set(item)
+      .where(
+        and(
+          eq(milestones.id, id),
+          eq(milestones.projectId, projectId),
+          eq(milestones.ownerId, ownerId),
+        ),
+      );
+  }
+
+  async deleteForOwner(tx: DbExecutor, ownerId: string, id: string): Promise<boolean> {
+    const deleted = await tx
+      .delete(projects)
+      .where(
+        and(
+          eq(projects.id, id),
+          eq(projects.ownerId, ownerId),
+          eq(projects.status, "active"),
+          isNull(projects.contractId),
+        ),
+      )
+      .returning({ id: projects.id });
+    return deleted.length > 0;
   }
 
   async transitionForOwner(

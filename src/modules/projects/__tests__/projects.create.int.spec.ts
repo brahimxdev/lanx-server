@@ -396,7 +396,7 @@ describe("Create and get projects", () => {
     });
   });
 
-  it("documents both routes in OpenAPI with their schemas", () => {
+  it("documents every route in OpenAPI with their schemas", () => {
     // As `/docs-json` serves it: plain JSON, read without the OpenAPI types.
     // oxlint-disable-next-line typescript/no-explicit-any
     const document: any = JSON.parse(
@@ -405,7 +405,7 @@ describe("Create and get projects", () => {
     const schemaOf = (body: { content: { "application/json": { schema: object } } }) =>
       body.content["application/json"].schema;
     const create = document.paths["/projects"].post;
-    const get = document.paths["/projects/{id}"].get;
+    const { get, patch, delete: remove } = document.paths["/projects/{id}"];
 
     expect(schemaOf(create.requestBody)).toHaveProperty("required", [
       "clientId",
@@ -413,11 +413,20 @@ describe("Create and get projects", () => {
       "currency",
       "schedule",
     ]);
-    for (const response of [create.responses["201"], get.responses["200"]]) {
+    expect(schemaOf(patch.requestBody)).toHaveProperty(
+      "properties.schedule.properties.milestones.items.properties.id",
+    );
+    expect(schemaOf(patch.requestBody)).not.toHaveProperty("required");
+    expect(remove.responses).toHaveProperty("204");
+    for (const response of [
+      create.responses["201"],
+      get.responses["200"],
+      patch.responses["200"],
+    ]) {
       expect(schemaOf(response)).toHaveProperty("properties.progress");
       expect(schemaOf(response)).toHaveProperty("properties.schedule.properties.milestones");
     }
-    for (const operation of [create, get]) {
+    for (const operation of [create, get, patch, remove]) {
       expect(operation.security).toEqual([{ "access-token": [] }]);
     }
   });

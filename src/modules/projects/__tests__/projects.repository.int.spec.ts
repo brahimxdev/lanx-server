@@ -309,6 +309,67 @@ describe("ProjectsRepository", () => {
     });
   });
 
+  describe("owner-scoped writes", () => {
+    it("updateActiveForOwner updates only the owner's active project", async () => {
+      const { project } = await insertProject(db, ownerA.id, clientA.id);
+      const { project: done } = await insertCompletedProject(db, ownerA.id, clientA.id);
+      const patch = { title: "Renamed" };
+
+      expect(await repository.updateActiveForOwner(db, ownerB.id, project.id, patch)).toBeNull();
+      expect(await repository.updateActiveForOwner(db, ownerA.id, done.id, patch)).toBeNull();
+      expect(await repository.updateActiveForOwner(db, ownerA.id, project.id, patch)).toMatchObject(
+        { id: project.id, title: "Renamed" },
+      );
+    });
+
+    it("milestone writes ignore other owners and other projects", async () => {
+      const { project, milestones: rows } = await insertProject(db, ownerA.id, clientA.id);
+      const { project: other } = await insertProject(db, ownerA.id, clientA.id);
+      const id = rows[0]!.id;
+      const item = { ...buildMilestones()[0]!, title: "Hijacked", description: null, dueOn: null };
+      const update = { ...item, invoiceTrigger: "on_completion" as const };
+
+      await repository.shiftMilestonesForOwner(db, ownerB.id, project.id);
+      for (const [ownerId, projectId] of [
+        [ownerB.id, project.id],
+        [ownerA.id, other.id],
+      ] as const) {
+        await repository.updateMilestoneForOwner(db, ownerId, projectId, id, update);
+        await repository.deleteMilestonesForOwner(db, ownerId, projectId, [id]);
+      }
+
+      expect(await repository.findMilestonesForOwner(ownerA.id, project.id)).toEqual(rows);
+    });
+
+    it("shiftMilestonesForOwner moves one project's milestones up by 50", async () => {
+      const { project } = await insertProject(db, ownerA.id, clientA.id);
+      const { project: other } = await insertProject(db, ownerA.id, clientA.id);
+
+      await repository.shiftMilestonesForOwner(db, ownerA.id, project.id);
+
+      const positionsOf = async (id: string) =>
+        (await repository.findMilestonesForOwner(ownerA.id, id)).map((m) => m.position);
+      expect(await positionsOf(project.id)).toEqual([50, 51]);
+      expect(await positionsOf(other.id)).toEqual([0, 1]);
+    });
+
+    it("deleteForOwner deletes only the owner's active manual project", async () => {
+      const { project } = await insertProject(db, ownerA.id, clientA.id);
+      const { project: done } = await insertCompletedProject(db, ownerA.id, clientA.id);
+      const { contract } = await insertSignedContract(db, ownerA.id, clientA.id);
+      const { project: fromContract } = await insertProject(db, ownerA.id, clientA.id, {
+        contractId: contract.id,
+      });
+
+      expect(await repository.deleteForOwner(db, ownerB.id, project.id)).toBe(false);
+      expect(await repository.deleteForOwner(db, ownerA.id, done.id)).toBe(false);
+      expect(await repository.deleteForOwner(db, ownerA.id, fromContract.id)).toBe(false);
+      expect(await db.$count(projects)).toBe(3);
+      expect(await repository.deleteForOwner(db, ownerA.id, project.id)).toBe(true);
+      expect(await repository.findByIdForOwner(ownerA.id, project.id)).toBeNull();
+    });
+  });
+
   describe("transitionForOwner", () => {
     it("applies the patch from an allowed status", async () => {
       const { project } = await insertProject(db, ownerA.id, clientA.id);

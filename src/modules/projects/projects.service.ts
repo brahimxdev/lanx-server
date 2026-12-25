@@ -6,11 +6,23 @@ import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import type { FieldError } from "@/core/http/index.js";
 import { MoneyRangeError } from "@/core/money/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
-import { type ProjectScheduleProblem, problemsOf } from "./domain/milestone-schedule.js";
+import {
+  type MilestoneItem,
+  type ProjectScheduleProblem,
+  problemsOf,
+  toMilestoneItems,
+} from "./domain/milestone-schedule.js";
+import { assertTransition } from "./domain/project-status.js";
+import { diffSchedule, type ScheduleDiff } from "./domain/schedule-diff.js";
 import { ProjectsErrors } from "./projects.errors.js";
-import { type MilestoneItem, type ProjectDetail, toMilestoneItems } from "./projects.mapper.js";
+import { type ProjectDetail, toProjectPatch } from "./projects.mapper.js";
 import { type NewProject, ProjectsRepository } from "./projects.repository.js";
-import type { CreateProjectRequest, CreateSchedule } from "./projects.schemas.js";
+import type {
+  CreateProjectRequest,
+  CreateSchedule,
+  UpdateProjectRequest,
+} from "./projects.schemas.js";
+import type { MilestoneRow, ProjectRow } from "./projects.tables.js";
 
 const projectNotFound = () =>
   new AppException(PlatformErrors.NOT_FOUND, { detail: "Project not found." });
@@ -46,6 +58,21 @@ const assertSchedule = (schedule: CreateSchedule): void => {
   const problems = scheduleProblems(schedule);
   if (problems.length > 0) {
     throw new AppException(ProjectsErrors.PROJECT_SCHEDULE_INVALID, { extensions: { problems } });
+  }
+};
+
+const TERM_FIELDS = ["clientId", "currency", "taxRateBps"] as const;
+
+const assertTermsEditable = (
+  project: ProjectRow,
+  milestones: readonly MilestoneRow[],
+  body: UpdateProjectRequest,
+): void => {
+  const changesTerms = TERM_FIELDS.some(
+    (field) => body[field] !== undefined && body[field] !== project[field],
+  );
+  if (changesTerms && milestones.some(({ status }) => status === "completed")) {
+    throw new AppException(ProjectsErrors.PROJECT_MILESTONE_LOCKED);
   }
 };
 
@@ -97,6 +124,91 @@ export class ProjectsService {
     if (!project) throw projectNotFound();
     const milestones = await this.projectsRepository.findMilestonesForOwner(ownerId, id);
     return { project, milestones };
+  }
+
+  async update(ownerId: string, id: string, body: UpdateProjectRequest): Promise<ProjectDetail> {
+    return this.db.transaction(async (tx) => {
+      const current = await this.projectsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw projectNotFound();
+      assertTransition(current.status, "edit");
+      if (
+        current.contractId !== null &&
+        (body.schedule !== undefined || TERM_FIELDS.some((field) => body[field] !== undefined))
+      ) {
+        throw new AppException(ProjectsErrors.PROJECT_SCHEDULE_LOCKED);
+      }
+
+      const milestones = await this.projectsRepository.findMilestonesForOwner(ownerId, id, tx);
+      assertTermsEditable(current, milestones, body);
+      if (body.clientId !== undefined && body.clientId !== current.clientId) {
+        await this.clientsService.requireActiveForOwner(ownerId, body.clientId, tx);
+      }
+      if (body.schedule) {
+        const diff = diffSchedule(milestones, body.schedule.milestones);
+        assertSchedule(body.schedule);
+        await this.applyScheduleDiff(tx, ownerId, id, diff);
+      }
+
+      const project = await this.projectsRepository.updateActiveForOwner(
+        tx,
+        ownerId,
+        id,
+        toProjectPatch(body),
+      );
+      if (!project) throw projectNotFound();
+      await this.activityRecorder.record(tx, {
+        ownerId,
+        subjectType: "project",
+        subjectId: id,
+        action: "project.updated",
+        actor: "owner",
+      });
+      return {
+        project,
+        milestones: body.schedule
+          ? await this.projectsRepository.findMilestonesForOwner(ownerId, id, tx)
+          : milestones,
+      };
+    });
+  }
+
+  async delete(ownerId: string, id: string): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const current = await this.projectsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw projectNotFound();
+      assertTransition(current.status, "delete");
+      if (current.contractId !== null) {
+        throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
+          detail: "A project created from a contract can't be deleted. Archive it instead.",
+        });
+      }
+      const milestones = await this.projectsRepository.findMilestonesForOwner(ownerId, id, tx);
+      if (milestones.some(({ status }) => status === "completed")) {
+        throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
+          detail: "A project with a completed milestone can't be deleted. Archive it instead.",
+        });
+      }
+      await this.activityRecorder.deleteForSubjectForOwner(tx, ownerId, "project", id);
+      await this.projectsRepository.deleteForOwner(tx, ownerId, id);
+    });
+    this.logger.log("Project deleted", { projectId: id, ownerId });
+  }
+
+  private async applyScheduleDiff(
+    tx: DbExecutor,
+    ownerId: string,
+    projectId: string,
+    { remove, update, insert, repositions }: ScheduleDiff,
+  ): Promise<void> {
+    await this.projectsRepository.deleteMilestonesForOwner(tx, ownerId, projectId, remove);
+    if (repositions) await this.projectsRepository.shiftMilestonesForOwner(tx, ownerId, projectId);
+    for (const { id, ...item } of update) {
+      await this.projectsRepository.updateMilestoneForOwner(tx, ownerId, projectId, id, item);
+    }
+    await this.projectsRepository.insertMilestones(
+      tx,
+      insert.map((item) => ({ ...item, ownerId, projectId })),
+    );
   }
 
   private async insertWithMilestones(

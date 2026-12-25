@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  progressOf,
-  toMilestoneItems,
-  toMilestoneResponse,
-  toProjectResponse,
-} from "../projects.mapper.js";
+import { progressOf, toMilestoneResponse, toProjectResponse } from "../projects.mapper.js";
 import type { MilestoneRow, ProjectRow } from "../projects.tables.js";
 
 const AT = new Date("2027-01-04T10:00:00.000Z");
@@ -60,40 +55,6 @@ describe("progressOf", () => {
       totalMilestones: 2,
       completedAmount,
     });
-  });
-});
-
-describe("toMilestoneItems", () => {
-  it("numbers positions in array order and stores blank or missing fields as null", () => {
-    expect(
-      toMilestoneItems([
-        { title: "Deposit", description: "", amount: 1, invoiceTrigger: "on_completion" },
-        {
-          title: "Delivery",
-          description: "Final files",
-          amount: 2,
-          dueOn: "2027-01-05",
-          invoiceTrigger: "on_due_date",
-        },
-      ]),
-    ).toEqual([
-      {
-        position: 0,
-        title: "Deposit",
-        description: null,
-        amount: 1,
-        dueOn: null,
-        invoiceTrigger: "on_completion",
-      },
-      {
-        position: 1,
-        title: "Delivery",
-        description: "Final files",
-        amount: 2,
-        dueOn: "2027-01-05",
-        invoiceTrigger: "on_due_date",
-      },
-    ]);
   });
 });
 
