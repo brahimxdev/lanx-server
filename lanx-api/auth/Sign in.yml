@@ -13,8 +13,8 @@ http:
     type: json
     data: |-
       {
-        "email": "{{devEmail}}",
-        "password": "{{devPassword}}"
+        "email": "{{authEmail}}",
+        "password": "{{authPassword}}"
       }
 
 runtime:

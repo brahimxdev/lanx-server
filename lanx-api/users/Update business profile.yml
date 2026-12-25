@@ -42,8 +42,8 @@ runtime:
         });
 
         test("labels the profession", () => {
-          expect(body.profession).to.equal("web_developer");
-          expect(body.professionLabel).to.equal("Web developer");
+          expect(body.profession).to.equal("backend_developer");
+          expect(body.professionLabel).to.equal("Backend developer");
         });
 
 settings:

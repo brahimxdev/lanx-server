@@ -52,4 +52,4 @@ docs: |-
 
   Saves `contractActivityNextCursor`; add `cursor={{contractActivityNextCursor}}` for the next page.
 
-  Errors: `404 NOT_FOUND`, `422 VALIDATION_FAILED`.
+  Errors: `400 INVALID_CURSOR`, `404 NOT_FOUND`, `422 VALIDATION_FAILED`.

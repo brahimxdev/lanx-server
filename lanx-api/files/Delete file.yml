@@ -39,3 +39,5 @@ docs: |-
   # Delete file
 
   `DELETE /files/:fileId`. Clears `fileId`, `uploadUrl`, `uploadExpiresAt` and `downloadUrl` on success, so later requests fail clearly instead of hitting a deleted file.
+
+  Errors: `404 NOT_FOUND`, `409 FILE_ATTACHED` (detach it first), `409 FILE_INVALID_STATE` (not `ready`), `422 VALIDATION_FAILED` (id isn't a uuid).

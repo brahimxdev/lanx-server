@@ -6,7 +6,6 @@ info:
 http:
   method: GET
   url: "{{baseUrl}}/reference/professions"
-  auth: inherit
 
 runtime:
   scripts:
