@@ -20,6 +20,7 @@ import { VerifyEmailMail } from "./modules/auth/templates/verify-email.mail.js";
 import { ContractsWorkerModule } from "./modules/contracts/contracts-worker.module.js";
 import { FilesMailAttachmentLoader } from "./modules/files/files-mail-attachment.loader.js";
 import { FilesWorkerModule } from "./modules/files/files-worker.module.js";
+import { ProjectsWorkerModule } from "./modules/projects/projects-worker.module.js";
 import { ProposalsWorkerModule } from "./modules/proposals/proposals-worker.module.js";
 import { ContractSentMail } from "./modules/contracts/templates/contract-sent.mail.js";
 import { ContractSignedMail } from "./modules/contracts/templates/contract-signed.mail.js";
@@ -62,6 +63,7 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
     AuthWorkerModule,
     ProposalsWorkerModule,
     ContractsWorkerModule,
+    ProjectsWorkerModule,
   ],
 })
 export class WorkerModule {}
