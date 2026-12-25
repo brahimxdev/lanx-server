@@ -1,9 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { ActivityRecorder } from "@/core/activity/index.js";
+import { type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
-import type { FieldError } from "@/core/http/index.js";
+import {
+  decodeCursor,
+  encodeCursor,
+  type FieldError,
+  type Page,
+  toPage,
+} from "@/core/http/index.js";
 import { MoneyRangeError } from "@/core/money/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import {
@@ -15,11 +21,18 @@ import {
 import { assertTransition } from "./domain/project-status.js";
 import { diffSchedule, type ScheduleDiff } from "./domain/schedule-diff.js";
 import { ProjectsErrors } from "./projects.errors.js";
-import { type ProjectDetail, toProjectPatch } from "./projects.mapper.js";
+import {
+  type ProjectDetail,
+  type ProjectListRow,
+  progressOf,
+  toProjectPatch,
+} from "./projects.mapper.js";
 import { type NewProject, ProjectsRepository } from "./projects.repository.js";
 import type {
+  ActivityQuery,
   CreateProjectRequest,
   CreateSchedule,
+  ListProjectsQuery,
   UpdateProjectRequest,
 } from "./projects.schemas.js";
 import type { MilestoneRow, ProjectRow } from "./projects.tables.js";
@@ -124,6 +137,52 @@ export class ProjectsService {
     if (!project) throw projectNotFound();
     const milestones = await this.projectsRepository.findMilestonesForOwner(ownerId, id);
     return { project, milestones };
+  }
+
+  async list(ownerId: string, query: ListProjectsQuery): Promise<Page<ProjectListRow>> {
+    const { sort, limit, cursor } = query;
+    const after = cursor === undefined ? undefined : decodeCursor(cursor, sort, null);
+    const rows = await this.projectsRepository.listForOwner(ownerId, {
+      status: query.status,
+      clientId: query.clientId,
+      contractId: query.contractId,
+      q: query.q,
+      sort,
+      limit,
+      after: after === undefined ? undefined : { id: after.id },
+    });
+    if (rows.length === 0) return { data: [], nextCursor: null };
+    const page = toPage(rows, limit, (last) => encodeCursor(sort, { id: last.id }));
+
+    const [names, progressRows] = await Promise.all([
+      this.clientsService.getDisplayNamesForOwner(
+        ownerId,
+        page.data.map((row) => row.clientId),
+      ),
+      this.projectsRepository.findProgressForOwner(
+        ownerId,
+        page.data.map((row) => row.id),
+      ),
+    ]);
+    const progress = new Map(progressRows.map(({ projectId, ...rest }) => [projectId, rest]));
+    return {
+      data: page.data.map((row) => ({
+        ...row,
+        clientName: names.get(row.clientId) ?? "",
+        progress: progress.get(row.id) ?? progressOf([]),
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async activity(
+    ownerId: string,
+    id: string,
+    query: ActivityQuery,
+  ): Promise<Page<ActivityEventRow>> {
+    const project = await this.projectsRepository.findByIdForOwner(ownerId, id);
+    if (!project) throw projectNotFound();
+    return this.activityRecorder.listForSubjectForOwner(ownerId, "project", id, query);
   }
 
   async update(ownerId: string, id: string, body: UpdateProjectRequest): Promise<ProjectDetail> {

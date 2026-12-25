@@ -2,8 +2,11 @@ import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
+import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
 import type { MilestoneItem } from "./domain/milestone-schedule.js";
 import type { ProjectStatus } from "./domain/project-status.js";
+import type { ProjectProgress, ProjectSort } from "./projects.schemas.js";
 import {
   type MilestoneRow,
   type NewMilestoneRow,
@@ -49,6 +52,20 @@ export type ProjectTransitionPatch = { status: ProjectStatus } & Partial<
   Pick<NewProjectRow, "completedAt" | "archivedAt">
 >;
 
+export interface ListProjectsOptions {
+  status?: ProjectStatus | undefined;
+  clientId?: string | undefined;
+  contractId?: string | undefined;
+  q?: string | undefined;
+  sort: ProjectSort;
+  limit: number;
+  after?: KeysetCursor | undefined;
+}
+
+export type ProjectProgressRow = ProjectProgress & { projectId: string };
+
+const KEYSET_COLUMNS = { id: projects.id };
+
 @Injectable()
 export class ProjectsRepository {
   constructor(@InjectDrizzle() private readonly db: Database) {}
@@ -87,6 +104,56 @@ export class ProjectsRepository {
       .from(milestones)
       .where(and(eq(milestones.projectId, projectId), eq(milestones.ownerId, ownerId)))
       .orderBy(asc(milestones.position));
+  }
+
+  // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
+  async listForOwner(
+    ownerId: string,
+    options: ListProjectsOptions,
+    tx: DbExecutor = this.db,
+  ): Promise<ProjectRow[]> {
+    const direction = options.sort === "createdAt" ? "asc" : "desc";
+
+    return tx
+      .select()
+      .from(projects)
+      .where(
+        and(
+          eq(projects.ownerId, ownerId),
+          options.status === undefined ? undefined : eq(projects.status, options.status),
+          options.clientId === undefined ? undefined : eq(projects.clientId, options.clientId),
+          options.contractId === undefined
+            ? undefined
+            : eq(projects.contractId, options.contractId),
+          options.q === undefined
+            ? undefined
+            : ilikeEscaped(projects.title, toLikePattern(options.q)),
+          options.after === undefined
+            ? undefined
+            : afterKey(KEYSET_COLUMNS, direction, options.after),
+        ),
+      )
+      .orderBy(...keysetOrder(KEYSET_COLUMNS, direction))
+      .limit(options.limit + 1);
+  }
+
+  async findProgressForOwner(
+    ownerId: string,
+    projectIds: readonly string[],
+    tx: DbExecutor = this.db,
+  ): Promise<ProjectProgressRow[]> {
+    if (projectIds.length === 0) return [];
+    const completed = sql`filter (where ${milestones.status} = 'completed')`;
+    return tx
+      .select({
+        projectId: milestones.projectId,
+        completedMilestones: sql`count(*) ${completed}`.mapWith(Number),
+        totalMilestones: sql`count(*)`.mapWith(Number),
+        completedAmount: sql`coalesce(sum(${milestones.amount}) ${completed}, 0)`.mapWith(Number),
+      })
+      .from(milestones)
+      .where(and(eq(milestones.ownerId, ownerId), inArray(milestones.projectId, [...projectIds])))
+      .groupBy(milestones.projectId);
   }
 
   async lockForOwner(tx: DbExecutor, ownerId: string, id: string): Promise<ProjectRow | null> {

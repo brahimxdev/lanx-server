@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { progressOf, toMilestoneResponse, toProjectResponse } from "../projects.mapper.js";
+import {
+  progressOf,
+  toMilestoneResponse,
+  toProjectListItem,
+  toProjectListResponse,
+  toProjectResponse,
+} from "../projects.mapper.js";
 import type { MilestoneRow, ProjectRow } from "../projects.tables.js";
 
 const AT = new Date("2027-01-04T10:00:00.000Z");
@@ -108,5 +114,44 @@ describe("toProjectResponse", () => {
       createdAt: "2026-12-28T09:00:00.000Z",
       updatedAt: "2026-12-28T09:00:00.000Z",
     });
+  });
+});
+
+describe("toProjectListItem", () => {
+  const progress = { completedMilestones: 1, totalMilestones: 2, completedAmount: 50000 };
+
+  it("returns the client name, progress and ISO dates, without private or internal columns", () => {
+    const row = project({
+      status: "archived",
+      contractId: "contract-1",
+      description: "Private",
+      completedAt: AT,
+      archivedAt: AT,
+    });
+
+    expect(toProjectListItem({ ...row, clientName: "Acme Ltd", progress })).toEqual({
+      id: "project-1",
+      status: "archived",
+      clientId: "client-1",
+      clientName: "Acme Ltd",
+      contractId: "contract-1",
+      title: "Shop redesign",
+      currency: "USD",
+      totalAmount: 190000,
+      progress,
+      completedAt: "2027-01-04T10:00:00.000Z",
+      archivedAt: "2027-01-04T10:00:00.000Z",
+      createdAt: "2026-12-28T09:00:00.000Z",
+      updatedAt: "2026-12-28T09:00:00.000Z",
+    });
+  });
+
+  it("keeps null dates and the page's cursor", () => {
+    const row = { ...project(), clientName: "Acme Ltd", progress };
+
+    const page = toProjectListResponse({ data: [row], nextCursor: "next" });
+
+    expect(page.nextCursor).toBe("next");
+    expect(page.data[0]).toMatchObject({ completedAt: null, archivedAt: null, contractId: null });
   });
 });
