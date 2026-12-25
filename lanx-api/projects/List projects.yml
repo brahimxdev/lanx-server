@@ -76,4 +76,4 @@ docs: |-
 
   Saves `projectsNextCursor`; add `cursor={{projectsNextCursor}}` for the next page.
 
-  Errors: `422 VALIDATION_FAILED`.
+  Errors: `400 INVALID_CURSOR`, `422 VALIDATION_FAILED`.

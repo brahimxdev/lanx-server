@@ -77,4 +77,4 @@ docs: |-
 
   Edit the values on the **Vars** tab. `uploadSizeBytes` must match the file selected in **Upload to storage** exactly, or completion rejects it with `upload_mismatch`.
 
-  Errors: `422 VALIDATION_FAILED` (unknown purpose, type not allowed, too large).
+  Errors: `422 VALIDATION_FAILED` (unknown purpose or field, bad size), `422 FILE_PURPOSE_NOT_UPLOADABLE` (created by the system only), `422 FILE_TYPE_NOT_ALLOWED`, `422 FILE_TOO_LARGE`, `422 FILE_QUOTA_EXCEEDED`, `429 FILE_TOO_MANY_PENDING`, `429 TOO_MANY_REQUESTS`.

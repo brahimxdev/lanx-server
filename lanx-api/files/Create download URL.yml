@@ -51,3 +51,5 @@ docs: |-
   `POST /files/:fileId/download-url`. Returns a short-lived signed URL, saved as `downloadUrl`.
 
   `disposition` is `inline` (view in the browser) or `attachment` (download).
+
+  Errors: `404 NOT_FOUND`, `409 FILE_IS_PUBLIC` (avatars and logos: use the file's `url`), `409 FILE_NOT_READY`, `422 VALIDATION_FAILED`.
