@@ -12,6 +12,7 @@ import {
   toPage,
 } from "@/core/http/index.js";
 import { MoneyRangeError } from "@/core/money/index.js";
+import { Clock } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { ContractsService } from "@/modules/contracts/contracts.service.js";
 import {
@@ -21,6 +22,7 @@ import {
   problemsOf,
   toMilestoneItems,
 } from "./domain/milestone-schedule.js";
+import { allowedFrom, type MilestoneAction, targetOf } from "./domain/milestone-status.js";
 import { assertTransition } from "./domain/project-status.js";
 import { diffSchedule, type ScheduleDiff } from "./domain/schedule-diff.js";
 import { ProjectsErrors } from "./projects.errors.js";
@@ -42,6 +44,9 @@ import type { MilestoneRow, ProjectRow } from "./projects.tables.js";
 
 const projectNotFound = () =>
   new AppException(PlatformErrors.NOT_FOUND, { detail: "Project not found." });
+
+const milestoneNotFound = () =>
+  new AppException(PlatformErrors.NOT_FOUND, { detail: "Milestone not found." });
 
 const validationFailed = (errors: FieldError[]) =>
   new AppException(PlatformErrors.VALIDATION_FAILED, { extensions: { errors } });
@@ -96,6 +101,19 @@ const assertTermsEditable = (
   }
 };
 
+const assertProjectActive = ({ status }: ProjectRow): void => {
+  if (status !== "active") {
+    throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
+      detail: `The project is ${status}. Its milestones can only be changed while it is active.`,
+    });
+  }
+};
+
+const MILESTONE_ACTIVITY = {
+  complete: "milestone.completed",
+  reopen: "milestone.reopened",
+} as const satisfies Record<MilestoneAction, string>;
+
 @Injectable()
 export class ProjectsService {
   private readonly logger = new Logger(ProjectsService.name);
@@ -106,6 +124,7 @@ export class ProjectsService {
     private readonly clientsService: ClientsService,
     private readonly contractsService: ContractsService,
     private readonly activityRecorder: ActivityRecorder,
+    private readonly clock: Clock,
   ) {}
 
   async create(ownerId: string, body: CreateProjectRequest): Promise<ProjectDetail> {
@@ -298,6 +317,67 @@ export class ProjectsService {
       await this.projectsRepository.deleteForOwner(tx, ownerId, id);
     });
     this.logger.log("Project deleted", { projectId: id, ownerId });
+  }
+
+  async completeMilestone(ownerId: string, milestoneId: string): Promise<MilestoneRow> {
+    return this.transitionMilestone(ownerId, milestoneId, "complete");
+  }
+
+  async reopenMilestone(ownerId: string, milestoneId: string): Promise<MilestoneRow> {
+    return this.transitionMilestone(ownerId, milestoneId, "reopen");
+  }
+
+  private async transitionMilestone(
+    ownerId: string,
+    milestoneId: string,
+    action: MilestoneAction,
+  ): Promise<MilestoneRow> {
+    const target = targetOf(action);
+    const { milestone, changed } = await this.db.transaction(async (tx) => {
+      const found = await this.projectsRepository.findMilestoneByIdForOwner(
+        ownerId,
+        milestoneId,
+        tx,
+      );
+      if (!found) throw milestoneNotFound();
+      const project = await this.projectsRepository.lockForOwner(tx, ownerId, found.projectId);
+      if (!project) throw milestoneNotFound();
+      // A schedule edit may have changed or removed it while this waited for the lock.
+      const current = await this.projectsRepository.findMilestoneByIdForOwner(
+        ownerId,
+        milestoneId,
+        tx,
+      );
+      if (!current) throw milestoneNotFound();
+      if (current.status === target) return { milestone: current, changed: false };
+      assertProjectActive(project);
+
+      const updated = await this.projectsRepository.transitionMilestoneForOwner(
+        tx,
+        ownerId,
+        milestoneId,
+        allowedFrom(action),
+        { status: target, completedAt: target === "completed" ? this.clock.now() : null },
+      );
+      if (!updated) throw milestoneNotFound();
+      await this.activityRecorder.record(tx, {
+        ownerId,
+        subjectType: "project",
+        subjectId: project.id,
+        action: MILESTONE_ACTIVITY[action],
+        actor: "owner",
+        data: { milestoneId, position: updated.position },
+      });
+      return { milestone: updated, changed: true };
+    });
+    if (changed) {
+      this.logger.log(action === "complete" ? "Milestone completed" : "Milestone reopened", {
+        ownerId,
+        projectId: milestone.projectId,
+        milestoneId,
+      });
+    }
+    return milestone;
   }
 
   private async applyScheduleDiff(
