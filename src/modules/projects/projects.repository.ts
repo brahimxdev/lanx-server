@@ -77,6 +77,32 @@ export class ProjectsRepository {
     return row ?? null;
   }
 
+  async findByContractIdForOwner(
+    ownerId: string,
+    contractId: string,
+    tx: DbExecutor = this.db,
+  ): Promise<ProjectRow | null> {
+    const [row] = await tx
+      .select()
+      .from(projects)
+      .where(and(eq(projects.contractId, contractId), eq(projects.ownerId, ownerId)))
+      .limit(1);
+    return row ?? null;
+  }
+
+  // system
+  async findContractIdsWithProject(
+    contractIds: readonly string[],
+    tx: DbExecutor = this.db,
+  ): Promise<string[]> {
+    if (contractIds.length === 0) return [];
+    const rows = await tx
+      .select({ contractId: projects.contractId })
+      .from(projects)
+      .where(inArray(projects.contractId, [...contractIds]));
+    return rows.flatMap(({ contractId }) => contractId ?? []);
+  }
+
   async findMilestonesForOwner(
     ownerId: string,
     projectId: string,

@@ -3,6 +3,7 @@ import { ActivityModule } from "@/core/activity/index.js";
 import { IdempotencyCoreModule } from "@/core/idempotency/index.js";
 import { OutboxCoreModule } from "@/core/outbox/index.js";
 import { ClientsModule } from "@/modules/clients/clients.module.js";
+import { ContractsService } from "@/modules/contracts/contracts.service.js";
 import { ProjectsController } from "@/modules/projects/projects.controller.js";
 import { ProjectsRepository } from "@/modules/projects/projects.repository.js";
 import { ProjectsService } from "@/modules/projects/projects.service.js";
@@ -13,7 +14,7 @@ import { type AuthTestApp, createAuthTestApp } from "./auth-app.js";
 @Module({
   imports: [ClientsModule],
   controllers: [ProjectsController],
-  providers: [ProjectsRepository, ProjectsService],
+  providers: [ProjectsRepository, ProjectsService, { provide: ContractsService, useValue: {} }],
 })
 class TestProjectsModule {}
 

@@ -2,13 +2,16 @@ import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { ActivityRecorder } from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { isUniqueViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import type { FieldError } from "@/core/http/index.js";
 import { MoneyRangeError } from "@/core/money/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
+import { ContractsService } from "@/modules/contracts/contracts.service.js";
 import {
   type MilestoneItem,
   type ProjectScheduleProblem,
+  type ScheduleInput,
   problemsOf,
   toMilestoneItems,
 } from "./domain/milestone-schedule.js";
@@ -44,7 +47,7 @@ const assertDueDates = (schedule: CreateSchedule): void => {
   if (errors.length > 0) throw validationFailed(errors);
 };
 
-const scheduleProblems = (schedule: CreateSchedule): ProjectScheduleProblem[] => {
+const scheduleProblems = (schedule: ScheduleInput): ProjectScheduleProblem[] => {
   try {
     return problemsOf(schedule);
   } catch (err) {
@@ -53,12 +56,16 @@ const scheduleProblems = (schedule: CreateSchedule): ProjectScheduleProblem[] =>
   }
 };
 
-const assertSchedule = (schedule: CreateSchedule): void => {
-  assertDueDates(schedule);
+const assertNoProblems = (schedule: ScheduleInput): void => {
   const problems = scheduleProblems(schedule);
   if (problems.length > 0) {
     throw new AppException(ProjectsErrors.PROJECT_SCHEDULE_INVALID, { extensions: { problems } });
   }
+};
+
+const assertSchedule = (schedule: CreateSchedule): void => {
+  assertDueDates(schedule);
+  assertNoProblems(schedule);
 };
 
 const TERM_FIELDS = ["clientId", "currency", "taxRateBps"] as const;
@@ -84,6 +91,7 @@ export class ProjectsService {
     @InjectDrizzle() private readonly db: Database,
     private readonly projectsRepository: ProjectsRepository,
     private readonly clientsService: ClientsService,
+    private readonly contractsService: ContractsService,
     private readonly activityRecorder: ActivityRecorder,
   ) {}
 
@@ -117,6 +125,45 @@ export class ProjectsService {
     });
     this.logger.log("Project created", { projectId: detail.project.id, ownerId });
     return detail;
+  }
+
+  async createFromContract(ownerId: string, contractId: string): Promise<ProjectRow> {
+    const existing = await this.projectsRepository.findByContractIdForOwner(ownerId, contractId);
+    if (existing) return existing;
+    try {
+      return await this.db.transaction(async (tx) => {
+        const contract = await this.contractsService.getSignedSnapshot(ownerId, contractId, tx);
+        assertNoProblems(contract);
+        const { project } = await this.insertWithMilestones(
+          tx,
+          {
+            ownerId,
+            clientId: contract.clientId,
+            contractId,
+            title: contract.title,
+            description: null,
+            currency: contract.currency,
+            billingType: contract.billingType,
+            totalAmount: contract.totalAmount,
+            taxRateBps: contract.taxRateBps,
+          },
+          contract.milestones,
+        );
+        await this.activityRecorder.record(tx, {
+          ownerId,
+          subjectType: "project",
+          subjectId: project.id,
+          action: "project.created_from_contract",
+          actor: "system",
+        });
+        return project;
+      });
+    } catch (err) {
+      if (!isUniqueViolation(err, "projects_contract_id_key")) throw err;
+      const winner = await this.projectsRepository.findByContractIdForOwner(ownerId, contractId);
+      if (!winner) throw err;
+      return winner;
+    }
   }
 
   async get(ownerId: string, id: string): Promise<ProjectDetail> {
