@@ -1,0 +1,41 @@
+info:
+  name: Complete project
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{baseUrl}}/projects/:projectId/complete"
+  params:
+    - name: projectId
+      value: "{{projectId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("project is completed", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("completed");
+          expect(body.completedAt).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Complete project
+
+  `POST /projects/:projectId/complete` (owner). No body. Moves an active project to `completed`, only when every milestone is completed. Completing a completed project returns it unchanged.
+
+  Errors: `404 NOT_FOUND`, `409 PROJECT_MILESTONES_INCOMPLETE`, `409 PROJECT_INVALID_STATE` (archived), `422 VALIDATION_FAILED` (id isn't a uuid).

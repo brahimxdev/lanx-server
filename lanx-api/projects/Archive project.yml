@@ -1,0 +1,41 @@
+info:
+  name: Archive project
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{baseUrl}}/projects/:projectId/archive"
+  params:
+    - name: projectId
+      value: "{{projectId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("project is archived", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("archived");
+          expect(body.archivedAt).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Archive project
+
+  `POST /projects/:projectId/archive` (owner). No body. Moves an active or completed project to `archived` and sets `archivedAt`. `completedAt` is kept, so **Restore project** knows where to go back to. Archiving an archived project returns it unchanged.
+
+  Errors: `404 NOT_FOUND`, `422 VALIDATION_FAILED` (id isn't a uuid).

@@ -39,6 +39,14 @@ variables:
     value: ""
   - name: contractActivityNextCursor
     value: ""
+  - name: projectId
+    value: ""
+  - name: milestoneId
+    value: ""
+  - name: projectsNextCursor
+    value: ""
+  - name: projectActivityNextCursor
+    value: ""
   - name: accessToken
     value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDAiLCJhdWQiOiJsYW54LWFwaSIsImp0aSI6IjRPYjJWU2l6YTFVNi1hdW93RU9YTHciLCJzaWQiOiI4YmFlMWJkMC00NWFhLTQ0MWEtYTkxYy0xMTFmMGRlNDRjMmMiLCJhbXIiOlsicHdkIl0sInN1YiI6IjAxYTI4MGYwLWQ2NjktN2RkZi1hYzNkLWYxNTY0NjY3YWQ4NCIsImlhdCI6MTc5NzQ1OTc3MCwiZXhwIjoxNzk3NDYwNjcwfQ.sGfqUwelQxaPlIABNxDOqEWDZR9lZyFUdLvjmhZVEfg
   - name: sessionId

@@ -1,0 +1,54 @@
+info:
+  name: Complete milestone
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/milestones/:milestoneId/complete"
+  params:
+    - name: milestoneId
+      value: "{{milestoneId}}"
+      type: path
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+      description: Required. A new key per click; reuse a fixed value to see a replay
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { title, completedAt } = res.getBody();
+        console.log(`Milestone "${title}" completed at ${completedAt}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("milestone is completed", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("completed");
+          expect(body.id).to.equal(bru.getEnvVar("milestoneId"));
+          expect(body.completedAt).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Complete milestone
+
+  `POST /milestones/:milestoneId/complete` (owner). No body. Marks a milestone of an active project `completed`. Completing a completed milestone returns it unchanged. Run **Get project** to save the next pending milestone as `milestoneId`.
+
+  `Idempotency-Key` is required. The header uses a new random key each time.
+
+  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (the project isn't active), `422 VALIDATION_FAILED` (id isn't a uuid), `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

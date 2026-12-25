@@ -1,0 +1,46 @@
+info:
+  name: Reopen milestone
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{baseUrl}}/milestones/:milestoneId/reopen"
+  params:
+    - name: milestoneId
+      value: "{{milestoneId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        console.log(`Milestone "${res.getBody().title}" is pending again.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("milestone is pending", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("pending");
+          expect(body.completedAt).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Reopen milestone
+
+  `POST /milestones/:milestoneId/reopen` (owner). No body. Takes a completed milestone of an active project back to `pending` and clears `completedAt`. Reopening a pending milestone returns it unchanged. On a completed project, run **Reopen project** first.
+
+  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (the project isn't active), `422 VALIDATION_FAILED` (id isn't a uuid).

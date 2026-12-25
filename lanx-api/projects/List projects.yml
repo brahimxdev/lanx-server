@@ -1,0 +1,79 @@
+info:
+  name: List projects
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/projects?status={{projectsStatus}}&sort={{projectsSort}}&limit={{projectsLimit}}&q={{projectsQuery}}&clientId={{clientId}}&contractId={{contractId}}"
+  params:
+    - name: status
+      value: "{{projectsStatus}}"
+      type: query
+    - name: sort
+      value: "{{projectsSort}}"
+      type: query
+    - name: limit
+      value: "{{projectsLimit}}"
+      type: query
+    - name: q
+      value: "{{projectsQuery}}"
+      type: query
+    - name: clientId
+      value: "{{clientId}}"
+      type: query
+    - name: contractId
+      value: "{{contractId}}"
+      type: query
+  auth: inherit
+
+runtime:
+  variables:
+    - name: projectsStatus
+      value: active
+      description: active | completed | archived. Remove the status param to list every status
+    - name: projectsSort
+      value: -createdAt
+      description: -createdAt (newest first) | createdAt
+    - name: projectsLimit
+      value: "25"
+      description: 1 to 100
+    - name: projectsQuery
+      value: website
+      description: 1 to 100 characters, matched in the title. Remove the q param to list everything
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { data, nextCursor } = res.getBody();
+        bru.setEnvVar("projectsNextCursor", nextCursor ?? "");
+        if (data.length === 1) bru.setEnvVar("projectId", data[0].id);
+        console.log(`${data.length} project(s); ${nextCursor ? "more pages, cursor saved as projectsNextCursor" : "last page"}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a page", () => {
+          const body = res.getBody();
+          expect(body.data).to.be.an("array");
+          expect(body).to.have.property("nextCursor");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List projects
+
+  `GET /projects` (owner). One page of the owner's projects with their progress, filtered by `status`, `q`, `clientId` and `contractId`. Each param is optional: untick the ones you don't want. With `contractId` set, it finds the project created from that signed contract; when the page has exactly one project, its id is saved as `projectId`.
+
+  Saves `projectsNextCursor`; add `cursor={{projectsNextCursor}}` for the next page.
+
+  Errors: `422 VALIDATION_FAILED`.

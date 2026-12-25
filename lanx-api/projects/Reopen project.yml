@@ -1,0 +1,41 @@
+info:
+  name: Reopen project
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/projects/:projectId/reopen"
+  params:
+    - name: projectId
+      value: "{{projectId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("project is active", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("active");
+          expect(body.completedAt).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Reopen project
+
+  `POST /projects/:projectId/reopen` (owner). No body. Takes a completed project back to `active` and clears `completedAt`. Its milestones stay completed. Reopening an active project returns it unchanged.
+
+  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (archived: use **Restore project**), `422 VALIDATION_FAILED` (id isn't a uuid).

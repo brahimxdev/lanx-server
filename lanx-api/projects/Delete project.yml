@@ -1,0 +1,43 @@
+info:
+  name: Delete project
+  type: http
+  seq: 12
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/projects/:projectId"
+  params:
+    - name: projectId
+      value: "{{projectId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+
+        for (const name of ["projectId", "milestoneId", "projectActivityNextCursor"]) {
+          bru.setEnvVar(name, "");
+        }
+        console.log("Project deleted; saved project variables cleared.");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Delete project
+
+  `DELETE /projects/:projectId` (owner). Deletes an active manual project with no completed milestone, with its milestones and activity. Anything else is archived instead, so run it right after **Create project**. Clears the saved project variables.
+
+  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (from a contract, has a completed milestone, or not active), `422 VALIDATION_FAILED` (id isn't a uuid).
