@@ -38,6 +38,14 @@ variables:
     value: ""
   - name: contractActivityNextCursor
     value: ""
+  - name: projectId
+    value: ""
+  - name: milestoneId
+    value: ""
+  - name: projectsNextCursor
+    value: ""
+  - name: projectActivityNextCursor
+    value: ""
   - name: accessToken
     value: ""
   - name: sessionId

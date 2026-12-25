@@ -1,0 +1,55 @@
+info:
+  name: List project activity
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{baseUrl}}/projects/:projectId/activity?limit={{projectActivityLimit}}"
+  params:
+    - name: projectId
+      value: "{{projectId}}"
+      type: path
+    - name: limit
+      value: "{{projectActivityLimit}}"
+      type: query
+  auth: inherit
+
+runtime:
+  variables:
+    - name: projectActivityLimit
+      value: "25"
+      description: 1 to 100
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { data, nextCursor } = res.getBody();
+        bru.setEnvVar("projectActivityNextCursor", nextCursor ?? "");
+        console.log(`${data.length} event(s): ${data.map((e) => e.action).join(", ")}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a page of events", () => {
+          expect(res.getBody().data).to.be.an("array");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List project activity
+
+  `GET /projects/:projectId/activity` (owner). The project's timeline, newest first: created or created from a contract, updated, milestones completed and reopened, completed, reopened, archived, restored. Milestone events carry `milestoneId` and `position` in `data`.
+
+  Saves `projectActivityNextCursor`; add `cursor={{projectActivityNextCursor}}` for the next page.
+
+  Errors: `404 NOT_FOUND`, `422 VALIDATION_FAILED`.

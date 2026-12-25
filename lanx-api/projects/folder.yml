@@ -1,0 +1,22 @@
+info:
+  name: projects
+  type: folder
+  seq: 9
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # Projects
+
+    The owner's projects (create, list and search, read, update, complete, reopen, archive, restore, delete, activity) and their milestones (complete, reopen). Follows `docs/features/06-projects-milestones/trd.md`.
+
+    **Typical run:** sign in (**auth / Sign in**) → **clients / Create client** → **Create project**, or sign a contract (**contracts / Sign contract**) and find its project with **List projects** and `contractId` → **Get project** → **Update project** → **Complete milestone** → **Get project** and **Complete milestone** again until none is pending → **Complete project** → **List project activity**. **Reopen milestone** and **Reopen project** undo a completion; **Archive project** and **Restore project** work on active and completed projects. **Delete project** only works on a manual project with no completed milestone.
+
+    The project of a signed contract is created by the worker, so keep it running.
+
+    Another owner's project or milestone answers `404 NOT_FOUND`, the same as an unknown id.
+
+    Variables these requests read or save: `clientId`, `contractId`, `projectId`, `milestoneId`, `projectsNextCursor`, `projectActivityNextCursor`.
+  type: text/markdown
