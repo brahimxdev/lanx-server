@@ -23,7 +23,13 @@ import {
   toMilestoneItems,
 } from "./domain/milestone-schedule.js";
 import { allowedFrom, type MilestoneAction, targetOf } from "./domain/milestone-status.js";
-import { assertTransition } from "./domain/project-status.js";
+import {
+  allowedFrom as projectAllowedFrom,
+  assertTransition,
+  type ProjectAction,
+  type ProjectStatus,
+  restoreTarget,
+} from "./domain/project-status.js";
 import { diffSchedule, type ScheduleDiff } from "./domain/schedule-diff.js";
 import { ProjectsErrors } from "./projects.errors.js";
 import {
@@ -32,7 +38,11 @@ import {
   progressOf,
   toProjectPatch,
 } from "./projects.mapper.js";
-import { type NewProject, ProjectsRepository } from "./projects.repository.js";
+import {
+  type NewProject,
+  type ProjectTransitionPatch,
+  ProjectsRepository,
+} from "./projects.repository.js";
 import type {
   ActivityQuery,
   CreateProjectRequest,
@@ -113,6 +123,46 @@ const MILESTONE_ACTIVITY = {
   complete: "milestone.completed",
   reopen: "milestone.reopened",
 } as const satisfies Record<MilestoneAction, string>;
+
+type LifecycleAction = Exclude<ProjectAction, "edit" | "delete">;
+
+const NO_OP_STATUSES: Readonly<Record<LifecycleAction, readonly ProjectStatus[]>> = {
+  complete: ["completed"],
+  reopen: ["active"],
+  archive: ["archived"],
+  restore: ["active", "completed"],
+};
+
+const PROJECT_ACTIVITY = {
+  complete: "project.completed",
+  reopen: "project.reopened",
+  archive: "project.archived",
+  restore: "project.restored",
+} as const satisfies Record<LifecycleAction, string>;
+
+const PROJECT_LOG = {
+  complete: "Project completed",
+  reopen: "Project reopened",
+  archive: "Project archived",
+  restore: "Project restored",
+} as const satisfies Record<LifecycleAction, string>;
+
+const transitionPatch = (
+  action: LifecycleAction,
+  { completedAt }: ProjectRow,
+  now: Date,
+): ProjectTransitionPatch => {
+  switch (action) {
+    case "complete":
+      return { status: "completed", completedAt: now };
+    case "reopen":
+      return { status: "active", completedAt: null };
+    case "archive":
+      return { status: "archived", archivedAt: now };
+    case "restore":
+      return { status: restoreTarget(completedAt), archivedAt: null };
+  }
+};
 
 @Injectable()
 export class ProjectsService {
@@ -319,12 +369,66 @@ export class ProjectsService {
     this.logger.log("Project deleted", { projectId: id, ownerId });
   }
 
+  async complete(ownerId: string, id: string): Promise<ProjectDetail> {
+    return this.transition(ownerId, id, "complete");
+  }
+
+  async reopen(ownerId: string, id: string): Promise<ProjectDetail> {
+    return this.transition(ownerId, id, "reopen");
+  }
+
+  async archive(ownerId: string, id: string): Promise<ProjectDetail> {
+    return this.transition(ownerId, id, "archive");
+  }
+
+  async restore(ownerId: string, id: string): Promise<ProjectDetail> {
+    return this.transition(ownerId, id, "restore");
+  }
+
   async completeMilestone(ownerId: string, milestoneId: string): Promise<MilestoneRow> {
     return this.transitionMilestone(ownerId, milestoneId, "complete");
   }
 
   async reopenMilestone(ownerId: string, milestoneId: string): Promise<MilestoneRow> {
     return this.transitionMilestone(ownerId, milestoneId, "reopen");
+  }
+
+  private async transition(
+    ownerId: string,
+    id: string,
+    action: LifecycleAction,
+  ): Promise<ProjectDetail> {
+    const { detail, changed } = await this.db.transaction(async (tx) => {
+      const current = await this.projectsRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw projectNotFound();
+      const milestones = await this.projectsRepository.findMilestonesForOwner(ownerId, id, tx);
+      if (NO_OP_STATUSES[action].includes(current.status)) {
+        return { detail: { project: current, milestones }, changed: false };
+      }
+      assertTransition(current.status, action);
+      if (action === "complete" && milestones.some(({ status }) => status === "pending")) {
+        throw new AppException(ProjectsErrors.PROJECT_MILESTONES_INCOMPLETE);
+      }
+
+      const project = await this.projectsRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        projectAllowedFrom(action),
+        transitionPatch(action, current, this.clock.now()),
+      );
+      if (!project) throw projectNotFound();
+      await this.activityRecorder.record(tx, {
+        ownerId,
+        subjectType: "project",
+        subjectId: id,
+        action: PROJECT_ACTIVITY[action],
+        actor: "owner",
+      });
+      return { detail: { project, milestones }, changed: true };
+    });
+    if (changed) this.logger.log(PROJECT_LOG[action], { projectId: id, ownerId });
+    return detail;
   }
 
   private async transitionMilestone(

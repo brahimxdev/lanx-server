@@ -108,4 +108,48 @@ export class ProjectsController {
   ): Promise<void> {
     await this.projectsService.delete(ownerId, projectId);
   }
+
+  @Post(":id/complete")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: projectResponseSchema })
+  async completeProject(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) projectId: string,
+  ): Promise<ProjectResponse> {
+    const detail = await this.projectsService.complete(ownerId, projectId);
+    return toProjectResponse(detail);
+  }
+
+  @Post(":id/reopen")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: projectResponseSchema })
+  async reopenProject(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) projectId: string,
+  ): Promise<ProjectResponse> {
+    const detail = await this.projectsService.reopen(ownerId, projectId);
+    return toProjectResponse(detail);
+  }
+
+  @Post(":id/archive")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: projectResponseSchema })
+  async archiveProject(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) projectId: string,
+  ): Promise<ProjectResponse> {
+    const detail = await this.projectsService.archive(ownerId, projectId);
+    return toProjectResponse(detail);
+  }
+
+  @Post(":id/restore")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: projectResponseSchema })
+  async restoreProject(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) projectId: string,
+  ): Promise<ProjectResponse> {
+    const detail = await this.projectsService.restore(ownerId, projectId);
+    return toProjectResponse(detail);
+  }
 }
