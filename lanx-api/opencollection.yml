@@ -70,6 +70,7 @@ docs:
     - **clients**: the owner's clients: create, list and search, get, update, archive and restore. **Create client** saves `clientId`.
     - **proposals**: the owner's proposals (create, list, update, send, revise, delete, activity) and the client's public link (view, accept, decline). **Create proposal** needs `clientId` and saves `proposalId`; **Send proposal** needs a verified email and saves `proposalToken`.
     - **contracts**: the owner's contracts (create, list, update, send and sign, revise, void, delete, activity) and the client's public link (view, sign, signed PDF download). **Create contract** or **List contracts** with `proposalId` saves `contractId`; **Send contract** needs a verified email and saves `contractToken`.
+    - **projects**: the owner's projects (create, list, update, complete, reopen, archive, restore, delete, activity) and their milestones (complete, reopen). **Create project** needs `clientId`; it and **List projects** with `contractId` save `projectId`, and **Get project** saves the next pending `milestoneId`.
 
     Owner routes inherit `Authorization: Bearer {{accessToken}}` from here. Public routes and the presigned storage upload send no auth. The access token lasts 15 minutes. Before each owner request, a collection script checks it: if it expires within 30 seconds, it runs **auth / Refresh session** first, which uses the `refreshToken` cookie (30 days) and saves a new `accessToken`. Sign in again only when that refresh fails (cookie expired, reused or cleared).
 

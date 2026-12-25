@@ -1,0 +1,57 @@
+info:
+  name: Update project
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/projects/:projectId"
+  params:
+    - name: projectId
+      value: "{{projectId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "title": "{{projectTitle}}",
+        "description": "Private notes: launch moved to May."
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: projectTitle
+      value: Brand refresh (2027)
+      description: 1 to 200 characters
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        console.log(`Project "${res.getBody().title}" updated.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("title is updated", () => {
+          expect(res.getBody().title).to.equal(bru.getRequestVar("projectTitle"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update project
+
+  `PATCH /projects/:projectId` (owner). Changes an active project. Send any of `clientId`, `title`, `description`, `currency`, `taxRateBps`, `schedule`; an empty body is refused. `schedule` is written whole: send a milestone's `id` to keep it, leave the `id` out to add one, and leave a milestone out to remove it.
+
+  A project from a contract only takes `title` and `description`. Completed milestones can't be changed, moved or removed, and `clientId`, `currency` and `taxRateBps` are locked once one is completed.
+
+  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (not active), `409 PROJECT_SCHEDULE_LOCKED` (terms come from the contract), `409 PROJECT_MILESTONE_LOCKED`, `409 CLIENT_ARCHIVED`, `422 PROJECT_SCHEDULE_INVALID`, `422 VALIDATION_FAILED`.

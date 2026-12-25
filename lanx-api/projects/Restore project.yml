@@ -1,0 +1,41 @@
+info:
+  name: Restore project
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{baseUrl}}/projects/:projectId/restore"
+  params:
+    - name: projectId
+      value: "{{projectId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("project is no longer archived", () => {
+          const body = res.getBody();
+          expect(body.status).to.be.oneOf(["active", "completed"]);
+          expect(body.archivedAt).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Restore project
+
+  `POST /projects/:projectId/restore` (owner). No body. Takes an archived project back to the status it had: `completed` if it was completed, otherwise `active`. Restoring a project that isn't archived returns it unchanged.
+
+  Errors: `404 NOT_FOUND`, `422 VALIDATION_FAILED` (id isn't a uuid).

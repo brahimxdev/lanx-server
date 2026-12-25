@@ -1,0 +1,73 @@
+info:
+  name: Create project
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/projects"
+  body:
+    type: json
+    data: |-
+      {
+        "clientId": "{{clientId}}",
+        "title": "{{projectTitle}}",
+        "description": "Private notes: kick-off call on Monday.",
+        "currency": "{{projectCurrency}}",
+        "taxRateBps": 0,
+        "schedule": {
+          "billingType": "milestone",
+          "totalAmount": 500000,
+          "milestones": [
+            { "title": "Kick-off", "amount": 200000, "invoiceTrigger": "on_completion" },
+            { "title": "Launch", "amount": 300000, "invoiceTrigger": "on_completion" }
+          ]
+        }
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: projectTitle
+      value: Brand refresh
+      description: 1 to 200 characters
+    - name: projectCurrency
+      value: USD
+      description: ISO 4217 code
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 201) return;
+
+        const { id, title, schedule } = res.getBody();
+        bru.setEnvVar("projectId", id);
+        bru.setEnvVar("milestoneId", schedule.milestones[0].id);
+        console.log(`Project "${title}" created (saved as projectId); first of ${schedule.milestones.length} milestone(s) saved as milestoneId.`);
+    - type: tests
+      code: |-
+        test("responds 201 Created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+        test("project is active for the client", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("active");
+          expect(body.clientId).to.equal(bru.getEnvVar("clientId"));
+          expect(body.contractId).to.equal(null);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create project
+
+  `POST /projects` (owner). Creates a manual `active` project for `clientId`, without a contract. `description` and `taxRateBps` are optional. `schedule` is written whole: its milestones must add up to `totalAmount`, a `fixed` schedule has exactly one, and `on_due_date` needs a `dueOn`. Projects from a signed contract are created on their own: find them with **List projects** and `contractId`.
+
+  Needs `clientId` from **clients / Create client**. Saves `projectId`, and the first milestone's id as `milestoneId`. `Idempotency-Key` is optional here.
+
+  Errors: `404 NOT_FOUND` (client unknown or another owner's), `409 CLIENT_ARCHIVED`, `422 PROJECT_SCHEDULE_INVALID` (the error's `problems` lists why), `422 VALIDATION_FAILED`.
