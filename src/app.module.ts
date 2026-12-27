@@ -19,6 +19,7 @@ import { TimeModule } from "./core/time/index.js";
 import { AuthModule } from "./modules/auth/auth.module.js";
 import { ClientsModule } from "./modules/clients/clients.module.js";
 import { ContractsModule } from "./modules/contracts/contracts.module.js";
+import { InvoicesModule } from "./modules/invoices/invoices.module.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { ProposalsModule } from "./modules/proposals/proposals.module.js";
 import { FilesModule } from "./modules/files/files.module.js";
@@ -54,6 +55,7 @@ import { UsersModule } from "./modules/users/users.module.js";
     ProposalsModule,
     ContractsModule,
     ProjectsModule,
+    InvoicesModule,
   ],
 })
 export class AppModule {}

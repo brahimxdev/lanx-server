@@ -43,6 +43,8 @@ const APP_TABLES = [
   "email_tokens",
   "files",
   "idempotency_keys",
+  "invoice_line_items",
+  "invoices",
   "milestones",
   "oidc_logins",
   "projects",
