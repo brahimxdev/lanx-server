@@ -4,7 +4,7 @@ import { toBusinessProfilePatch, toBusinessProfileResponse } from "../users.mapp
 import type { BusinessProfileRow } from "../users.tables.js";
 
 describe("toBusinessProfileResponse", () => {
-  it("maps a missing row to every field null and updatedAt null", () => {
+  it("maps a missing row to null fields and the default payment terms", () => {
     expect(toBusinessProfileResponse(null, null)).toEqual({
       businessName: null,
       legalName: null,
@@ -20,6 +20,7 @@ describe("toBusinessProfileResponse", () => {
       profession: null,
       professionOther: null,
       professionLabel: null,
+      paymentTermsDays: 14,
       logoUrl: null,
       logoFileId: null,
       updatedAt: null,
@@ -44,6 +45,7 @@ describe("toBusinessProfileResponse", () => {
       website: "https://lovelace.dev",
       profession: "data_analyst",
       professionOther: null,
+      paymentTermsDays: 30,
       logoFileId,
       createdAt: updatedAt,
       updatedAt,
@@ -64,6 +66,7 @@ describe("toBusinessProfileResponse", () => {
       profession: "data_analyst",
       professionOther: null,
       professionLabel: "Data analyst",
+      paymentTermsDays: 30,
       logoUrl: "https://cdn.test/logo/x.webp",
       logoFileId,
       updatedAt: "2026-12-14T10:00:00.000Z",

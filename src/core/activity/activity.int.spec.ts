@@ -77,6 +77,9 @@ describe("ActivityRecorder", () => {
     const row = await record({ subjectType: "contract", action: "contract.created" });
 
     expect(row.subjectType).toBe("contract");
+
+    const invoice = await record({ subjectType: "invoice", action: "invoice.created" });
+    expect(invoice.subjectType).toBe("invoice");
     const page = await recorder.listForSubjectForOwner(ownerId, "contract", subjectId, {
       limit: 10,
     });

@@ -1,4 +1,5 @@
 import { OTHER_PROFESSION, professionLabel } from "@/core/reference/index.js";
+import { DEFAULT_PAYMENT_TERMS_DAYS } from "./domain/payment-terms.js";
 import type { BusinessProfilePatch } from "./users.repository.js";
 import type {
   BusinessProfileResponse,
@@ -40,6 +41,7 @@ export const toBusinessProfileResponse = (
   profession: row?.profession ?? null,
   professionOther: row?.professionOther ?? null,
   professionLabel: professionLabel(row?.profession ?? null, row?.professionOther ?? null),
+  paymentTermsDays: row?.paymentTermsDays ?? DEFAULT_PAYMENT_TERMS_DAYS,
   logoUrl,
   logoFileId: row?.logoFileId ?? null,
   updatedAt: row?.updatedAt.toISOString() ?? null,

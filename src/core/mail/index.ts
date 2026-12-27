@@ -4,6 +4,7 @@ export {
   type MailAttachmentLoader,
   MailAttachmentNotFoundError,
 } from "./mail-attachments.js";
+export { formatDateOn, formatInstantIn, fromNameFor } from "./mail-format.js";
 export { MailWorkerModule } from "./mail-worker.module.js";
 export {
   type AccountExistsMailRequest,

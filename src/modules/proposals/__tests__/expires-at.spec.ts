@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { expiresAtFor, todayIn } from "../domain/expires-at.js";
+import { todayIn } from "@/core/time/index.js";
+import { expiresAtFor } from "../domain/expires-at.js";
 
 describe("expiresAtFor", () => {
   it.each([
@@ -26,21 +27,8 @@ describe("expiresAtFor", () => {
       "2027-04-04T04:00:00.000Z",
     );
   });
-});
 
-describe("todayIn", () => {
-  const instant = new Date("2027-03-15T03:30:00.000Z");
-
-  it.each([
-    ["America/New_York", "2027-03-14"],
-    ["UTC", "2027-03-15"],
-    ["Africa/Lagos", "2027-03-15"],
-    ["Pacific/Honolulu", "2027-03-14"],
-  ])("in %s is %s", (timeZone, expected) => {
-    expect(todayIn(timeZone, instant)).toBe(expected);
-  });
-
-  it("agrees with expiresAtFor at the boundary", () => {
+  it("agrees with todayIn at the boundary", () => {
     const end = expiresAtFor("2027-03-14", "America/New_York");
     expect(todayIn("America/New_York", new Date(end.getTime() - 1))).toBe("2027-03-14");
     expect(todayIn("America/New_York", end)).toBe("2027-03-15");

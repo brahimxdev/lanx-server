@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { appConfig, type AppConfig } from "@/config/index.js";
-import { mailQueue, type MailQueue } from "@/core/mail/index.js";
+import { fromNameFor, mailQueue, type MailQueue } from "@/core/mail/index.js";
 import { PublicLinksService } from "@/core/public-links/index.js";
 import {
   type EnqueueOptions,
@@ -11,7 +11,6 @@ import {
   type QueueProducer,
 } from "@/core/queues/index.js";
 import type { CurrencyCode } from "@/core/reference/index.js";
-import { fromNameFor } from "@/modules/proposals/domain/mail-format.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { ContractsRepository } from "./contracts.repository.js";
 import type { ContractRow } from "./contracts.tables.js";

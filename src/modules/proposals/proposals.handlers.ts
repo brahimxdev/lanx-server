@@ -5,7 +5,13 @@ import {
   type OutboxHandlerContext,
 } from "@nestjs/outbox";
 import { appConfig, type AppConfig } from "@/config/index.js";
-import { mailQueue, type MailQueue } from "@/core/mail/index.js";
+import {
+  formatDateOn,
+  formatInstantIn,
+  fromNameFor,
+  mailQueue,
+  type MailQueue,
+} from "@/core/mail/index.js";
 import { formatMoney } from "@/core/money/index.js";
 import { parseTopicPayload, traceIdOf } from "@/core/outbox/index.js";
 import { PublicLinksService } from "@/core/public-links/index.js";
@@ -19,7 +25,6 @@ import {
   type QueueProducer,
 } from "@/core/queues/index.js";
 import { UsersService } from "@/modules/users/users.service.js";
-import { formatDateOn, formatInstantIn, fromNameFor } from "./domain/mail-format.js";
 import { proposalAccepted, proposalDeclined, proposalSent } from "./proposals.events.js";
 import { ProposalsRepository } from "./proposals.repository.js";
 

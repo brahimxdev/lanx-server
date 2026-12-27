@@ -5,6 +5,7 @@ import {
   index,
   pgEnum,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -12,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { citext, maxLength } from "@/core/database/column-types.js";
 import { AUTH_PROVIDERS } from "./domain/identity.js";
+import { DEFAULT_PAYMENT_TERMS_DAYS, MAX_PAYMENT_TERMS_DAYS } from "./domain/payment-terms.js";
 
 export const authProviderEnum = pgEnum("auth_provider", AUTH_PROVIDERS);
 
@@ -71,6 +73,7 @@ export const businessProfiles = pgTable(
     // Plain text so a new profession needs no migration.
     profession: text("profession"),
     professionOther: text("profession_other"),
+    paymentTermsDays: smallint("payment_terms_days").notNull().default(DEFAULT_PAYMENT_TERMS_DAYS),
     logoFileId: uuid("logo_file_id"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -93,6 +96,10 @@ export const businessProfiles = pgTable(
     check(
       "business_profiles_profession_other_check",
       sql`${t.professionOther} IS NULL OR ${t.profession} IS NOT DISTINCT FROM 'other'`,
+    ),
+    check(
+      "business_profiles_payment_terms_days_check",
+      sql`${t.paymentTermsDays} BETWEEN 0 AND ${sql.raw(String(MAX_PAYMENT_TERMS_DAYS))}`,
     ),
   ],
 );

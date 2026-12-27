@@ -41,6 +41,7 @@ const EMPTY_PROFILE = {
   profession: null,
   professionOther: null,
   professionLabel: null,
+  paymentTermsDays: 14,
   logoUrl: null,
   logoFileId: null,
   updatedAt: null,
@@ -108,7 +109,7 @@ describe("Business settings and logo", () => {
   const readyLogo = (ownerId = owner.id) => insertReadyFile(db, ownerId, "logo");
 
   describe("GET /me/business", () => {
-    it("returns every field null and updatedAt null before any update", async () => {
+    it("returns null fields and the default payment terms before any update", async () => {
       const res = await getBusiness();
 
       expect(res.status).toBe(200);
@@ -261,6 +262,48 @@ describe("Business settings and logo", () => {
           "VALIDATION_FAILED",
           422,
         );
+        expect(await reloadProfile()).toBeNull();
+      });
+    });
+
+    describe("payment terms", () => {
+      const savedTerms = () => app.get(UsersService).getPaymentTermsDays(owner.id);
+
+      it("default to 14 days without a row and in a row that never set them", async () => {
+        expect(await savedTerms()).toBe(14);
+
+        await patchBusiness({ city: "London" }).expect(200);
+
+        expect((await getBusiness()).body.paymentTermsDays).toBe(14);
+        expect(await savedTerms()).toBe(14);
+      });
+
+      it.each([0, 30, 365])("saves %i days and keeps them on a later update", async (days) => {
+        const res = await patchBusiness({ paymentTermsDays: days });
+
+        expect(res.status).toBe(200);
+        expect(res.body.paymentTermsDays).toBe(days);
+        await patchBusiness({ city: "London" }).expect(200);
+        expect((await getBusiness()).body.paymentTermsDays).toBe(days);
+        expect(await savedTerms()).toBe(days);
+      });
+
+      it("reads inside the caller's transaction", async () => {
+        await db.transaction(async (tx) => {
+          await tx.insert(businessProfiles).values({ ownerId: owner.id, paymentTermsDays: 7 });
+
+          expect(await app.get(UsersService).getPaymentTermsDays(owner.id, tx)).toBe(7);
+          expect(await savedTerms()).toBe(14);
+        });
+      });
+
+      it.each([-1, 366, 1.5, null])("refuses %j with 422 paymentTermsDays", async (days) => {
+        const res = await patchBusiness({ paymentTermsDays: days });
+
+        expectProblem(res, "VALIDATION_FAILED", 422);
+        expect(res.body.errors).toEqual([
+          { path: "paymentTermsDays", message: expect.any(String) },
+        ]);
         expect(await reloadProfile()).toBeNull();
       });
     });

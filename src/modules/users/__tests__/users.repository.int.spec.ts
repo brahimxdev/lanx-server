@@ -281,6 +281,18 @@ describe("UsersRepository", () => {
       },
     );
 
+    it("enforces business_profiles_payment_terms_days_check", async () => {
+      for (const paymentTermsDays of [-1, 366]) {
+        await expectCheckViolation(
+          insertBusinessProfile(db, owner.id, { paymentTermsDays }),
+          "business_profiles_payment_terms_days_check",
+        );
+      }
+      await expect(
+        insertBusinessProfile(db, owner.id, { paymentTermsDays: 365 }),
+      ).resolves.toMatchObject({ paymentTermsDays: 365 });
+    });
+
     it("allows profession_other with other, up to 100 characters", async () => {
       await expectCheckViolation(
         insertBusinessProfile(db, owner.id, {
