@@ -6,6 +6,7 @@ export {
   defineModuleErrors,
   errorTypeUri,
 } from "./error-definition.js";
+export { failureCode } from "./failure-code.js";
 export { ErrorsModule } from "./errors.module.js";
 export { PlatformErrors, errorForStatus } from "./platform-errors.js";
 export {

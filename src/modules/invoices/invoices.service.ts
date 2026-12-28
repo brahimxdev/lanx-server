@@ -6,6 +6,7 @@ import {
   type ActivityEventRow,
   ActivityRecorder,
 } from "@/core/activity/index.js";
+import type { InvoiceTrigger } from "@/core/billing/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import {
@@ -23,6 +24,7 @@ import { ProjectsErrors } from "@/modules/projects/projects.errors.js";
 import { ProjectsService } from "@/modules/projects/projects.service.js";
 import type { MilestoneRow, ProjectRow } from "@/modules/projects/projects.tables.js";
 import { UsersService } from "@/modules/users/users.service.js";
+import { shouldAutoInvoice } from "./domain/auto-invoice.js";
 import { problemsOf } from "./domain/invoice-sendability.js";
 import { assertTransition } from "./domain/invoice-status.js";
 import { computeLines, computeTotals, type LineInput } from "./domain/invoice-totals.js";
@@ -166,6 +168,35 @@ export class InvoicesService {
       `Invoice ${saved.invoice.id} created from milestone ${milestoneId} for owner ${ownerId}`,
     );
     return this.toDetail(ownerId, saved);
+  }
+
+  async draftForMilestone(
+    ownerId: string,
+    milestoneId: string,
+    trigger: InvoiceTrigger,
+  ): Promise<InvoiceRow | null> {
+    const today = trigger === "on_due_date" ? await this.todayFor(ownerId) : null;
+    const invoice = await this.db.transaction(async (tx) => {
+      const locked = await this.lockMilestoneIfPresent(tx, ownerId, milestoneId);
+      if (!locked || !shouldAutoInvoice({ ...locked, trigger, today })) return null;
+      const saved = await this.insertFromMilestone(tx, locked.project, locked.milestone, "system");
+      return saved.invoice;
+    });
+    if (invoice) {
+      this.logger.log(
+        `Invoice ${invoice.id} drafted from milestone ${milestoneId} for owner ${ownerId}`,
+      );
+    }
+    return invoice;
+  }
+
+  private async lockMilestoneIfPresent(tx: DbExecutor, ownerId: string, milestoneId: string) {
+    try {
+      return await this.projectsService.lockMilestoneForBilling(tx, ownerId, milestoneId);
+    } catch (err) {
+      if (err instanceof AppException && err.code === PlatformErrors.NOT_FOUND.code) return null;
+      throw err;
+    }
   }
 
   private async createCustom(

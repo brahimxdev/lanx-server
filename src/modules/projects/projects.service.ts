@@ -12,6 +12,7 @@ import {
   toPage,
 } from "@/core/http/index.js";
 import { MoneyRangeError } from "@/core/money/index.js";
+import { DomainEvents } from "@/core/outbox/index.js";
 import { Clock } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { ContractsService } from "@/modules/contracts/contracts.service.js";
@@ -32,6 +33,7 @@ import {
 } from "./domain/project-status.js";
 import { diffSchedule, type ScheduleDiff } from "./domain/schedule-diff.js";
 import { ProjectsErrors } from "./projects.errors.js";
+import { milestoneCompleted } from "./projects.events.js";
 import {
   type ProjectDetail,
   type ProjectListRow,
@@ -190,6 +192,7 @@ export class ProjectsService {
     private readonly clientsService: ClientsService,
     private readonly contractsService: ContractsService,
     private readonly activityRecorder: ActivityRecorder,
+    private readonly events: DomainEvents,
     private readonly clock: Clock,
   ) {}
 
@@ -580,6 +583,12 @@ export class ProjectsService {
         actor: "owner",
         data: { milestoneId, position: updated.position },
       });
+      if (action === "complete") {
+        await this.events.add(tx, milestoneCompleted, {
+          key: milestoneId,
+          payload: { milestoneId, projectId: project.id, ownerId },
+        });
+      }
       return { milestone: updated, changed: true };
     });
     if (changed) {

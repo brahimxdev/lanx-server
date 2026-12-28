@@ -7,6 +7,7 @@ import type { App } from "supertest/types.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityRecorder, activityEvents } from "@/core/activity/index.js";
 import type { DbExecutor } from "@/core/database/database.types.js";
+import { DomainEvents } from "@/core/outbox/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
@@ -112,6 +113,13 @@ describe("Milestone actions", () => {
     activity: await activity(),
   });
 
+  const outboxMessages = async () => {
+    const { rows } = await db.execute<{ topic: string; key: string; payload: unknown }>(
+      sql`select topic, key, payload from nest_outbox.messages`,
+    );
+    return rows;
+  };
+
   const insertActive = async () => {
     const { project, milestones: rows } = await insertProject(db, ownerA.id, clientA.id);
     return { project, first: rows[0]!, second: rows[1]! };
@@ -198,16 +206,39 @@ describe("Milestone actions", () => {
     });
   });
 
-  it("writes no outbox message", async () => {
-    const { first } = await insertActive();
+  it("emits milestone.completed once, and nothing on a repeat or a reopen", async () => {
+    const { project, first } = await insertActive();
+
+    await complete(first.id).expect(200);
+    const expected = [
+      {
+        topic: "milestone.completed",
+        key: first.id,
+        payload: { milestoneId: first.id, projectId: project.id, ownerId: ownerA.id },
+      },
+    ];
+    expect(await outboxMessages()).toEqual(expected);
 
     await complete(first.id).expect(200);
     await reopen(first.id).expect(200);
+    await reopen(first.id).expect(200);
+    expect(await outboxMessages()).toEqual(expected);
+  });
 
-    const { rows } = await db.execute<{ topic: string }>(
-      sql`select topic from nest_outbox.messages`,
-    );
-    expect(rows).toEqual([]);
+  it("rolls back the completion and its event together", async () => {
+    const { first } = await insertActive();
+    const before = await snapshot();
+    const events = app.get(DomainEvents, { strict: false });
+    const add = events.add.bind(events);
+    vi.spyOn(events, "add").mockImplementationOnce(async (...args) => {
+      await add(...args);
+      throw new Error("Failure after the event was added");
+    });
+
+    expect((await complete(first.id)).status).toBe(500);
+
+    expect(await snapshot()).toEqual(before);
+    expect(await outboxMessages()).toEqual([]);
   });
 
   describe("repeats", () => {
