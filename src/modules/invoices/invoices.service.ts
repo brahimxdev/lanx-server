@@ -1,9 +1,20 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { type ActivityActor, type ActivityData, ActivityRecorder } from "@/core/activity/index.js";
+import {
+  type ActivityActor,
+  type ActivityData,
+  type ActivityEventRow,
+  ActivityRecorder,
+} from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
-import type { FieldError } from "@/core/http/index.js";
+import {
+  decodeCursor,
+  encodeCursor,
+  type FieldError,
+  type Page,
+  toPage,
+} from "@/core/http/index.js";
 import { MoneyRangeError, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { Clock, todayIn } from "@/core/time/index.js";
@@ -15,13 +26,16 @@ import { UsersService } from "@/modules/users/users.service.js";
 import { problemsOf } from "./domain/invoice-sendability.js";
 import { assertTransition } from "./domain/invoice-status.js";
 import { computeLines, computeTotals, type LineInput } from "./domain/invoice-totals.js";
+import { isOverdue } from "./domain/overdue.js";
 import { InvoicesErrors } from "./invoices.errors.js";
-import { type InvoiceDetail, toDraftPatch } from "./invoices.mapper.js";
+import { type InvoiceDetail, type InvoiceListRow, toDraftPatch } from "./invoices.mapper.js";
 import { InvoicesRepository, type NewCustomLine } from "./invoices.repository.js";
 import type {
+  ActivityQuery,
   CreateCustomInvoiceRequest,
   CreateInvoiceRequest,
   InvoiceLineInput,
+  ListInvoicesQuery,
   UpdateInvoiceRequest,
 } from "./invoices.schemas.js";
 import type { InvoiceLineItemRow, InvoiceRow } from "./invoices.tables.js";
@@ -199,6 +213,46 @@ export class InvoicesService {
     return this.toDetail(ownerId, { invoice, lines });
   }
 
+  async list(ownerId: string, query: ListInvoicesQuery): Promise<Page<InvoiceListRow>> {
+    const { sort, limit, cursor } = query;
+    const after = cursor === undefined ? undefined : decodeCursor(cursor, sort, null);
+    const today = await this.todayFor(ownerId);
+    const rows = await this.invoicesRepository.listForOwner(ownerId, {
+      status: query.status,
+      clientId: query.clientId,
+      projectId: query.projectId,
+      overdueOn: query.overdue === undefined ? undefined : today,
+      q: query.q,
+      sort,
+      limit,
+      after: after === undefined ? undefined : { id: after.id },
+    });
+    const page = toPage(rows, limit, (last) => encodeCursor(sort, { id: last.id }));
+
+    const names = await this.clientsService.getDisplayNamesForOwner(
+      ownerId,
+      page.data.map((row) => row.clientId),
+    );
+    return {
+      data: page.data.map((row) => ({
+        ...row,
+        clientName: names.get(row.clientId) ?? "",
+        overdue: isOverdue(row, today),
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
+
+  async activity(
+    ownerId: string,
+    id: string,
+    query: ActivityQuery,
+  ): Promise<Page<ActivityEventRow>> {
+    const invoice = await this.invoicesRepository.findByIdForOwner(ownerId, id);
+    if (!invoice) throw invoiceNotFound();
+    return this.activityRecorder.listForSubjectForOwner(ownerId, "invoice", id, query);
+  }
+
   async update(ownerId: string, id: string, body: UpdateInvoiceRequest): Promise<InvoiceDetail> {
     const saved = await this.db.transaction(async (tx) => {
       const current = await this.invoicesRepository.lockForOwner(tx, ownerId, id);
@@ -320,11 +374,15 @@ export class InvoicesService {
     });
   }
 
+  private async todayFor(ownerId: string): Promise<string> {
+    return todayIn(await this.usersService.getTimezone(ownerId), this.clock.now());
+  }
+
   private async toDetail(
     ownerId: string,
     { invoice, lines }: InvoiceContent,
   ): Promise<InvoiceDetail> {
-    const today = todayIn(await this.usersService.getTimezone(ownerId), this.clock.now());
+    const today = await this.todayFor(ownerId);
     const problems =
       invoice.status === "draft"
         ? problemsOf({ lines, total: invoice.total, dueOn: invoice.dueOn, today })

@@ -1,7 +1,15 @@
+import type { ActivityEventRow } from "@/core/activity/index.js";
+import type { Page } from "@/core/http/index.js";
 import type { InvoiceProblem } from "./domain/invoice-sendability.js";
 import { isOverdue } from "./domain/overdue.js";
 import type { InvoiceDraftPatch } from "./invoices.repository.js";
-import type { InvoiceResponse, UpdateInvoiceRequest } from "./invoices.schemas.js";
+import type {
+  ActivityListResponse,
+  InvoiceListItem,
+  InvoiceResponse,
+  ListInvoicesResponse,
+  UpdateInvoiceRequest,
+} from "./invoices.schemas.js";
 import type { InvoiceLineItemRow, InvoiceRow } from "./invoices.tables.js";
 
 export interface InvoiceDetail {
@@ -56,6 +64,42 @@ export const toInvoiceResponse = ({
   voidReason: invoice.voidReason,
   createdAt: invoice.createdAt.toISOString(),
   updatedAt: invoice.updatedAt.toISOString(),
+});
+
+export type InvoiceListRow = InvoiceRow & { clientName: string; overdue: boolean };
+
+export const toInvoiceListItem = (row: InvoiceListRow): InvoiceListItem => ({
+  id: row.id,
+  number: row.number,
+  status: row.status,
+  overdue: row.overdue,
+  clientId: row.clientId,
+  clientName: row.clientName,
+  projectId: row.projectId,
+  currency: row.currency,
+  total: row.total,
+  amountDue: row.amountDue,
+  dueOn: row.dueOn,
+  sentAt: row.sentAt?.toISOString() ?? null,
+  paidAt: row.paidAt?.toISOString() ?? null,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export const toInvoiceListResponse = (page: Page<InvoiceListRow>): ListInvoicesResponse => ({
+  data: page.data.map(toInvoiceListItem),
+  nextCursor: page.nextCursor,
+});
+
+export const toActivityListResponse = (page: Page<ActivityEventRow>): ActivityListResponse => ({
+  data: page.data.map((event) => ({
+    id: event.id,
+    action: event.action,
+    actor: event.actor,
+    occurredAt: event.occurredAt.toISOString(),
+    data: event.data,
+  })),
+  nextCursor: page.nextCursor,
 });
 
 export const toDraftPatch = (body: UpdateInvoiceRequest): InvoiceDraftPatch => {

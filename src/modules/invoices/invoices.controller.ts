@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from "@nestjs/common";
 import { Idempotent } from "@nestjs/idempotency";
 import {
@@ -17,12 +18,24 @@ import {
   ApiOkResponse,
 } from "@nestjs/swagger";
 import { CurrentOwner, uuid } from "@/core/http/index.js";
-import { toInvoiceResponse } from "./invoices.mapper.js";
 import {
+  toActivityListResponse,
+  toInvoiceListResponse,
+  toInvoiceResponse,
+} from "./invoices.mapper.js";
+import {
+  type ActivityListResponse,
+  type ActivityQuery,
+  activityListResponseSchema,
+  activityQuerySchema,
   type CreateInvoiceRequest,
   createInvoiceRequestSchema,
   type InvoiceResponse,
   invoiceResponseSchema,
+  type ListInvoicesQuery,
+  type ListInvoicesResponse,
+  listInvoicesQuerySchema,
+  listInvoicesResponseSchema,
   type UpdateInvoiceRequest,
   updateInvoiceRequestSchema,
 } from "./invoices.schemas.js";
@@ -42,6 +55,27 @@ export class InvoicesController {
   ): Promise<InvoiceResponse> {
     const detail = await this.invoicesService.create(ownerId, body);
     return toInvoiceResponse(detail);
+  }
+
+  @Get()
+  @ApiOkResponse({ standardSchema: listInvoicesResponseSchema })
+  async listInvoices(
+    @CurrentOwner() ownerId: string,
+    @Query({ schema: listInvoicesQuerySchema }) query: ListInvoicesQuery,
+  ): Promise<ListInvoicesResponse> {
+    const page = await this.invoicesService.list(ownerId, query);
+    return toInvoiceListResponse(page);
+  }
+
+  @Get(":id/activity")
+  @ApiOkResponse({ standardSchema: activityListResponseSchema })
+  async listInvoiceActivity(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) invoiceId: string,
+    @Query({ schema: activityQuerySchema }) query: ActivityQuery,
+  ): Promise<ActivityListResponse> {
+    const page = await this.invoicesService.activity(ownerId, invoiceId, query);
+    return toActivityListResponse(page);
   }
 
   @Get(":id")
