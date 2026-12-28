@@ -1,5 +1,6 @@
 import type { ActivityEventRow } from "@/core/activity/index.js";
 import type { Page } from "@/core/http/index.js";
+import type { SenderProfile } from "@/modules/users/users.service.js";
 import type { InvoiceProblem } from "./domain/invoice-sendability.js";
 import { isOverdue } from "./domain/overdue.js";
 import type { InvoiceDraftPatch } from "./invoices.repository.js";
@@ -8,6 +9,7 @@ import type {
   InvoiceListItem,
   InvoiceResponse,
   ListInvoicesResponse,
+  SenderSnapshot,
   UpdateInvoiceRequest,
 } from "./invoices.schemas.js";
 import type { InvoiceLineItemRow, InvoiceRow } from "./invoices.tables.js";
@@ -17,6 +19,7 @@ export interface InvoiceDetail {
   lines: InvoiceLineItemRow[];
   milestoneId: string | null;
   problems: InvoiceProblem[];
+  publicUrl: string | null;
   today: string;
 }
 
@@ -25,6 +28,7 @@ export const toInvoiceResponse = ({
   lines,
   milestoneId,
   problems,
+  publicUrl,
   today,
 }: InvoiceDetail): InvoiceResponse => ({
   id: invoice.id,
@@ -55,7 +59,7 @@ export const toInvoiceResponse = ({
   dueOn: invoice.dueOn,
   notes: invoice.notes,
   problems,
-  publicUrl: null,
+  publicUrl,
   pdfFileId: invoice.pdfFileId,
   sentAt: invoice.sentAt?.toISOString() ?? null,
   viewedAt: invoice.viewedAt?.toISOString() ?? null,
@@ -64,6 +68,16 @@ export const toInvoiceResponse = ({
   voidReason: invoice.voidReason,
   createdAt: invoice.createdAt.toISOString(),
   updatedAt: invoice.updatedAt.toISOString(),
+});
+
+export const toInvoiceSenderSnapshot = (profile: SenderProfile): SenderSnapshot => ({
+  businessName: profile.businessName,
+  legalName: profile.legalName,
+  email: profile.email,
+  taxId: profile.taxId,
+  address: profile.address,
+  logoUrl: profile.logoUrl,
+  logoFileId: profile.logoFileId,
 });
 
 export type InvoiceListRow = InvoiceRow & { clientName: string; overdue: boolean };

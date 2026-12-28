@@ -152,6 +152,18 @@ describe("InvoicesMaintenanceService.draftDueMilestones", () => {
     expect(await db.select().from(invoices)).toEqual([]);
   });
 
+  it("doesn't draft again after the owner voids the invoice", async () => {
+    await insertMilestone();
+    await maintenance.draftDueMilestones();
+    const [draft] = await db.select().from(invoices);
+    await service.send(owner.id, draft!.id);
+    await service.voidInvoice(owner.id, draft!.id, {});
+
+    expect(await maintenance.draftDueMilestones()).toBe(0);
+
+    expect(await db.select().from(invoices)).toMatchObject([{ id: draft!.id, status: "void" }]);
+  });
+
   // §9 row 11
   it("skips an archived project and drafts on the next run after a restore", async () => {
     const milestone = await insertMilestone({}, insertArchivedProject);

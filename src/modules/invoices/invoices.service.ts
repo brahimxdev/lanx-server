@@ -19,20 +19,28 @@ import {
 import { MoneyRangeError, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { DomainEvents } from "@/core/outbox/index.js";
-import { Clock, todayIn } from "@/core/time/index.js";
+import { PublicLinksService } from "@/core/public-links/index.js";
+import { addDays, Clock, todayIn } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { ProjectsErrors } from "@/modules/projects/projects.errors.js";
 import { ProjectsService } from "@/modules/projects/projects.service.js";
 import type { MilestoneRow, ProjectRow } from "@/modules/projects/projects.tables.js";
+import { toClientSnapshot } from "@/modules/proposals/proposals.mapper.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { shouldAutoInvoice } from "./domain/auto-invoice.js";
 import { problemsOf } from "./domain/invoice-sendability.js";
-import { assertTransition } from "./domain/invoice-status.js";
+import { allowedFrom, assertTransition } from "./domain/invoice-status.js";
 import { computeLines, computeTotals, type LineInput } from "./domain/invoice-totals.js";
 import { isOverdue } from "./domain/overdue.js";
+import { isInvoiceLinkActive } from "./domain/public-link.js";
 import { InvoicesErrors } from "./invoices.errors.js";
 import { invoiceDrafted } from "./invoices.events.js";
-import { type InvoiceDetail, type InvoiceListRow, toDraftPatch } from "./invoices.mapper.js";
+import {
+  type InvoiceDetail,
+  type InvoiceListRow,
+  toDraftPatch,
+  toInvoiceSenderSnapshot,
+} from "./invoices.mapper.js";
 import { InvoicesRepository, type NewCustomLine } from "./invoices.repository.js";
 import type {
   ActivityQuery,
@@ -41,6 +49,7 @@ import type {
   InvoiceLineInput,
   ListInvoicesQuery,
   UpdateInvoiceRequest,
+  VoidInvoiceRequest,
 } from "./invoices.schemas.js";
 import type { InvoiceLineItemRow, InvoiceRow } from "./invoices.tables.js";
 
@@ -141,6 +150,7 @@ export class InvoicesService {
     private readonly documentNumbers: DocumentNumbers,
     private readonly activityRecorder: ActivityRecorder,
     private readonly events: DomainEvents,
+    private readonly publicLinks: PublicLinksService,
     private readonly clock: Clock,
   ) {}
 
@@ -340,20 +350,98 @@ export class InvoicesService {
 
   async delete(ownerId: string, id: string): Promise<void> {
     await this.db.transaction(async (tx) => {
-      const found = await this.invoicesRepository.findByIdForOwner(ownerId, id, tx);
-      if (!found) throw invoiceNotFound();
-      // Lock order is project, invoice, milestone; anything else can deadlock with a schedule edit.
-      if (found.projectId !== null) {
-        await this.projectsService.lockForBilling(tx, ownerId, found.projectId);
-      }
-      const current = await this.invoicesRepository.lockForOwner(tx, ownerId, id);
-      if (!current) throw invoiceNotFound();
+      const current = await this.lockWithProject(tx, ownerId, id);
       assertTransition(current.status, "delete");
       if (current.projectId !== null) await this.projectsService.unlinkInvoice(tx, ownerId, id);
       await this.activityRecorder.deleteForSubjectForOwner(tx, ownerId, "invoice", id);
       await this.invoicesRepository.deleteDraftForOwner(tx, ownerId, id);
     });
     this.logger.log(`Invoice ${id} of owner ${ownerId} deleted`);
+  }
+
+  async send(ownerId: string, id: string): Promise<InvoiceDetail> {
+    const saved = await this.db.transaction(async (tx) => {
+      const current = await this.invoicesRepository.lockForOwner(tx, ownerId, id);
+      if (!current) throw invoiceNotFound();
+      assertTransition(current.status, "send");
+
+      const lines = await this.invoicesRepository.findLinesForOwner(ownerId, id, tx);
+      const sender = await this.usersService.getSenderProfile(ownerId);
+      const now = this.clock.now();
+      const today = todayIn(sender.timezone, now);
+      const problems = problemsOf({ lines, total: current.total, dueOn: current.dueOn, today });
+      if (problems.length > 0) {
+        throw new AppException(InvoicesErrors.INVOICE_NOT_SENDABLE, { extensions: { problems } });
+      }
+
+      const client = await this.clientsService.requireActiveForOwner(ownerId, current.clientId, tx);
+      const dueOn =
+        current.dueOn ?? addDays(today, await this.usersService.getPaymentTermsDays(ownerId, tx));
+      const link = this.publicLinks.issue();
+      const invoice = await this.invoicesRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom("send"),
+        {
+          status: "open",
+          clientSnapshot: toClientSnapshot(client),
+          senderSnapshot: toInvoiceSenderSnapshot(sender),
+          dueOn,
+          publicTokenHash: link.hash,
+          publicTokenCiphertext: link.ciphertext,
+          sentAt: now,
+        },
+      );
+      if (!invoice) throw invoiceNotFound();
+      await this.record(tx, invoice, "invoice.sent", "owner");
+      return { invoice, lines };
+    });
+    this.logger.log("Invoice sent", { ownerId, invoiceId: id });
+    return this.toDetail(ownerId, saved);
+  }
+
+  async voidInvoice(ownerId: string, id: string, body: VoidInvoiceRequest): Promise<InvoiceDetail> {
+    const { voided, ...saved } = await this.db.transaction(async (tx) => {
+      const current = await this.lockWithProject(tx, ownerId, id);
+      const lines = await this.invoicesRepository.findLinesForOwner(ownerId, id, tx);
+      if (current.status === "void") return { invoice: current, lines, voided: false };
+      // Before the status check, so a paid invoice answers with the reason the owner can act on.
+      if (current.amountPaid > 0) throw new AppException(InvoicesErrors.INVOICE_HAS_PAYMENTS);
+      assertTransition(current.status, "void");
+
+      const now = this.clock.now();
+      const invoice = await this.invoicesRepository.transitionForOwner(
+        tx,
+        ownerId,
+        id,
+        allowedFrom("void"),
+        {
+          status: "void",
+          voidedAt: now,
+          voidReason: body.reason || null,
+          publicTokenRevokedAt: now,
+        },
+      );
+      if (!invoice) throw invoiceNotFound();
+      if (invoice.projectId !== null) await this.projectsService.unlinkInvoice(tx, ownerId, id);
+      await this.record(tx, invoice, "invoice.voided", "owner");
+      return { invoice, lines, voided: true };
+    });
+    if (voided) this.logger.log("Invoice voided", { ownerId, invoiceId: id });
+    return this.toDetail(ownerId, saved);
+  }
+
+  private async lockWithProject(tx: DbExecutor, ownerId: string, id: string): Promise<InvoiceRow> {
+    const found = await this.invoicesRepository.findByIdForOwner(ownerId, id, tx);
+    if (!found) throw invoiceNotFound();
+    // Lock order is project, invoice, milestone; anything else can deadlock with a schedule edit.
+    if (found.projectId !== null) {
+      await this.projectsService.lockForBilling(tx, ownerId, found.projectId);
+    }
+    const current = await this.invoicesRepository.lockForOwner(tx, ownerId, id);
+    if (!current) throw invoiceNotFound();
+    return current;
   }
 
   private async insertFromMilestone(
@@ -436,7 +524,18 @@ export class InvoicesService {
       lines,
       milestoneId: milestoneIds?.get(invoice.id) ?? null,
       problems,
+      publicUrl: this.publicUrlOf(invoice),
       today,
     };
+  }
+
+  private publicUrlOf(invoice: InvoiceRow): string | null {
+    if (!isInvoiceLinkActive(invoice) || invoice.publicTokenCiphertext === null) return null;
+    const token = this.publicLinks.reveal(invoice.publicTokenCiphertext);
+    if (token === null) {
+      this.logger.error("Public link could not be revealed", { invoiceId: invoice.id });
+      return null;
+    }
+    return this.publicLinks.urlFor("invoices", token);
   }
 }
