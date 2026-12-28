@@ -39,6 +39,7 @@ export class MailProcessor extends QueueProcessor<MailQueue> {
     "send-proposal-declined": (data, context) => this.send("send-proposal-declined", data, context),
     "send-contract": (data, context) => this.send("send-contract", data, context),
     "send-contract-signed": (data, context) => this.send("send-contract-signed", data, context),
+    "send-invoice": (data, context) => this.send("send-invoice", data, context),
     "send-invoice-drafted": (data, context) => this.send("send-invoice-drafted", data, context),
   };
 

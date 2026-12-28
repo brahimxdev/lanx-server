@@ -6,3 +6,9 @@ export const invoiceDrafted = defineTopic({
   payload: z.object({ invoiceId: z.uuid(), ownerId: z.uuid() }),
 });
 export type InvoiceDrafted = TopicPayload<typeof invoiceDrafted>;
+
+export const invoiceSent = defineTopic({
+  name: "invoice.sent",
+  payload: z.object({ invoiceId: z.uuid(), ownerId: z.uuid() }),
+});
+export type InvoiceSent = TopicPayload<typeof invoiceSent>;

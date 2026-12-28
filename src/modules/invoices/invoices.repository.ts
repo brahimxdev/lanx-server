@@ -144,6 +144,42 @@ export class InvoicesRepository {
     return row ?? null;
   }
 
+  // system
+  async setPdfIfAbsent(tx: DbExecutor, id: string, fileId: string): Promise<InvoiceRow | null> {
+    const [row] = await tx
+      .update(invoices)
+      .set({ pdfFileId: fileId })
+      .where(
+        and(
+          eq(invoices.id, id),
+          inArray(invoices.status, ["open", "paid"]),
+          isNull(invoices.pdfFileId),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  }
+
+  // system
+  async findSentWithoutPdf(
+    before: Date,
+    limit: number,
+    tx: DbExecutor = this.db,
+  ): Promise<Pick<InvoiceRow, "id">[]> {
+    return tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(
+        and(
+          inArray(invoices.status, ["open", "paid"]),
+          isNull(invoices.pdfFileId),
+          lt(invoices.sentAt, before),
+        ),
+      )
+      .orderBy(asc(invoices.sentAt))
+      .limit(limit);
+  }
+
   // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
   async listForOwner(
     ownerId: string,

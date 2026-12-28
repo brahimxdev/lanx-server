@@ -10,6 +10,7 @@ import { type ClientRow, clients } from "@/modules/clients/clients.tables.js";
 import { type UserRow, users } from "@/modules/users/users.tables.js";
 import type { FakeClock } from "../../../../test/fakes/clock.js";
 import { insertClient } from "../../../../test/factories/clients.js";
+import { insertReadyFile } from "../../../../test/factories/files.js";
 import { insertSentContract } from "../../../../test/factories/contracts.js";
 import {
   insertInvoice,
@@ -33,7 +34,7 @@ import { invoices } from "../invoices.tables.js";
 
 const NOW = new Date("2027-01-04T10:00:00.000Z");
 
-// TRD §9 row 36
+// TRD §9 rows 36, 38
 describe("Public invoice view", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -229,5 +230,52 @@ describe("Public invoice view", () => {
 
     expectProblem(blocked, "TOO_MANY_REQUESTS", 429);
     expect(blocked.headers["retry-after"]).toBeDefined();
+  });
+
+  describe("download-url", () => {
+    const download = (token: string) => http().post(`/public/invoices/${token}/download-url`);
+    const insertWithPdf = async (insert = insertOpenInvoice) => {
+      const pdf = await insertReadyFile(db, owner.id, "invoice_pdf");
+      return { ...(await insert(db, owner.id, client.id, { pdfFileId: pdf.id })), pdf };
+    };
+
+    it.each([
+      ["open", insertOpenInvoice],
+      ["paid", insertPaidInvoice],
+    ])("answers 200 with a signed attachment URL for an %s invoice", async (status, insert) => {
+      const { invoice, token, pdf } = await insertWithPdf(insert);
+
+      const res = await download(token);
+
+      expect(res.status).toBe(200);
+      expect(res.headers["cache-control"]).toBe("no-store");
+      expect(res.body).toEqual({
+        url: expect.any(String),
+        expiresAt: new Date(NOW.getTime() + 300_000).toISOString(),
+      });
+      const url = new URL(res.body.url as string);
+      expect(url.searchParams.get("key")).toBe(pdf.storageKey);
+      expect(url.searchParams.get("disposition")).toContain("attachment");
+      expect(await activityOf(invoice.id)).toEqual([]);
+      expect((await view(token)).body).toMatchObject({ status, pdfReady: true });
+    });
+
+    it("answers 409 INVOICE_PDF_NOT_READY before the PDF exists (row 38)", async () => {
+      const { token } = await insertOpenInvoice(db, owner.id, client.id);
+
+      expectProblem(await download(token), "INVOICE_PDF_NOT_READY", 409);
+      expect((await view(token)).body).toMatchObject({ pdfReady: false });
+    });
+
+    it("answers 410 for a voided invoice, even with a PDF", async () => {
+      const { token } = await insertWithPdf(insertVoidInvoice);
+
+      expectProblem(await download(token), "PUBLIC_LINK_INACTIVE", 410);
+    });
+
+    it("answers 404 for an unknown or malformed token", async () => {
+      expectProblem(await download(testPublicLinks.issue().token), "NOT_FOUND", 404);
+      expectProblem(await download("abc"), "NOT_FOUND", 404);
+    });
   });
 });

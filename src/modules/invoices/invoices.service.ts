@@ -22,6 +22,7 @@ import { DomainEvents } from "@/core/outbox/index.js";
 import { isWellFormedToken, PublicLinksService } from "@/core/public-links/index.js";
 import { addDays, Clock, todayIn } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
+import { FilesService, type SignedDownload } from "@/modules/files/files.service.js";
 import { ProjectsErrors } from "@/modules/projects/projects.errors.js";
 import { ProjectsService } from "@/modules/projects/projects.service.js";
 import type { MilestoneRow, ProjectRow } from "@/modules/projects/projects.tables.js";
@@ -34,7 +35,7 @@ import { computeLines, computeTotals, type LineInput } from "./domain/invoice-to
 import { isOverdue } from "./domain/overdue.js";
 import { isInvoiceLinkActive } from "./domain/public-link.js";
 import { InvoicesErrors } from "./invoices.errors.js";
-import { invoiceDrafted } from "./invoices.events.js";
+import { invoiceDrafted, invoiceSent } from "./invoices.events.js";
 import {
   type InvoiceDetail,
   type InvoiceListRow,
@@ -148,6 +149,7 @@ export class InvoicesService {
     private readonly clientsService: ClientsService,
     private readonly usersService: UsersService,
     private readonly projectsService: ProjectsService,
+    private readonly filesService: FilesService,
     private readonly documentNumbers: DocumentNumbers,
     private readonly activityRecorder: ActivityRecorder,
     private readonly events: DomainEvents,
@@ -396,6 +398,7 @@ export class InvoicesService {
       );
       if (!invoice) throw invoiceNotFound();
       await this.record(tx, invoice, "invoice.sent", "owner");
+      await this.events.add(tx, invoiceSent, { key: id, payload: { invoiceId: id, ownerId } });
       return { invoice, lines };
     });
     this.logger.log("Invoice sent", { ownerId, invoiceId: id });
@@ -434,10 +437,7 @@ export class InvoicesService {
   }
 
   async viewPublic(token: string): Promise<PublicInvoice> {
-    if (!isWellFormedToken(token)) throw invoiceNotFound();
-    const found = await this.invoicesRepository.findByTokenHash(this.publicLinks.hashToken(token));
-    if (!found) throw invoiceNotFound();
-    if (!isInvoiceLinkActive(found)) throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+    const found = await this.requireByActiveToken(token);
 
     let invoice = found;
     if (found.status === "open" && found.viewedAt === null) {
@@ -453,6 +453,24 @@ export class InvoicesService {
       lines: await this.invoicesRepository.findLinesForOwner(invoice.ownerId, invoice.id),
       today: await this.todayFor(invoice.ownerId),
     };
+  }
+
+  async createPublicDownloadUrl(token: string): Promise<SignedDownload> {
+    const invoice = await this.requireByActiveToken(token);
+    if (invoice.pdfFileId === null) throw new AppException(InvoicesErrors.INVOICE_PDF_NOT_READY);
+    return this.filesService.createDownloadUrl(invoice.ownerId, invoice.pdfFileId, {
+      disposition: "attachment",
+    });
+  }
+
+  private async requireByActiveToken(token: string): Promise<InvoiceRow> {
+    if (!isWellFormedToken(token)) throw invoiceNotFound();
+    const invoice = await this.invoicesRepository.findByTokenHash(
+      this.publicLinks.hashToken(token),
+    );
+    if (!invoice) throw invoiceNotFound();
+    if (!isInvoiceLinkActive(invoice)) throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+    return invoice;
   }
 
   private async lockWithProject(tx: DbExecutor, ownerId: string, id: string): Promise<InvoiceRow> {

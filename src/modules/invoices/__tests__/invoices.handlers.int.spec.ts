@@ -11,7 +11,7 @@ import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import { ProjectsService } from "@/modules/projects/projects.service.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
-import { insertOpenInvoice } from "../../../../test/factories/invoices.js";
+import { insertInvoice, insertOpenInvoice } from "../../../../test/factories/invoices.js";
 import { insertProject } from "../../../../test/factories/projects.js";
 import { insertUser } from "../../../../test/factories/users.js";
 import type { FakeClock } from "../../../../test/fakes/clock.js";
@@ -25,6 +25,7 @@ import {
   truncateAllTables,
 } from "../../../../test/setup/database.js";
 import { InvoicesHandlers } from "../invoices.handlers.js";
+import type { InvoicingQueue } from "../invoices.queue.js";
 import { InvoicesService } from "../invoices.service.js";
 import { invoices } from "../invoices.tables.js";
 
@@ -33,12 +34,13 @@ const DUE = new Date("2027-04-01T10:00:00.000Z");
 const handlerContext = (headers: Record<string, string> = {}) =>
   ({ message: { headers } }) as unknown as OutboxHandlerContext;
 
-// TRD §9 row 43
-describe("invoices.notify-owner-drafted", () => {
+// TRD §9 rows 29, 43
+describe("Invoice event handlers", () => {
   let db: TestDatabase;
   let app: INestApplication<App>;
   let clock: FakeClock;
   let mail: FakeQueueProducer<MailQueue>;
+  let invoicing: FakeQueueProducer<InvoicingQueue>;
   let relay: OutboxRelay;
   let service: InvoicesService;
   let handlers: InvoicesHandlers;
@@ -47,7 +49,7 @@ describe("invoices.notify-owner-drafted", () => {
 
   beforeAll(async () => {
     db = connectTestDatabase();
-    ({ app, clock, mail } = await createInvoicesWorkerTestApp(db));
+    ({ app, clock, mail, invoicing } = await createInvoicesWorkerTestApp(db));
     relay = app.get(OutboxRelay);
     service = app.get(InvoicesService, { strict: false });
     handlers = app.get(InvoicesHandlers, { strict: false });
@@ -63,6 +65,8 @@ describe("invoices.notify-owner-drafted", () => {
     clock.set(DUE);
     mail.jobs.clear();
     mail.failWith = undefined;
+    invoicing.jobs.clear();
+    invoicing.failWith = undefined;
     owner = await insertUser(db);
     client = await insertClient(db, owner.id);
   });
@@ -189,6 +193,41 @@ describe("invoices.notify-owner-drafted", () => {
     expect(enqueue.mock.calls[0]?.[2]).toEqual({
       idempotencyKey: invoice.id,
       traceId: "0193f3c2-trace",
+    });
+  });
+
+  describe("invoices.render-pdf", () => {
+    const insertDraft = async () => (await insertInvoice(db, owner.id, client.id)).invoice;
+
+    it("enqueues one render once the relay runs, however often the event arrives", async () => {
+      const draft = await insertDraft();
+      await service.send(owner.id, draft.id);
+
+      expect(await relay.runOnce()).toMatchObject({ published: 1, deadLettered: 0 });
+      await handlers.onInvoiceSent(payload(draft.id), handlerContext());
+
+      expect(Object.fromEntries(invoicing.jobs)).toEqual({
+        [`render-invoice-pdf-${draft.id}`]: {
+          name: "render-invoice-pdf",
+          data: { invoiceId: draft.id },
+        },
+      });
+      expect(mail.jobs.size).toBe(0);
+    });
+
+    it("sends while the queue is down, then enqueues once it is back (row 29)", async () => {
+      const draft = await insertDraft();
+      invoicing.failWith = new QueueUnavailableError("invoicing");
+
+      expect((await service.send(owner.id, draft.id)).invoice.status).toBe("open");
+      await expect(handlers.onInvoiceSent(payload(draft.id), handlerContext())).rejects.toBe(
+        invoicing.failWith,
+      );
+      expect(await pendingTopics()).toEqual(["invoice.sent"]);
+
+      invoicing.failWith = undefined;
+      expect(await relay.runOnce()).toMatchObject({ published: 1 });
+      expect(invoicing.jobs.size).toBe(1);
     });
   });
 });

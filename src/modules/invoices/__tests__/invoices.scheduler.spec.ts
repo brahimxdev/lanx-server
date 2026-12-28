@@ -21,6 +21,10 @@ describe("InvoicingMaintenanceScheduler", () => {
         repeat: { pattern: "40 * * * *", tz: "UTC" },
         job: { name: "draft-completed-milestones", data: {} },
       },
+      "invoicing-reconcile-pdf": {
+        repeat: { pattern: "*/15 * * * *", tz: "UTC" },
+        job: { name: "reconcile-pdf", data: {} },
+      },
     });
     const scheduled = [...producer.schedulers.values()].map(({ job }) => job.name);
     expect(scheduled).toEqual(Object.keys(invoicingMaintenanceQueue.jobs));

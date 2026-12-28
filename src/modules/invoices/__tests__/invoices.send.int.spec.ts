@@ -6,6 +6,7 @@ import request from "supertest";
 import type { App } from "supertest/types.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActivityRecorder, activityEvents } from "@/core/activity/index.js";
+import { DomainEvents } from "@/core/outbox/index.js";
 import { PublicLinksService } from "@/core/public-links/index.js";
 import { type ClientRow, clients } from "@/modules/clients/clients.tables.js";
 import { businessProfiles, type UserRow } from "@/modules/users/users.tables.js";
@@ -36,7 +37,7 @@ import { invoices } from "../invoices.tables.js";
 
 const PUBLIC_URL = /^https:\/\/app\.lanx\.example\/p\/invoices\/[A-Za-z0-9_-]{43}$/;
 
-// TRD §9 rows 17-21, 44
+// TRD §9 rows 17-21, 29, 44
 describe("Send invoices", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -136,12 +137,38 @@ describe("Send invoices", () => {
     ]);
   });
 
-  it("writes no outbox message", async () => {
+  // The api has no producer for the invoicing queue: the event waits in Postgres (row 29).
+  it("writes one invoice.sent to the outbox on commit, without needing the queue", async () => {
     const draft = await insertDraft();
 
     expect((await sendInvoice(draft.id)).status).toBe(200);
 
+    const { rows } = await db.execute<{ topic: string; key: string; payload: unknown }>(
+      sql`select topic, key, payload from nest_outbox.messages`,
+    );
+    expect(rows).toEqual([
+      {
+        topic: "invoice.sent",
+        key: draft.id,
+        payload: { invoiceId: draft.id, ownerId: ownerA.id },
+      },
+    ]);
+  });
+
+  it("writes nothing when the transaction rolls back after the event was added", async () => {
+    const draft = await insertDraft();
+    const events = app.get(DomainEvents, { strict: false });
+    const add = events.add.bind(events);
+    vi.spyOn(DomainEvents.prototype, "add").mockImplementationOnce(async (...args) => {
+      await add(...args);
+      throw new Error("Failure after the event was added");
+    });
+    vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+
+    expect((await sendInvoice(draft.id)).status).toBe(500);
+
     expect(await outboxTopics()).toEqual([]);
+    expect(await reload(draft.id)).toEqual(draft);
   });
 
   it("leaves the draft untouched when the transaction rolls back", async () => {

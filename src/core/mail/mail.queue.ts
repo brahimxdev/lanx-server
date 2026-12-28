@@ -85,6 +85,15 @@ export const mailQueue = defineQueue({
       timezone: z.string().min(1),
       url: z.url(),
     }),
+    "send-invoice": envelope.extend({
+      to: recipient,
+      businessName: z.string().min(1),
+      number: z.string().min(1),
+      amountDue: z.number().int().min(0),
+      currency: z.enum(CURRENCY_CODES),
+      dueOn: z.iso.date(),
+      url: z.url(),
+    }),
     "send-invoice-drafted": envelope.extend({
       to: recipient,
       number: z.string().min(1),
