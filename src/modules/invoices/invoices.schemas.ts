@@ -182,3 +182,46 @@ export const activityItemSchema = z.object({
 
 export const activityListResponseSchema = listResponseSchema(activityItemSchema);
 export type ActivityListResponse = z.infer<typeof activityListResponseSchema>;
+
+// Public: no ids, line kinds, void reason, payment details or token data.
+export const publicInvoiceResponseSchema = z.strictObject({
+  number: z.string(),
+  status: z.enum(INVOICE_STATUSES),
+  overdue: z.boolean(),
+  currency: z.string().length(3),
+  lineItems: z.array(
+    z.strictObject({
+      description: z.string(),
+      quantity: z.number(),
+      unitAmount: z.number().int(),
+      amount: z.number().int(),
+    }),
+  ),
+  subtotal: z.number().int(),
+  discount: z.number().int(),
+  taxRateBps: z.number().int(),
+  tax: z.number().int(),
+  total: z.number().int(),
+  amountPaid: z.number().int(),
+  amountDue: z.number().int(),
+  dueOn: z.iso.date().nullable(),
+  notes: z.string().nullable(),
+  sentAt: z.iso.datetime().nullable(),
+  paidAt: z.iso.datetime().nullable(),
+  pdfReady: z.boolean(),
+  from: z.strictObject({
+    businessName: z.string(),
+    legalName: nullableText,
+    email: z.string(),
+    taxId: nullableText,
+    address: snapshotAddressSchema,
+    logoUrl: nullableText,
+  }),
+  to: z.strictObject({
+    displayName: z.string(),
+    email: z.string(),
+    address: snapshotAddressSchema,
+    taxId: nullableText,
+  }),
+});
+export type PublicInvoiceResponse = z.infer<typeof publicInvoiceResponseSchema>;
