@@ -1,8 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, lt } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import { afterKey, type KeysetCursor, keysetOrder } from "@/core/database/keyset.js";
+import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
 import type { InvoiceStatus } from "./domain/invoice-status.js";
+import type { InvoiceSort } from "./invoices.schemas.js";
 import {
   type InvoiceLineItemRow,
   type InvoiceRow,
@@ -46,6 +49,19 @@ export type InvoiceTransitionPatch = { status: InvoiceStatus } & Partial<
 type ChildColumns = "id" | "ownerId" | "invoiceId" | "position" | "createdAt" | "updatedAt";
 export type NewInvoiceLine = Omit<NewInvoiceLineItemRow, ChildColumns>;
 export type NewCustomLine = Omit<NewInvoiceLine, "kind">;
+
+export interface ListInvoicesOptions {
+  status?: InvoiceStatus | undefined;
+  clientId?: string | undefined;
+  projectId?: string | undefined;
+  overdueOn?: string | undefined;
+  q?: string | undefined;
+  sort: InvoiceSort;
+  limit: number;
+  after?: KeysetCursor | undefined;
+}
+
+const KEYSET_COLUMNS = { id: invoices.id };
 
 @Injectable()
 export class InvoicesRepository {
@@ -100,6 +116,38 @@ export class InvoicesRepository {
       .where(and(eq(invoices.id, id), eq(invoices.ownerId, ownerId)))
       .limit(1);
     return row ?? null;
+  }
+
+  // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
+  async listForOwner(
+    ownerId: string,
+    options: ListInvoicesOptions,
+    tx: DbExecutor = this.db,
+  ): Promise<InvoiceRow[]> {
+    const direction = options.sort === "createdAt" ? "asc" : "desc";
+
+    return tx
+      .select()
+      .from(invoices)
+      .where(
+        and(
+          eq(invoices.ownerId, ownerId),
+          options.status === undefined ? undefined : eq(invoices.status, options.status),
+          options.clientId === undefined ? undefined : eq(invoices.clientId, options.clientId),
+          options.projectId === undefined ? undefined : eq(invoices.projectId, options.projectId),
+          options.overdueOn === undefined
+            ? undefined
+            : and(eq(invoices.status, "open"), lt(invoices.dueOn, options.overdueOn)),
+          options.q === undefined
+            ? undefined
+            : ilikeEscaped(invoices.number, toLikePattern(options.q)),
+          options.after === undefined
+            ? undefined
+            : afterKey(KEYSET_COLUMNS, direction, options.after),
+        ),
+      )
+      .orderBy(...keysetOrder(KEYSET_COLUMNS, direction))
+      .limit(options.limit + 1);
   }
 
   async findLinesForOwner(

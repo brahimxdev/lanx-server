@@ -27,6 +27,7 @@ import { invoiceLineItems, invoices } from "../invoices.tables.js";
 
 const INVOICE_ROUTES: readonly OwnedRoute[] = [
   { method: "get", path: (id) => `/invoices/${id}` },
+  { method: "get", path: (id) => `/invoices/${id}/activity` },
   { method: "patch", path: (id) => `/invoices/${id}`, body: { notes: "Hijacked", discount: 0 } },
   { method: "delete", path: (id) => `/invoices/${id}` },
 ];
