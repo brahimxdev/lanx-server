@@ -16,8 +16,9 @@ import { type AuthTestApp, createAuthTestApp } from "./auth-app.js";
   imports: [ClientsModule],
   controllers: [ProjectsController, MilestonesController],
   providers: [ProjectsRepository, ProjectsService, { provide: ContractsService, useValue: {} }],
+  exports: [ProjectsService],
 })
-class TestProjectsModule {}
+export class TestProjectsModule {}
 
 export const createProjectsTestApp = (db: TestDatabase): Promise<AuthTestApp> =>
   createAuthTestApp(db, {

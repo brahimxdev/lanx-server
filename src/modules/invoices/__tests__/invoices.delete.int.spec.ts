@@ -4,9 +4,11 @@ import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import request from "supertest";
 import type { App } from "supertest/types.js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { activityEvents } from "@/core/activity/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
+import { ProjectsRepository } from "@/modules/projects/projects.repository.js";
+import { type MilestoneRow, milestones, projects } from "@/modules/projects/projects.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
 import {
@@ -14,6 +16,7 @@ import {
   insertPaidInvoice,
   insertVoidInvoice,
 } from "../../../../test/factories/invoices.js";
+import { buildMilestones, insertProject } from "../../../../test/factories/projects.js";
 import { insertUser } from "../../../../test/factories/users.js";
 import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
 import { createInvoicesTestApp } from "../../../../test/helpers/invoices-app.js";
@@ -32,7 +35,7 @@ const SENT_INVOICES = [
   ["void", insertVoidInvoice],
 ] as const;
 
-// TRD §9 row 22
+// TRD §9 rows 8, 22
 describe("Delete invoices", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -59,6 +62,10 @@ describe("Delete invoices", () => {
     ownerA = await insertUser(db);
     clientA = await insertClient(db, ownerA.id);
     tokenA = await issueAccessToken(app, ownerA.id);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   const http = () => request(app.getHttpServer());
@@ -121,5 +128,117 @@ describe("Delete invoices", () => {
 
   it("answers 404 NOT_FOUND for an unknown id", async () => {
     expectProblem(await deleteInvoice(randomUUID()), "NOT_FOUND", 404);
+  });
+
+  describe("a milestone invoice", () => {
+    const billMilestone = (milestoneId: string) =>
+      http()
+        .post("/invoices")
+        .set(authHeader(tokenA))
+        .set("Idempotency-Key", randomUUID())
+        .send({ source: "milestone", milestoneId });
+    const editFirstAmount = (projectId: string, rows: MilestoneRow[], amount: number) =>
+      http()
+        .patch(`/projects/${projectId}`)
+        .set(authHeader(tokenA))
+        .send({
+          schedule: {
+            billingType: "milestone",
+            totalAmount: amount + rows[1]!.amount,
+            milestones: rows.map((row, i) => ({
+              id: row.id,
+              title: row.title,
+              description: row.description,
+              amount: i === 0 ? amount : row.amount,
+              dueOn: row.dueOn,
+              invoiceTrigger: row.invoiceTrigger,
+            })),
+          },
+        });
+    const reloadMilestone = async (id: string) => {
+      const [row] = await db.select().from(milestones).where(eq(milestones.id, id));
+      return row;
+    };
+
+    // §9 row 8
+    it("unlinks the milestone, keeps its marker and lets it be billed again", async () => {
+      const { milestones: rows } = await insertProject(db, ownerA.id, clientA.id);
+      const first = await billMilestone(rows[0]!.id);
+      const handledAt = (await reloadMilestone(rows[0]!.id))?.autoInvoiceHandledAt;
+      expect(handledAt).toBeInstanceOf(Date);
+
+      expect((await deleteInvoice(first.body.id)).status).toBe(204);
+
+      expect(await countRows(first.body.id)).toEqual({ invoices: 0, lines: 0, activity: 0 });
+      expect(await reloadMilestone(rows[0]!.id)).toMatchObject({
+        invoiceId: null,
+        autoInvoiceHandledAt: handledAt,
+      });
+      const second = await billMilestone(rows[0]!.id);
+      expect(second.status).toBe(201);
+      expect(second.body).toMatchObject({ number: "INV-0002", milestoneId: rows[0]!.id });
+    });
+
+    it("lets the milestone be edited again", async () => {
+      const { project, milestones: rows } = await insertProject(db, ownerA.id, clientA.id);
+      const invoice = await billMilestone(rows[0]!.id);
+      expectProblem(
+        await editFirstAmount(project.id, rows, 1000),
+        "PROJECT_MILESTONE_INVOICED",
+        409,
+      );
+
+      await deleteInvoice(invoice.body.id);
+
+      expect((await editFirstAmount(project.id, rows, 1000)).status).toBe(200);
+      expect(await reloadMilestone(rows[0]!.id)).toMatchObject({ amount: 1000 });
+    });
+
+    it("lets the milestone be reopened again", async () => {
+      const { milestones: rows } = await insertProject(db, ownerA.id, clientA.id, {
+        milestones: buildMilestones().map((item) => ({
+          ...item,
+          status: "completed",
+          completedAt: new Date(),
+        })),
+      });
+      const reopen = () => http().post(`/milestones/${rows[0]!.id}/reopen`).set(authHeader(tokenA));
+      const invoice = await billMilestone(rows[0]!.id);
+      expectProblem(await reopen(), "PROJECT_MILESTONE_INVOICED", 409);
+
+      await deleteInvoice(invoice.body.id);
+
+      expect((await reopen()).status).toBe(200);
+      expect(await reloadMilestone(rows[0]!.id)).toMatchObject({ status: "pending" });
+    });
+
+    it.each([
+      ["the delete is first", true, 200],
+      ["the edit is first", false, 409],
+    ])("doesn't deadlock with a schedule edit when %s", async (_label, deleteFirst, editStatus) => {
+      const { project, milestones: rows } = await insertProject(db, ownerA.id, clientA.id);
+      const invoice = await billMilestone(rows[0]!.id);
+      const lock = vi.spyOn(app.get(ProjectsRepository, { strict: false }), "lockForOwner");
+      const remove = async () => (await deleteInvoice(invoice.body.id)).status;
+      const edit = async () => (await editFirstAmount(project.id, rows, 1000)).status;
+
+      const { removed, edited } = await db.transaction(async (tx) => {
+        await tx.select().from(projects).where(eq(projects.id, project.id)).for("update");
+        const started: Partial<Record<"removed" | "edited", Promise<number>>> = {};
+        const start = [() => (started.removed = remove()), () => (started.edited = edit())];
+        for (const [i, run] of (deleteFirst ? start : start.reverse()).entries()) {
+          void run();
+          await vi.waitFor(() => expect(lock).toHaveBeenCalledTimes(i + 1));
+        }
+        return started;
+      });
+
+      expect(await removed).toBe(204);
+      expect(await edited).toBe(editStatus);
+      expect(await reloadMilestone(rows[0]!.id)).toMatchObject({
+        invoiceId: null,
+        amount: deleteFirst ? 1000 : rows[0]!.amount,
+      });
+    });
   });
 });

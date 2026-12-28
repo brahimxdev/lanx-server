@@ -56,6 +56,7 @@ const customFields = {
 };
 
 export const createInvoiceRequestSchema = z.discriminatedUnion("source", [
+  z.strictObject({ source: z.literal("milestone"), milestoneId: uuid }),
   z.strictObject({
     source: z.literal("custom"),
     clientId: customFields.clientId,
@@ -68,6 +69,7 @@ export const createInvoiceRequestSchema = z.discriminatedUnion("source", [
   }),
 ]);
 export type CreateInvoiceRequest = z.infer<typeof createInvoiceRequestSchema>;
+export type CreateCustomInvoiceRequest = Extract<CreateInvoiceRequest, { source: "custom" }>;
 
 export const updateInvoiceRequestSchema = z
   .strictObject(customFields)

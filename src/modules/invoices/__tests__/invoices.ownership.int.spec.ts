@@ -1,15 +1,19 @@
+import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import { eq } from "drizzle-orm";
 import type { Redis } from "ioredis";
+import request from "supertest";
 import type { App } from "supertest/types.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { activityEvents } from "@/core/activity/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
+import { milestones } from "@/modules/projects/projects.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
 import { insertInvoice, insertOpenInvoice } from "../../../../test/factories/invoices.js";
+import { insertProject } from "../../../../test/factories/projects.js";
 import { insertUser } from "../../../../test/factories/users.js";
-import { issueAccessToken } from "../../../../test/helpers/auth.js";
+import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
 import { createInvoicesTestApp } from "../../../../test/helpers/invoices-app.js";
 import { expectOwnerIsolation, type OwnedRoute } from "../../../../test/helpers/ownership.js";
 import {
@@ -86,6 +90,23 @@ describe("Invoice ownership isolation", () => {
       expect(await activityOf(invoice.id)).toHaveLength(0);
     },
   );
+
+  it("answers 404 to B for A's milestone invoice, and keeps the milestone linked", async () => {
+    const { milestones: rows } = await insertProject(db, ownerA.id, clientA.id);
+    const { body } = await request(app.getHttpServer())
+      .post("/invoices")
+      .set(authHeader(tokenA))
+      .set("Idempotency-Key", randomUUID())
+      .send({ source: "milestone", milestoneId: rows[0]!.id })
+      .expect(201);
+    const before = await reload(body.id);
+
+    await expectOwnerIsolation(app, tokenB, body.id, INVOICE_ROUTES);
+
+    expect(await reload(body.id)).toEqual(before);
+    const [milestone] = await db.select().from(milestones).where(eq(milestones.id, rows[0]!.id));
+    expect(milestone?.invoiceId).toBe(body.id);
+  });
 
   it("fails when a route answers anything but 404 (the owner's own token gets 200)", async () => {
     const { invoice } = await insertInvoice(db, ownerA.id, clientA.id);
