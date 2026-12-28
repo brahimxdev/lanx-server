@@ -20,6 +20,7 @@ import { AuthModule } from "./modules/auth/auth.module.js";
 import { ClientsModule } from "./modules/clients/clients.module.js";
 import { ContractsModule } from "./modules/contracts/contracts.module.js";
 import { InvoicesModule } from "./modules/invoices/invoices.module.js";
+import { PaymentsModule } from "./modules/payments/payments.module.js";
 import { ProjectsModule } from "./modules/projects/projects.module.js";
 import { ProposalsModule } from "./modules/proposals/proposals.module.js";
 import { FilesModule } from "./modules/files/files.module.js";
@@ -56,6 +57,7 @@ import { UsersModule } from "./modules/users/users.module.js";
     ContractsModule,
     ProjectsModule,
     InvoicesModule,
+    PaymentsModule,
   ],
 })
 export class AppModule {}
