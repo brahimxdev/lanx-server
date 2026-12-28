@@ -19,7 +19,7 @@ import {
 import { MoneyRangeError, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { DomainEvents } from "@/core/outbox/index.js";
-import { PublicLinksService } from "@/core/public-links/index.js";
+import { isWellFormedToken, PublicLinksService } from "@/core/public-links/index.js";
 import { addDays, Clock, todayIn } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { ProjectsErrors } from "@/modules/projects/projects.errors.js";
@@ -38,6 +38,7 @@ import { invoiceDrafted } from "./invoices.events.js";
 import {
   type InvoiceDetail,
   type InvoiceListRow,
+  type PublicInvoice,
   toDraftPatch,
   toInvoiceSenderSnapshot,
 } from "./invoices.mapper.js";
@@ -430,6 +431,28 @@ export class InvoicesService {
     });
     if (voided) this.logger.log("Invoice voided", { ownerId, invoiceId: id });
     return this.toDetail(ownerId, saved);
+  }
+
+  async viewPublic(token: string): Promise<PublicInvoice> {
+    if (!isWellFormedToken(token)) throw invoiceNotFound();
+    const found = await this.invoicesRepository.findByTokenHash(this.publicLinks.hashToken(token));
+    if (!found) throw invoiceNotFound();
+    if (!isInvoiceLinkActive(found)) throw new AppException(PlatformErrors.PUBLIC_LINK_INACTIVE);
+
+    let invoice = found;
+    if (found.status === "open" && found.viewedAt === null) {
+      invoice = await this.db.transaction(async (tx) => {
+        const viewed = await this.invoicesRepository.markViewed(tx, found.id, this.clock.now());
+        if (!viewed) return found;
+        await this.record(tx, viewed, "invoice.viewed", "client");
+        return viewed;
+      });
+    }
+    return {
+      invoice,
+      lines: await this.invoicesRepository.findLinesForOwner(invoice.ownerId, invoice.id),
+      today: await this.todayFor(invoice.ownerId),
+    };
   }
 
   private async lockWithProject(tx: DbExecutor, ownerId: string, id: string): Promise<InvoiceRow> {

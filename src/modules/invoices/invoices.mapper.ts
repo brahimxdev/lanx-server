@@ -9,6 +9,7 @@ import type {
   InvoiceListItem,
   InvoiceResponse,
   ListInvoicesResponse,
+  PublicInvoiceResponse,
   SenderSnapshot,
   UpdateInvoiceRequest,
 } from "./invoices.schemas.js";
@@ -22,6 +23,9 @@ export interface InvoiceDetail {
   publicUrl: string | null;
   today: string;
 }
+
+const byPosition = (lines: readonly InvoiceLineItemRow[]): InvoiceLineItemRow[] =>
+  [...lines].sort((a, b) => a.position - b.position);
 
 export const toInvoiceResponse = ({
   invoice,
@@ -39,16 +43,14 @@ export const toInvoiceResponse = ({
   projectId: invoice.projectId,
   milestoneId,
   currency: invoice.currency,
-  lineItems: [...lines]
-    .sort((a, b) => a.position - b.position)
-    .map((line) => ({
-      id: line.id,
-      kind: line.kind,
-      description: line.description,
-      quantity: Number(line.quantity),
-      unitAmount: line.unitAmount,
-      amount: line.amount,
-    })),
+  lineItems: byPosition(lines).map((line) => ({
+    id: line.id,
+    kind: line.kind,
+    description: line.description,
+    quantity: Number(line.quantity),
+    unitAmount: line.unitAmount,
+    amount: line.amount,
+  })),
   subtotal: invoice.subtotal,
   discount: invoice.discount,
   taxRateBps: invoice.taxRateBps,
@@ -69,6 +71,61 @@ export const toInvoiceResponse = ({
   createdAt: invoice.createdAt.toISOString(),
   updatedAt: invoice.updatedAt.toISOString(),
 });
+
+export interface PublicInvoice {
+  invoice: InvoiceRow;
+  lines: InvoiceLineItemRow[];
+  today: string;
+}
+
+export const toPublicInvoice = ({
+  invoice,
+  lines,
+  today,
+}: PublicInvoice): PublicInvoiceResponse => {
+  const { clientSnapshot, senderSnapshot } = invoice;
+  if (!clientSnapshot || !senderSnapshot) {
+    throw new Error(`Invoice ${invoice.id} has no snapshots`);
+  }
+  return {
+    number: invoice.number,
+    status: invoice.status,
+    overdue: isOverdue(invoice, today),
+    currency: invoice.currency,
+    lineItems: byPosition(lines).map((line) => ({
+      description: line.description,
+      quantity: Number(line.quantity),
+      unitAmount: line.unitAmount,
+      amount: line.amount,
+    })),
+    subtotal: invoice.subtotal,
+    discount: invoice.discount,
+    taxRateBps: invoice.taxRateBps,
+    tax: invoice.tax,
+    total: invoice.total,
+    amountPaid: invoice.amountPaid,
+    amountDue: invoice.amountDue,
+    dueOn: invoice.dueOn,
+    notes: invoice.notes,
+    sentAt: invoice.sentAt?.toISOString() ?? null,
+    paidAt: invoice.paidAt?.toISOString() ?? null,
+    pdfReady: invoice.pdfFileId !== null,
+    from: {
+      businessName: senderSnapshot.businessName,
+      legalName: senderSnapshot.legalName,
+      email: senderSnapshot.email,
+      taxId: senderSnapshot.taxId,
+      address: senderSnapshot.address,
+      logoUrl: senderSnapshot.logoUrl,
+    },
+    to: {
+      displayName: clientSnapshot.displayName,
+      email: clientSnapshot.email,
+      address: clientSnapshot.address,
+      taxId: clientSnapshot.taxId,
+    },
+  };
+};
 
 export const toInvoiceSenderSnapshot = (profile: SenderProfile): SenderSnapshot => ({
   businessName: profile.businessName,

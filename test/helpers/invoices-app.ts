@@ -10,6 +10,7 @@ import { InvoiceMailService } from "@/modules/invoices/invoice-mail.service.js";
 import { InvoicesMaintenanceService } from "@/modules/invoices/invoices-maintenance.service.js";
 import { InvoicesController } from "@/modules/invoices/invoices.controller.js";
 import { InvoicesHandlers } from "@/modules/invoices/invoices.handlers.js";
+import { PublicInvoicesController } from "@/modules/invoices/invoices.public.controller.js";
 import { InvoicesRepository } from "@/modules/invoices/invoices.repository.js";
 import { InvoicesService } from "@/modules/invoices/invoices.service.js";
 import { UsersModule } from "@/modules/users/users.module.js";
@@ -21,7 +22,7 @@ import { TestProjectsModule } from "./projects-app.js";
 // InvoicesModule imports FilesModule, whose storage disks the HTTP test app doesn't load.
 @Module({
   imports: [ClientsModule, UsersModule, TestProjectsModule],
-  controllers: [InvoicesController],
+  controllers: [InvoicesController, PublicInvoicesController],
   providers: [InvoicesRepository, InvoicesService],
   exports: [InvoicesService],
 })

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray, lt } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lt } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { afterKey, type KeysetCursor, keysetOrder } from "@/core/database/keyset.js";
 import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
@@ -121,6 +121,26 @@ export class InvoicesRepository {
   // system
   async findByIdForSystem(id: string, tx: DbExecutor = this.db): Promise<InvoiceRow | null> {
     const [row] = await tx.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+    return row ?? null;
+  }
+
+  // system: scoped by the token, not an owner
+  async findByTokenHash(hash: string, tx: DbExecutor = this.db): Promise<InvoiceRow | null> {
+    const [row] = await tx
+      .select()
+      .from(invoices)
+      .where(eq(invoices.publicTokenHash, hash))
+      .limit(1);
+    return row ?? null;
+  }
+
+  // system
+  async markViewed(tx: DbExecutor, id: string, viewedAt: Date): Promise<InvoiceRow | null> {
+    const [row] = await tx
+      .update(invoices)
+      .set({ viewedAt })
+      .where(and(eq(invoices.id, id), eq(invoices.status, "open"), isNull(invoices.viewedAt)))
+      .returning();
     return row ?? null;
   }
 

@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { type InvoiceDetail, toDraftPatch, toInvoiceResponse } from "../invoices.mapper.js";
-import { invoiceResponseSchema } from "../invoices.schemas.js";
+import {
+  type InvoiceDetail,
+  toDraftPatch,
+  toInvoiceResponse,
+  toPublicInvoice,
+} from "../invoices.mapper.js";
+import { invoiceResponseSchema, publicInvoiceResponseSchema } from "../invoices.schemas.js";
 import type { InvoiceLineItemRow, InvoiceRow } from "../invoices.tables.js";
 
 const createdAt = new Date("2026-12-31T08:55:00.000Z");
@@ -169,6 +174,74 @@ describe("toInvoiceResponse", () => {
     );
     expect(JSON.stringify(response)).not.toMatch(/ciphertext|a{64}|client@example|studio@example/);
     expect(invoiceResponseSchema.safeParse(response).success).toBe(true);
+  });
+});
+
+describe("toPublicInvoice", () => {
+  const today = "2027-01-10";
+
+  it("returns exactly the public fields, at every level", () => {
+    const response = toPublicInvoice({
+      invoice: openRow({ notes: "Thank you!", projectId: randomUUID(), viewedAt: updatedAt }),
+      lines: [
+        lineRow({ position: 1, description: "Stock photos", quantity: "2.500" }),
+        lineRow({ kind: "milestone" }),
+      ],
+      today,
+    });
+
+    expect(response).toStrictEqual({
+      number: "INV-0007",
+      status: "open",
+      overdue: false,
+      currency: "USD",
+      lineItems: [
+        { description: "Design", quantity: 1, unitAmount: 50000, amount: 50000 },
+        { description: "Stock photos", quantity: 2.5, unitAmount: 50000, amount: 50000 },
+      ],
+      subtotal: 53000,
+      discount: 0,
+      taxRateBps: 750,
+      tax: 3975,
+      total: 56975,
+      amountPaid: 0,
+      amountDue: 56975,
+      dueOn: "2027-01-14",
+      notes: "Thank you!",
+      sentAt: "2026-12-31T09:00:00.000Z",
+      paidAt: null,
+      pdfReady: false,
+      from: {
+        businessName: "Studio",
+        legalName: null,
+        email: "studio@example.com",
+        taxId: null,
+        address,
+        logoUrl: null,
+      },
+      to: { displayName: "Acme", email: "client@example.com", address, taxId: null },
+    });
+    expect(publicInvoiceResponseSchema.safeParse(response).success).toBe(true);
+  });
+
+  it("is overdue once the due date has passed", () => {
+    const { overdue } = toPublicInvoice({ invoice: openRow(), lines: [], today: "2027-01-15" });
+
+    expect(overdue).toBe(true);
+  });
+
+  it("reports the PDF as ready without its file id", () => {
+    const pdfFileId = randomUUID();
+    const response = toPublicInvoice({ invoice: openRow({ pdfFileId }), lines: [], today });
+
+    expect(response.pdfReady).toBe(true);
+    expect(JSON.stringify(response)).not.toContain(pdfFileId);
+  });
+
+  it("throws for an invoice that was never sent", () => {
+    expect(() => toPublicInvoice({ invoice: invoiceRow(), lines: [], today })).toThrow(
+      "has no snapshots",
+    );
   });
 });
 
