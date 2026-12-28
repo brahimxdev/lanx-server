@@ -6,6 +6,7 @@ import request from "supertest";
 import type { App } from "supertest/types.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { activityEvents } from "@/core/activity/index.js";
+import { MAX_MINOR_AMOUNT } from "@/core/money/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertArchivedClient, insertClient } from "../../../../test/factories/clients.js";
@@ -15,6 +16,7 @@ import {
   insertPaidInvoice,
   insertVoidInvoice,
 } from "../../../../test/factories/invoices.js";
+import { insertProject } from "../../../../test/factories/projects.js";
 import { insertUser } from "../../../../test/factories/users.js";
 import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
 import { createInvoicesTestApp } from "../../../../test/helpers/invoices-app.js";
@@ -33,7 +35,7 @@ const SENT_INVOICES = [
   ["void", insertVoidInvoice],
 ] as const;
 
-// TRD §9 rows 1, 2, 20, 22
+// TRD §9 rows 1, 2, 20, 22, 28
 describe("Update invoices", () => {
   let db: TestDatabase;
   let redis: Redis;
@@ -235,6 +237,109 @@ describe("Update invoices", () => {
 
       expectProblem(await patchInvoice(invoice.id, { clientId: foreign.id }), "NOT_FOUND", 404);
       expect((await reload(invoice.id)).invoice).toEqual(invoice);
+    });
+  });
+
+  describe("a milestone invoice", () => {
+    const LINE = { description: "Stock photos", quantity: 2, unitAmount: 1500 };
+
+    const createDraft = async () => {
+      const { milestones } = await insertProject(db, ownerA.id, clientA.id);
+      const res = await http()
+        .post("/invoices")
+        .set(authHeader(tokenA))
+        .set("Idempotency-Key", randomUUID())
+        .send({ source: "milestone", milestoneId: milestones[0]!.id });
+      expect(res.status).toBe(201);
+      return { id: res.body.id as string, milestoneId: milestones[0]!.id };
+    };
+
+    // §9 row 28
+    it.each([
+      ["another client", async () => ({ clientId: (await insertClient(db, ownerA.id)).id })],
+      ["the same client", async () => ({ clientId: clientA.id })],
+      ["another currency", async () => ({ currency: "EUR" })],
+      ["the same currency with other fields", async () => ({ currency: "USD", notes: "x" })],
+    ])("refuses %s: 409 INVOICE_TERMS_LOCKED, nothing changed", async (_label, body) => {
+      const { id } = await createDraft();
+      const before = await reload(id);
+
+      expectProblem(await patchInvoice(id, await body()), "INVOICE_TERMS_LOCKED", 409);
+
+      expect(await reload(id)).toEqual(before);
+      expect(await activityOf(id)).toHaveLength(1);
+    });
+
+    it("puts custom lines after the milestone line, and [] removes only them", async () => {
+      const { id, milestoneId } = await createDraft();
+
+      const added = await patchInvoice(id, { lineItems: [LINE] });
+
+      expect(added.status).toBe(200);
+      expect(added.body).toMatchObject({
+        milestoneId,
+        lineItems: [
+          { kind: "milestone", description: "Deposit", amount: 90000 },
+          { kind: "custom", description: "Stock photos", amount: 3000 },
+        ],
+        subtotal: 93000,
+        tax: 6975,
+        total: 99975,
+        amountDue: 99975,
+      });
+      expect((await reload(id)).lines.map((line) => [line.position, line.kind])).toEqual([
+        [0, "milestone"],
+        [1, "custom"],
+      ]);
+
+      const emptied = await patchInvoice(id, { lineItems: [] });
+
+      expect(emptied.status).toBe(200);
+      expect(emptied.body.lineItems).toEqual([added.body.lineItems[0]]);
+      expect(emptied.body).toMatchObject({ milestoneId, subtotal: 90000, total: 96750 });
+      expect((await reload(id)).lines).toHaveLength(1);
+    });
+
+    it("changes the discount, tax rate, notes and due date, and keeps every line", async () => {
+      const { id } = await createDraft();
+      await patchInvoice(id, { lineItems: [LINE] });
+
+      const res = await patchInvoice(id, {
+        discount: 93000,
+        taxRateBps: 0,
+        notes: "Thanks",
+        dueOn: "2027-01-14",
+      });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        subtotal: 93000,
+        discount: 93000,
+        total: 0,
+        notes: "Thanks",
+        dueOn: "2027-01-14",
+      });
+      expect(res.body.lineItems).toHaveLength(2);
+    });
+
+    it("accepts 99 custom lines", async () => {
+      const { id } = await createDraft();
+
+      const res = await patchInvoice(id, { lineItems: Array.from({ length: 99 }, () => LINE) });
+
+      expect(res.status).toBe(200);
+      expect(res.body.lineItems).toHaveLength(100);
+    });
+
+    it("reports a bad custom line at its index in the request", async () => {
+      const { id } = await createDraft();
+
+      const res = await patchInvoice(id, {
+        lineItems: [LINE, { ...LINE, unitAmount: MAX_MINOR_AMOUNT }],
+      });
+
+      expectProblem(res, "VALIDATION_FAILED", 422);
+      expect(res.body.errors).toEqual([expect.objectContaining({ path: "lineItems.1" })]);
     });
   });
 

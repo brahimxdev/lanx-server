@@ -1,6 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { ActivityRecorder } from "@/core/activity/index.js";
+import { type ActivityActor, type ActivityData, ActivityRecorder } from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import type { FieldError } from "@/core/http/index.js";
@@ -8,13 +8,18 @@ import { MoneyRangeError, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
 import { Clock, todayIn } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
+import { ProjectsErrors } from "@/modules/projects/projects.errors.js";
+import { ProjectsService } from "@/modules/projects/projects.service.js";
+import type { MilestoneRow, ProjectRow } from "@/modules/projects/projects.tables.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { problemsOf } from "./domain/invoice-sendability.js";
 import { assertTransition } from "./domain/invoice-status.js";
 import { computeLines, computeTotals, type LineInput } from "./domain/invoice-totals.js";
+import { InvoicesErrors } from "./invoices.errors.js";
 import { type InvoiceDetail, toDraftPatch } from "./invoices.mapper.js";
 import { InvoicesRepository, type NewCustomLine } from "./invoices.repository.js";
 import type {
+  CreateCustomInvoiceRequest,
   CreateInvoiceRequest,
   InvoiceLineInput,
   UpdateInvoiceRequest,
@@ -28,6 +33,8 @@ interface Pricing {
   lines: readonly LineInput[];
   discount: number;
   taxRateBps: number;
+  milestoneAmount?: number | undefined;
+  totalsPath?: string;
 }
 
 interface Priced {
@@ -46,19 +53,31 @@ const tryMoney = <T>(compute: () => T, errors: FieldError[], path: string): T | 
 };
 
 // Checked here so the request fails with a field path, before a CHECK constraint would.
-const price = ({ lines, discount, taxRateBps }: Pricing): Priced => {
+const price = ({
+  lines,
+  discount,
+  taxRateBps,
+  milestoneAmount,
+  totalsPath = "taxRateBps",
+}: Pricing): Priced => {
   const errors: FieldError[] = [];
   const lineAmounts = lines.flatMap(
     (line, i) => tryMoney(() => computeLines([line]), errors, `lineItems.${i}`) ?? [],
   );
+  const allAmounts =
+    milestoneAmount === undefined ? lineAmounts : [milestoneAmount, ...lineAmounts];
   const subtotal =
-    errors.length === 0 ? tryMoney(() => sumMinor(lineAmounts), errors, "lineItems") : undefined;
+    errors.length === 0 ? tryMoney(() => sumMinor(allAmounts), errors, "lineItems") : undefined;
   if (subtotal !== undefined && discount > subtotal) {
     errors.push({ path: "discount", message: "Must not exceed the subtotal" });
   }
   const totals =
     errors.length === 0
-      ? tryMoney(() => computeTotals({ lineAmounts, discount, taxRateBps }), errors, "taxRateBps")
+      ? tryMoney(
+          () => computeTotals({ lineAmounts: allAmounts, discount, taxRateBps }),
+          errors,
+          totalsPath,
+        )
       : undefined;
 
   if (!totals) {
@@ -100,12 +119,45 @@ export class InvoicesService {
     private readonly invoicesRepository: InvoicesRepository,
     private readonly clientsService: ClientsService,
     private readonly usersService: UsersService,
+    private readonly projectsService: ProjectsService,
     private readonly documentNumbers: DocumentNumbers,
     private readonly activityRecorder: ActivityRecorder,
     private readonly clock: Clock,
   ) {}
 
   async create(ownerId: string, body: CreateInvoiceRequest): Promise<InvoiceDetail> {
+    return body.source === "milestone"
+      ? this.createFromMilestone(ownerId, body.milestoneId)
+      : this.createCustom(ownerId, body);
+  }
+
+  async createFromMilestone(ownerId: string, milestoneId: string): Promise<InvoiceDetail> {
+    const saved = await this.db.transaction(async (tx) => {
+      const { project, milestone } = await this.projectsService.lockMilestoneForBilling(
+        tx,
+        ownerId,
+        milestoneId,
+      );
+      if (project.status === "archived") {
+        throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
+          detail: "An archived project's milestones can't be invoiced.",
+        });
+      }
+      if (milestone.invoiceId !== null) {
+        throw new AppException(ProjectsErrors.PROJECT_MILESTONE_INVOICED);
+      }
+      return this.insertFromMilestone(tx, project, milestone, "owner");
+    });
+    this.logger.log(
+      `Invoice ${saved.invoice.id} created from milestone ${milestoneId} for owner ${ownerId}`,
+    );
+    return this.toDetail(ownerId, saved);
+  }
+
+  private async createCustom(
+    ownerId: string,
+    body: CreateCustomInvoiceRequest,
+  ): Promise<InvoiceDetail> {
     const saved = await this.db.transaction(async (tx) => {
       await this.clientsService.requireActiveForOwner(ownerId, body.clientId, tx);
       const { lineAmounts, totals } = price({
@@ -133,7 +185,7 @@ export class InvoicesService {
         invoice.id,
         toLineRows(body.lineItems, lineAmounts).map((line) => ({ ...line, kind: "custom" })),
       );
-      await this.record(tx, invoice, "invoice.created");
+      await this.record(tx, invoice, "invoice.created", "owner");
       return { invoice, lines: lines ?? [] };
     });
     this.logger.log(`Invoice ${saved.invoice.id} created for owner ${ownerId}`);
@@ -152,55 +204,119 @@ export class InvoicesService {
       const current = await this.invoicesRepository.lockForOwner(tx, ownerId, id);
       if (!current) throw invoiceNotFound();
       assertTransition(current.status, "edit");
+      if (
+        current.projectId !== null &&
+        (body.clientId !== undefined || body.currency !== undefined)
+      ) {
+        throw new AppException(InvoicesErrors.INVOICE_TERMS_LOCKED);
+      }
 
       if (body.clientId !== undefined && body.clientId !== current.clientId) {
         await this.clientsService.requireActiveForOwner(ownerId, body.clientId, tx);
       }
 
       const storedLines = await this.invoicesRepository.findLinesForOwner(ownerId, id, tx);
+      const milestoneLines = storedLines.filter(({ kind }) => kind === "milestone");
+      const storedCustomLines = storedLines.filter(({ kind }) => kind === "custom");
       const { lineAmounts, totals } = price({
-        lines: body.lineItems ?? storedLines,
+        milestoneAmount: milestoneLines[0]?.amount,
+        lines: body.lineItems ?? storedCustomLines,
         discount: body.discount ?? current.discount,
         taxRateBps: body.taxRateBps ?? current.taxRateBps,
       });
 
-      const lines = body.lineItems
+      const customLines = body.lineItems
         ? await this.invoicesRepository.replaceCustomLines(
             tx,
             ownerId,
             id,
             toLineRows(body.lineItems, lineAmounts),
           )
-        : storedLines;
+        : storedCustomLines;
       const invoice = await this.invoicesRepository.updateDraftForOwner(tx, ownerId, id, {
         ...toDraftPatch(body),
         ...totals,
       });
       if (!invoice) throw invoiceNotFound();
-      await this.record(tx, invoice, "invoice.updated");
-      return { invoice, lines: lines ?? [] };
+      await this.record(tx, invoice, "invoice.updated", "owner");
+      return { invoice, lines: [...milestoneLines, ...(customLines ?? [])] };
     });
     return this.toDetail(ownerId, saved);
   }
 
   async delete(ownerId: string, id: string): Promise<void> {
     await this.db.transaction(async (tx) => {
+      const found = await this.invoicesRepository.findByIdForOwner(ownerId, id, tx);
+      if (!found) throw invoiceNotFound();
+      // Lock order is project, invoice, milestone; anything else can deadlock with a schedule edit.
+      if (found.projectId !== null) {
+        await this.projectsService.lockForBilling(tx, ownerId, found.projectId);
+      }
       const current = await this.invoicesRepository.lockForOwner(tx, ownerId, id);
       if (!current) throw invoiceNotFound();
       assertTransition(current.status, "delete");
+      if (current.projectId !== null) await this.projectsService.unlinkInvoice(tx, ownerId, id);
       await this.activityRecorder.deleteForSubjectForOwner(tx, ownerId, "invoice", id);
       await this.invoicesRepository.deleteDraftForOwner(tx, ownerId, id);
     });
     this.logger.log(`Invoice ${id} of owner ${ownerId} deleted`);
   }
 
-  private async record(tx: DbExecutor, invoice: InvoiceRow, action: string): Promise<void> {
+  private async insertFromMilestone(
+    tx: DbExecutor,
+    project: ProjectRow,
+    milestone: MilestoneRow,
+    actor: ActivityActor,
+  ): Promise<InvoiceContent> {
+    const { ownerId } = project;
+    const { totals } = price({
+      milestoneAmount: milestone.amount,
+      lines: [],
+      discount: 0,
+      taxRateBps: project.taxRateBps,
+      totalsPath: "milestoneId",
+    });
+    const number = await this.documentNumbers.next(tx, ownerId, "invoice");
+    const invoice = await this.invoicesRepository.insert(tx, {
+      ownerId,
+      number,
+      clientId: project.clientId,
+      projectId: project.id,
+      currency: project.currency,
+      discount: 0,
+      taxRateBps: project.taxRateBps,
+      dueOn: null,
+      notes: null,
+      ...totals,
+    });
+    const lines = await this.invoicesRepository.insertLines(tx, ownerId, invoice.id, [
+      {
+        kind: "milestone",
+        description: milestone.title,
+        quantity: "1.000",
+        unitAmount: milestone.amount,
+        amount: milestone.amount,
+      },
+    ]);
+    await this.projectsService.linkInvoice(tx, ownerId, milestone.id, invoice.id);
+    await this.record(tx, invoice, "invoice.created", actor, { milestoneId: milestone.id });
+    return { invoice, lines: lines ?? [] };
+  }
+
+  private async record(
+    tx: DbExecutor,
+    invoice: InvoiceRow,
+    action: string,
+    actor: ActivityActor,
+    data?: ActivityData,
+  ): Promise<void> {
     await this.activityRecorder.record(tx, {
       ownerId: invoice.ownerId,
       subjectType: "invoice",
       subjectId: invoice.id,
       action,
-      actor: "owner",
+      actor,
+      data,
     });
   }
 
@@ -213,6 +329,16 @@ export class InvoicesService {
       invoice.status === "draft"
         ? problemsOf({ lines, total: invoice.total, dueOn: invoice.dueOn, today })
         : [];
-    return { invoice, lines, milestoneId: null, problems, today };
+    const milestoneIds =
+      invoice.projectId === null
+        ? undefined
+        : await this.projectsService.getMilestoneIdsByInvoice(ownerId, [invoice.id]);
+    return {
+      invoice,
+      lines,
+      milestoneId: milestoneIds?.get(invoice.id) ?? null,
+      problems,
+      today,
+    };
   }
 }

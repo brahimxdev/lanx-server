@@ -10,10 +10,11 @@ import { InvoicesService } from "@/modules/invoices/invoices.service.js";
 import { UsersModule } from "@/modules/users/users.module.js";
 import type { TestDatabase } from "../setup/database.js";
 import { type AuthTestApp, createAuthTestApp } from "./auth-app.js";
+import { TestProjectsModule } from "./projects-app.js";
 
 // InvoicesModule imports FilesModule, whose storage disks the HTTP test app doesn't load.
 @Module({
-  imports: [ClientsModule, UsersModule],
+  imports: [ClientsModule, UsersModule, TestProjectsModule],
   controllers: [InvoicesController],
   providers: [InvoicesRepository, InvoicesService],
 })

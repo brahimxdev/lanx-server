@@ -252,7 +252,10 @@ describe("Create and get invoices", () => {
     it.each([
       ["a missing source", { source: undefined }],
       ["an unknown source", { source: "proposal" }],
-      ["the milestone source", { source: "milestone", milestoneId: randomUUID() }],
+      [
+        "custom fields with the milestone source",
+        { source: "milestone", milestoneId: randomUUID() },
+      ],
       ["an unknown field", { title: "x" }],
       ["a status", { status: "open" }],
       ["an unknown currency", { currency: "XYZ" }],
