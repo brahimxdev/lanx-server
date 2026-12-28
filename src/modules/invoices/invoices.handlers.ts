@@ -5,10 +5,12 @@ import {
   type OutboxHandlerContext,
 } from "@nestjs/outbox";
 import { parseTopicPayload, traceIdOf } from "@/core/outbox/index.js";
+import { InjectProducer, type QueueProducer } from "@/core/queues/index.js";
 import { milestoneCompleted } from "@/modules/projects/projects.events.js";
 import { isPermanentDraftFailure } from "./domain/auto-invoice.js";
 import { InvoiceMailService } from "./invoice-mail.service.js";
-import { invoiceDrafted } from "./invoices.events.js";
+import { invoiceDrafted, invoiceSent } from "./invoices.events.js";
+import { invoicingQueue, type InvoicingQueue } from "./invoices.queue.js";
 import { InvoicesService } from "./invoices.service.js";
 
 @Injectable()
@@ -18,6 +20,8 @@ export class InvoicesHandlers {
   constructor(
     private readonly invoicesService: InvoicesService,
     private readonly invoiceMail: InvoiceMailService,
+    @InjectProducer(invoicingQueue)
+    private readonly invoicingProducer: QueueProducer<InvoicingQueue>,
   ) {}
 
   @OnOutboxMessage(milestoneCompleted.name, { consumer: "invoices.draft-from-milestone" })
@@ -36,5 +40,15 @@ export class InvoicesHandlers {
   async onInvoiceDrafted(raw: unknown, { message }: OutboxHandlerContext): Promise<void> {
     const { invoiceId } = parseTopicPayload(invoiceDrafted, raw);
     await this.invoiceMail.sendDrafted(invoiceId, traceIdOf(message));
+  }
+
+  @OnOutboxMessage(invoiceSent.name, { consumer: "invoices.render-pdf" })
+  async onInvoiceSent(raw: unknown, { message }: OutboxHandlerContext): Promise<void> {
+    const { invoiceId } = parseTopicPayload(invoiceSent, raw);
+    await this.invoicingProducer.enqueue(
+      "render-invoice-pdf",
+      { invoiceId },
+      { idempotencyKey: invoiceId, traceId: traceIdOf(message) },
+    );
   }
 }

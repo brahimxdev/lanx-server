@@ -1,5 +1,7 @@
 import type { ActivityEventRow } from "@/core/activity/index.js";
 import type { Page } from "@/core/http/index.js";
+import type { DownloadUrlResponse } from "@/modules/files/files.schemas.js";
+import type { SignedDownload } from "@/modules/files/files.service.js";
 import type { SenderProfile } from "@/modules/users/users.service.js";
 import type { InvoiceProblem } from "./domain/invoice-sendability.js";
 import { isOverdue } from "./domain/overdue.js";
@@ -126,6 +128,11 @@ export const toPublicInvoice = ({
     },
   };
 };
+
+export const toDownloadUrlResponse = ({ url, expiresAt }: SignedDownload): DownloadUrlResponse => ({
+  url,
+  expiresAt: expiresAt.toISOString(),
+});
 
 export const toInvoiceSenderSnapshot = (profile: SenderProfile): SenderSnapshot => ({
   businessName: profile.businessName,

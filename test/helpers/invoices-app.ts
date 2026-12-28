@@ -11,19 +11,21 @@ import { InvoicesMaintenanceService } from "@/modules/invoices/invoices-maintena
 import { InvoicesController } from "@/modules/invoices/invoices.controller.js";
 import { InvoicesHandlers } from "@/modules/invoices/invoices.handlers.js";
 import { PublicInvoicesController } from "@/modules/invoices/invoices.public.controller.js";
+import { invoicingQueue, type InvoicingQueue } from "@/modules/invoices/invoices.queue.js";
 import { InvoicesRepository } from "@/modules/invoices/invoices.repository.js";
 import { InvoicesService } from "@/modules/invoices/invoices.service.js";
 import { UsersModule } from "@/modules/users/users.module.js";
 import { FakeQueueProducer } from "../fakes/queue-producer.js";
 import type { TestDatabase } from "../setup/database.js";
 import { type AuthTestApp, createAuthTestApp } from "./auth-app.js";
+import { inMemoryFilesService } from "./files-service.js";
 import { TestProjectsModule } from "./projects-app.js";
 
 // InvoicesModule imports FilesModule, whose storage disks the HTTP test app doesn't load.
 @Module({
-  imports: [ClientsModule, UsersModule, TestProjectsModule],
+  imports: [ClientsModule, UsersModule, TestProjectsModule, OutboxCoreModule.forRoot("api")],
   controllers: [InvoicesController, PublicInvoicesController],
-  providers: [InvoicesRepository, InvoicesService],
+  providers: [InvoicesRepository, InvoicesService, inMemoryFilesService],
   exports: [InvoicesService],
 })
 export class TestInvoicesModule {}
@@ -41,12 +43,14 @@ export const createInvoicesTestApp = (db: TestDatabase): Promise<AuthTestApp> =>
 
 export interface InvoicesWorkerTestApp extends AuthTestApp {
   mail: FakeQueueProducer<MailQueue>;
+  invoicing: FakeQueueProducer<InvoicingQueue>;
 }
 
 export const createInvoicesWorkerTestApp = async (
   db: TestDatabase,
 ): Promise<InvoicesWorkerTestApp> => {
   const mail = new FakeQueueProducer<MailQueue>();
+  const invoicing = new FakeQueueProducer<InvoicingQueue>();
 
   @Module({
     imports: [TestInvoicesModule, TestProjectsModule, ClientsModule, UsersModule],
@@ -56,6 +60,7 @@ export const createInvoicesWorkerTestApp = async (
       InvoiceMailService,
       InvoicesMaintenanceService,
       { provide: getProducerToken(mailQueue), useValue: mail.asProducer() },
+      { provide: getProducerToken(invoicingQueue), useValue: invoicing.asProducer() },
     ],
   })
   class TestInvoicesWorkerModule {}
@@ -68,5 +73,5 @@ export const createInvoicesWorkerTestApp = async (
       TestInvoicesWorkerModule,
     ],
   });
-  return { ...testApp, mail };
+  return { ...testApp, mail, invoicing };
 };

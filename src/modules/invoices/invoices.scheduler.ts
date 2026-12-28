@@ -21,5 +21,10 @@ export class InvoicingMaintenanceScheduler implements OnApplicationBootstrap {
       { pattern: "40 * * * *", tz: "UTC" },
       { name: "draft-completed-milestones", data: {} },
     );
+    await this.producer.schedule(
+      "invoicing-reconcile-pdf",
+      { pattern: "*/15 * * * *", tz: "UTC" },
+      { name: "reconcile-pdf", data: {} },
+    );
   }
 }

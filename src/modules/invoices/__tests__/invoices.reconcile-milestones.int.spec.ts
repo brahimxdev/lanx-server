@@ -9,6 +9,7 @@ import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import { ProjectsService } from "@/modules/projects/projects.service.js";
 import { milestones, type NewMilestoneRow } from "@/modules/projects/projects.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
+import type { InvoicePdfService } from "../invoice-pdf.service.js";
 import { insertClient } from "../../../../test/factories/clients.js";
 import { insertArchivedProject, insertProject } from "../../../../test/factories/projects.js";
 import { insertUser } from "../../../../test/factories/users.js";
@@ -219,7 +220,11 @@ describe("InvoicesMaintenanceService.draftCompletedMilestones", () => {
 
   it("runs from the draft-completed-milestones job", async () => {
     const milestone = await insertMilestone();
-    const processor = new InvoicingMaintenanceProcessor(maintenance);
+    const processor = new InvoicingMaintenanceProcessor(
+      maintenance,
+      {} as InvoicePdfService,
+      clock,
+    );
     Object.assign(processor, {
       completedJobs: {
         has: vi.fn().mockResolvedValue(false),
