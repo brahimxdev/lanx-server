@@ -86,6 +86,11 @@ export const updateInvoiceRequestSchema = z
   .refine((body) => Object.keys(body).length > 0, "Nothing to update");
 export type UpdateInvoiceRequest = z.infer<typeof updateInvoiceRequestSchema>;
 
+export const voidInvoiceRequestSchema = z.strictObject({
+  reason: z.string().trim().max(1000).nullable().optional(),
+});
+export type VoidInvoiceRequest = z.infer<typeof voidInvoiceRequestSchema>;
+
 const invoiceLineResponseSchema = z.object({
   id: z.uuid(),
   kind: z.enum(INVOICE_LINE_KINDS),

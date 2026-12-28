@@ -133,6 +133,18 @@ describe("InvoicesMaintenanceService.draftCompletedMilestones", () => {
     expect(await db.select().from(invoices)).toEqual([]);
   });
 
+  it("doesn't draft again after the owner voids the invoice", async () => {
+    await insertMilestone();
+    await maintenance.draftCompletedMilestones();
+    const [draft] = await db.select().from(invoices);
+    await service.send(owner.id, draft!.id);
+    await service.voidInvoice(owner.id, draft!.id, {});
+
+    expect(await maintenance.draftCompletedMilestones()).toBe(0);
+
+    expect(await db.select().from(invoices)).toMatchObject([{ id: draft!.id, status: "void" }]);
+  });
+
   it(`drafts ${DRAFT_BATCH_SIZE + 1} invoices over two pages`, async () => {
     const perProject = 100;
     for (let left = DRAFT_BATCH_SIZE + 1; left > 0; left -= perProject) {

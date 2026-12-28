@@ -12,7 +12,7 @@ import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
 import { insertInvoice, insertOpenInvoice } from "../../../../test/factories/invoices.js";
 import { insertProject } from "../../../../test/factories/projects.js";
-import { insertUser } from "../../../../test/factories/users.js";
+import { insertVerifiedUser } from "../../../../test/factories/users.js";
 import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
 import { createInvoicesTestApp } from "../../../../test/helpers/invoices-app.js";
 import { expectOwnerIsolation, type OwnedRoute } from "../../../../test/helpers/ownership.js";
@@ -30,6 +30,12 @@ const INVOICE_ROUTES: readonly OwnedRoute[] = [
   { method: "get", path: (id) => `/invoices/${id}/activity` },
   { method: "patch", path: (id) => `/invoices/${id}`, body: { notes: "Hijacked", discount: 0 } },
   { method: "delete", path: (id) => `/invoices/${id}` },
+  {
+    method: "post",
+    path: (id) => `/invoices/${id}/send`,
+    headers: { "Idempotency-Key": randomUUID() },
+  },
+  { method: "post", path: (id) => `/invoices/${id}/void`, body: { reason: "Hijacked" } },
 ];
 
 describe("Invoice ownership isolation", () => {
@@ -57,8 +63,8 @@ describe("Invoice ownership isolation", () => {
   beforeEach(async () => {
     await truncateAllTables(db);
     await flushTestRedis(redis);
-    ownerA = await insertUser(db);
-    ownerB = await insertUser(db);
+    ownerA = await insertVerifiedUser(db);
+    ownerB = await insertVerifiedUser(db);
     clientA = await insertClient(db, ownerA.id);
     tokenA = await issueAccessToken(app, ownerA.id);
     tokenB = await issueAccessToken(app, ownerB.id);

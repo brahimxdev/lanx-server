@@ -101,6 +101,7 @@ const detail = (overrides: Partial<InvoiceDetail> = {}): InvoiceDetail => ({
   lines: [],
   milestoneId: null,
   problems: [],
+  publicUrl: null,
   today: "2027-01-10",
   ...overrides,
 });
@@ -151,6 +152,12 @@ describe("toInvoiceResponse", () => {
     ["2027-01-15", true],
   ])("on %s, an open invoice due 2027-01-14 has overdue = %s", (today, overdue) => {
     expect(toInvoiceResponse(detail({ invoice: openRow(), today })).overdue).toBe(overdue);
+  });
+
+  it("passes the public URL through", () => {
+    const publicUrl = "https://app.lanx.example/p/invoices/token";
+
+    expect(toInvoiceResponse(detail({ invoice: openRow(), publicUrl })).publicUrl).toBe(publicUrl);
   });
 
   it("returns only the documented fields: no owner, snapshots or token data", () => {

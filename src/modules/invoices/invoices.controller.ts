@@ -10,6 +10,7 @@ import {
   Post,
   Query,
 } from "@nestjs/common";
+import { Authenticate } from "@nestjs/authentication";
 import { Idempotent } from "@nestjs/idempotency";
 import {
   ApiBearerAuth,
@@ -38,6 +39,8 @@ import {
   listInvoicesResponseSchema,
   type UpdateInvoiceRequest,
   updateInvoiceRequestSchema,
+  type VoidInvoiceRequest,
+  voidInvoiceRequestSchema,
 } from "./invoices.schemas.js";
 import { InvoicesService } from "./invoices.service.js";
 
@@ -96,6 +99,31 @@ export class InvoicesController {
     @Body({ schema: updateInvoiceRequestSchema }) body: UpdateInvoiceRequest,
   ): Promise<InvoiceResponse> {
     const detail = await this.invoicesService.update(ownerId, invoiceId, body);
+    return toInvoiceResponse(detail);
+  }
+
+  @Post(":id/send")
+  @Authenticate({ verifiedEmail: true })
+  @Idempotent({ required: true })
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: invoiceResponseSchema })
+  async sendInvoice(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) invoiceId: string,
+  ): Promise<InvoiceResponse> {
+    const detail = await this.invoicesService.send(ownerId, invoiceId);
+    return toInvoiceResponse(detail);
+  }
+
+  @Post(":id/void")
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ standardSchema: invoiceResponseSchema })
+  async voidInvoice(
+    @CurrentOwner() ownerId: string,
+    @Param("id", { schema: uuid }) invoiceId: string,
+    @Body({ schema: voidInvoiceRequestSchema }) body: VoidInvoiceRequest,
+  ): Promise<InvoiceResponse> {
+    const detail = await this.invoicesService.voidInvoice(ownerId, invoiceId, body);
     return toInvoiceResponse(detail);
   }
 
