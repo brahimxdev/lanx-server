@@ -17,8 +17,9 @@ import { TestProjectsModule } from "./projects-app.js";
   imports: [ClientsModule, UsersModule, TestProjectsModule],
   controllers: [InvoicesController],
   providers: [InvoicesRepository, InvoicesService],
+  exports: [InvoicesService],
 })
-class TestInvoicesModule {}
+export class TestInvoicesModule {}
 
 export const createInvoicesTestApp = (db: TestDatabase): Promise<AuthTestApp> =>
   createAuthTestApp(db, {

@@ -1,6 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { getPgError } from "@/core/database/errors/pg-errors.js";
-import { AppException } from "@/core/errors/index.js";
+import { failureCode } from "@/core/errors/index.js";
 import { Clock } from "@/core/time/index.js";
 import { ContractsService } from "@/modules/contracts/contracts.service.js";
 import { isPermanentContractFailure } from "./domain/contract-failure.js";
@@ -9,12 +8,6 @@ import { ProjectsService } from "./projects.service.js";
 
 export const RECONCILE_GRACE_MS = 15 * 60_000;
 export const RECONCILE_BATCH_SIZE = 500;
-
-// Not err.message: a Drizzle error's message holds the query parameters, titles included.
-const failureCode = (err: unknown): string => {
-  if (err instanceof AppException) return err.code;
-  return getPgError(err)?.code ?? (err instanceof Error ? err.name : "unknown");
-};
 
 @Injectable()
 export class ProjectsMaintenanceService {
