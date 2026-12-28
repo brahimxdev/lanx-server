@@ -21,6 +21,12 @@ export const ProjectsErrors = defineModuleErrors("PROJECT", {
     title: "Milestone locked",
     detail: "A completed milestone, and the terms it was completed under, can't be changed.",
   },
+  PROJECT_MILESTONE_INVOICED: {
+    status: 409,
+    title: "Milestone invoiced",
+    detail:
+      "An invoiced milestone, and the terms it was invoiced under, can't be changed. Delete or void its invoice first.",
+  },
   PROJECT_SCHEDULE_INVALID: {
     status: 422,
     title: "Project schedule invalid",

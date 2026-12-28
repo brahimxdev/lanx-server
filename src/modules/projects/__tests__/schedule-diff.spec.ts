@@ -21,6 +21,8 @@ const row = (
   invoiceTrigger: "on_due_date",
   status: "pending",
   completedAt: null,
+  invoiceId: null,
+  autoInvoiceHandledAt: null,
   createdAt: AT,
   updatedAt: AT,
   ...overrides,
@@ -165,6 +167,66 @@ describe("diffSchedule", () => {
       });
     });
   });
+
+  describe("invoiced milestones", () => {
+    const billed = row("a", 0, { invoiceId: "invoice-1", autoInvoiceHandledAt: AT });
+
+    it("may stay as they are or move", () => {
+      expect(diffSchedule([billed, b], [inputOf(billed), inputOf(b)]).update).toEqual([]);
+      const moved = diffSchedule([billed, b], [inputOf(b), inputOf(billed)]);
+      expect(moved.repositions).toBe(true);
+      for (const update of moved.update) expect(update).not.toHaveProperty("autoInvoiceHandledAt");
+    });
+
+    it.each<[string, Partial<ScheduleMilestoneInput>]>([
+      ["title", { title: "Other" }],
+      ["description", { description: "Other" }],
+      ["amount", { amount: 101 }],
+      ["dueOn", { dueOn: "2027-01-06" }],
+      ["invoiceTrigger", { invoiceTrigger: "on_completion" }],
+      ["id, by leaving it out", { id: undefined }],
+    ])("can't change %s", (_field, change) => {
+      expect(
+        errorOf(() => diffSchedule([billed, b], [inputOf(billed, change), inputOf(b)])),
+      ).toMatchObject({ code: "PROJECT_MILESTONE_INVOICED" });
+    });
+
+    it("can't be left out", () => {
+      expect(errorOf(() => diffSchedule([billed, b], [inputOf(b)]))).toMatchObject({
+        code: "PROJECT_MILESTONE_INVOICED",
+      });
+    });
+
+    it("are checked before completed ones, on the same row or another", () => {
+      const both = completed("a", 0, { invoiceId: "invoice-1" });
+      const done = completed("d", 0);
+      const later = row("e", 1, { invoiceId: "invoice-1" });
+
+      for (const current of [[both], [done, later]]) {
+        const changed = current.map((item) => inputOf(item, { amount: 999 }));
+        expect(errorOf(() => diffSchedule(current, changed))).toMatchObject({
+          code: "PROJECT_MILESTONE_INVOICED",
+        });
+      }
+    });
+  });
+
+  it.each<[string, Partial<ScheduleMilestoneInput>, boolean]>([
+    ["title", { title: "Other" }, false],
+    ["description", { description: "Other" }, false],
+    ["amount", { amount: 101 }, false],
+    ["dueOn", { dueOn: "2027-01-06" }, true],
+    ["invoiceTrigger", { invoiceTrigger: "on_completion" }, true],
+  ])(
+    "clears autoInvoiceHandledAt only for a new trigger or due date: %s",
+    (_field, change, clears) => {
+      const handled = row("a", 0, { autoInvoiceHandledAt: AT });
+      const [update] = diffSchedule([handled], [inputOf(handled, change)]).update;
+
+      expect(update).toMatchObject({ id: "a" });
+      expect(update && "autoInvoiceHandledAt" in update).toBe(clears);
+    },
+  );
 
   it("reports every unknown and repeated id at its path, before the completed check", () => {
     const err = errorOf(() =>

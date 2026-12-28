@@ -126,6 +126,7 @@ describe("Create and get projects", () => {
               invoiceTrigger: "on_due_date",
               status: "pending",
               completedAt: null,
+              invoiceId: null,
             },
             {
               id: expect.any(String),
@@ -138,6 +139,7 @@ describe("Create and get projects", () => {
               invoiceTrigger: "on_completion",
               status: "pending",
               completedAt: null,
+              invoiceId: null,
             },
           ],
         },

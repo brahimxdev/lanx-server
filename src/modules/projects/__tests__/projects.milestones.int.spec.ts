@@ -10,6 +10,7 @@ import type { DbExecutor } from "@/core/database/database.types.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertClient } from "../../../../test/factories/clients.js";
+import { insertInvoice } from "../../../../test/factories/invoices.js";
 import {
   buildMilestones,
   insertArchivedProject,
@@ -29,6 +30,7 @@ import {
 } from "../../../../test/setup/database.js";
 import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.js";
 import { ProjectsRepository } from "../projects.repository.js";
+import { ProjectsService } from "../projects.service.js";
 import { milestones, projects } from "../projects.tables.js";
 
 const NOW = new Date("2027-01-04T10:00:00.000Z");
@@ -149,6 +151,7 @@ describe("Milestone actions", () => {
       invoiceTrigger: second.invoiceTrigger,
       status: "completed",
       completedAt: NOW.toISOString(),
+      invoiceId: null,
     });
     expect(await reload(second.id)).toMatchObject({ status: "completed", completedAt: NOW });
     expect(await reload(first.id)).toEqual(first);
@@ -314,6 +317,66 @@ describe("Milestone actions", () => {
       expect(await snapshot()).toEqual(before);
     },
   );
+
+  // 07 TRD §9 row 14
+  describe("invoiced milestones", () => {
+    const insertInvoiced = async (index: 0 | 1) => {
+      const { project, milestones: rows } = await insertProject(db, ownerA.id, clientA.id, {
+        milestones: completedMilestones(),
+      });
+      const { invoice } = await insertInvoice(db, ownerA.id, clientA.id, { projectId: project.id });
+      const milestone = rows[index]!;
+      await db
+        .update(milestones)
+        .set({ invoiceId: invoice.id, autoInvoiceHandledAt: COMPLETED_AT })
+        .where(eq(milestones.id, milestone.id));
+      return { project, milestone, invoice };
+    };
+
+    it.each([
+      ["on_due_date", 0, COMPLETED_AT],
+      ["on_completion", 1, null],
+    ] as const)(
+      "refuses to reopen an %s milestone: 409 PROJECT_MILESTONE_INVOICED, until it is unlinked",
+      async (invoiceTrigger, index, handledAt) => {
+        const { milestone, invoice } = await insertInvoiced(index);
+        expect(milestone.invoiceTrigger).toBe(invoiceTrigger);
+        const before = await snapshot();
+
+        expectProblem(await reopen(milestone.id), "PROJECT_MILESTONE_INVOICED", 409);
+        expect(await snapshot()).toEqual(before);
+
+        await app.get(ProjectsService, { strict: false }).unlinkInvoice(db, ownerA.id, invoice.id);
+        const res = await reopen(milestone.id);
+
+        expect(res.status).toBe(200);
+        expect(res.body).toMatchObject({ status: "pending", invoiceId: null });
+        expect(await reload(milestone.id)).toMatchObject({ autoInvoiceHandledAt: handledAt });
+      },
+    );
+
+    it("completes an invoiced milestone, and shows its invoiceId on every route", async () => {
+      const { project, first } = await insertActive();
+      const { invoice } = await insertInvoice(db, ownerA.id, clientA.id, { projectId: project.id });
+      await db
+        .update(milestones)
+        .set({ invoiceId: invoice.id, autoInvoiceHandledAt: COMPLETED_AT })
+        .where(eq(milestones.id, first.id));
+
+      const reopened = await reopen(first.id);
+      const completed = await complete(first.id);
+
+      expect(reopened.status).toBe(200);
+      expect(reopened.body).toMatchObject({ status: "pending", invoiceId: invoice.id });
+      expect(completed.status).toBe(200);
+      expect(completed.body).toMatchObject({ status: "completed", invoiceId: invoice.id });
+      expect((await getProject(project.id)).schedule.milestones).toEqual([
+        expect.objectContaining({ id: first.id, invoiceId: invoice.id }),
+        expect.objectContaining({ invoiceId: null }),
+      ]);
+      expect(await reload(first.id)).toMatchObject({ autoInvoiceHandledAt: COMPLETED_AT });
+    });
+  });
 
   // §9 row 12
   it("waits for a schedule edit, then completes the edited milestone", async () => {

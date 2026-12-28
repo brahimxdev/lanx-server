@@ -42,6 +42,8 @@ const milestone = (overrides: Partial<MilestoneRow> = {}): MilestoneRow => ({
   invoiceTrigger: "on_due_date",
   status: "pending",
   completedAt: null,
+  invoiceId: null,
+  autoInvoiceHandledAt: null,
   createdAt: CREATED,
   updatedAt: CREATED,
   ...overrides,
@@ -77,7 +79,17 @@ describe("toMilestoneResponse", () => {
       invoiceTrigger: "on_due_date",
       status: "completed",
       completedAt: "2027-01-04T10:00:00.000Z",
+      invoiceId: null,
     });
+  });
+
+  it("returns the invoice's id, and not when it was handled", () => {
+    const response = toMilestoneResponse(
+      milestone({ invoiceId: "invoice-1", autoInvoiceHandledAt: AT }),
+    );
+
+    expect(response.invoiceId).toBe("invoice-1");
+    expect(response).not.toHaveProperty("autoInvoiceHandledAt");
   });
 });
 

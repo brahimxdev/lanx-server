@@ -54,6 +54,7 @@ export const toMilestoneResponse = (milestone: MilestoneRow): MilestoneResponse 
   invoiceTrigger: milestone.invoiceTrigger,
   status: milestone.status,
   completedAt: iso(milestone.completedAt),
+  invoiceId: milestone.invoiceId,
 });
 
 export const toProjectResponse = ({ project, milestones }: ProjectDetail): ProjectResponse => ({

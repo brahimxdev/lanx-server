@@ -7,7 +7,7 @@ import { type MilestoneItem, toMilestoneItems } from "./milestone-schedule.js";
 
 export type ScheduleMilestoneInput = MilestoneInput & { id?: string | undefined };
 
-export type MilestoneUpdate = MilestoneItem & { id: string };
+export type MilestoneUpdate = MilestoneItem & { id: string; autoInvoiceHandledAt?: null };
 
 export interface ScheduleDiff {
   remove: string[];
@@ -20,6 +20,9 @@ const LOCKED_FIELDS = ["title", "description", "amount", "dueOn", "invoiceTrigge
 
 const contentDiffers = (row: MilestoneRow, item: MilestoneItem): boolean =>
   LOCKED_FIELDS.some((field) => row[field] !== item[field]);
+
+const triggerDiffers = (row: MilestoneRow, item: MilestoneItem): boolean =>
+  row.invoiceTrigger !== item.invoiceTrigger || row.dueOn !== item.dueOn;
 
 const assertKnownIds = (
   currentIds: ReadonlySet<string>,
@@ -57,20 +60,27 @@ export const diffSchedule = (
   const keptUpdates: MilestoneUpdate[] = [];
   const changed = new Set<string>();
   let repositions = false;
+  let changesCompleted = false;
   for (const row of current) {
     const item = kept.get(row.id);
     const differs = item === undefined || contentDiffers(row, item);
-    if (row.status === "completed" && differs) {
-      throw new AppException(ProjectsErrors.PROJECT_MILESTONE_LOCKED);
+    if (row.invoiceId !== null && differs) {
+      throw new AppException(ProjectsErrors.PROJECT_MILESTONE_INVOICED);
     }
+    if (row.status === "completed" && differs) changesCompleted = true;
     if (item === undefined) {
       remove.push(row.id);
       continue;
     }
     if (differs) changed.add(row.id);
     if (row.position !== item.position) repositions = true;
-    keptUpdates.push({ id: row.id, ...item });
+    keptUpdates.push({
+      id: row.id,
+      ...item,
+      ...(triggerDiffers(row, item) && { autoInvoiceHandledAt: null }),
+    });
   }
+  if (changesCompleted) throw new AppException(ProjectsErrors.PROJECT_MILESTONE_LOCKED);
 
   return {
     remove,

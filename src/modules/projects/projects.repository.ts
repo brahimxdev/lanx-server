@@ -1,12 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, lte, ne, type SQL, sql } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import { type KeysetCursor, afterKey, keysetOrder } from "@/core/database/keyset.js";
 import { ilikeEscaped, toLikePattern } from "@/core/database/like.js";
-import type { MilestoneItem } from "./domain/milestone-schedule.js";
 import type { MilestoneStatus } from "./domain/milestone-status.js";
 import type { ProjectStatus } from "./domain/project-status.js";
+import type { MilestoneUpdate } from "./domain/schedule-diff.js";
 import type { ProjectProgress, ProjectSort } from "./projects.schemas.js";
 import {
   type MilestoneRow,
@@ -56,6 +56,17 @@ export type ProjectTransitionPatch = { status: ProjectStatus } & Partial<
 export interface MilestoneTransitionPatch {
   status: MilestoneStatus;
   completedAt: Date | null;
+  autoInvoiceHandledAt?: null;
+}
+
+export interface UnbilledPage {
+  afterId?: string | undefined;
+  limit: number;
+}
+
+export interface UnbilledMilestone {
+  id: string;
+  ownerId: string;
 }
 
 export interface ListProjectsOptions {
@@ -256,7 +267,7 @@ export class ProjectsRepository {
     ownerId: string,
     projectId: string,
     id: string,
-    item: MilestoneItem,
+    item: Omit<MilestoneUpdate, "id">,
   ): Promise<void> {
     await tx
       .update(milestones)
@@ -289,6 +300,96 @@ export class ProjectsRepository {
       )
       .returning();
     return row ?? null;
+  }
+
+  async linkInvoiceForOwner(
+    tx: DbExecutor,
+    ownerId: string,
+    milestoneId: string,
+    invoiceId: string,
+    handledAt: Date,
+  ): Promise<MilestoneRow | null> {
+    const [row] = await tx
+      .update(milestones)
+      .set({ invoiceId, autoInvoiceHandledAt: handledAt })
+      .where(
+        and(
+          eq(milestones.id, milestoneId),
+          eq(milestones.ownerId, ownerId),
+          isNull(milestones.invoiceId),
+        ),
+      )
+      .returning();
+    return row ?? null;
+  }
+
+  async unlinkInvoiceForOwner(tx: DbExecutor, ownerId: string, invoiceId: string): Promise<void> {
+    await tx
+      .update(milestones)
+      .set({ invoiceId: null })
+      .where(and(eq(milestones.invoiceId, invoiceId), eq(milestones.ownerId, ownerId)));
+  }
+
+  async findMilestoneIdsByInvoiceForOwner(
+    ownerId: string,
+    invoiceIds: readonly string[],
+    tx: DbExecutor = this.db,
+  ): Promise<{ id: string; invoiceId: string | null }[]> {
+    if (invoiceIds.length === 0) return [];
+    return tx
+      .select({ id: milestones.id, invoiceId: milestones.invoiceId })
+      .from(milestones)
+      .where(and(eq(milestones.ownerId, ownerId), inArray(milestones.invoiceId, [...invoiceIds])));
+  }
+
+  // system
+  async findCompletedUnbilled(
+    { completedBefore, ...page }: UnbilledPage & { completedBefore: Date },
+    tx: DbExecutor = this.db,
+  ): Promise<UnbilledMilestone[]> {
+    return this.findUnbilled(
+      and(
+        eq(milestones.invoiceTrigger, "on_completion"),
+        eq(milestones.status, "completed"),
+        lt(milestones.completedAt, completedBefore),
+      ),
+      page,
+      tx,
+    );
+  }
+
+  // system
+  async findDueUnbilled(
+    { dueOnOrBefore, ...page }: UnbilledPage & { dueOnOrBefore: string },
+    tx: DbExecutor = this.db,
+  ): Promise<UnbilledMilestone[]> {
+    return this.findUnbilled(
+      and(eq(milestones.invoiceTrigger, "on_due_date"), lte(milestones.dueOn, dueOnOrBefore)),
+      page,
+      tx,
+    );
+  }
+
+  private async findUnbilled(
+    ready: SQL | undefined,
+    { afterId, limit }: UnbilledPage,
+    tx: DbExecutor,
+  ): Promise<UnbilledMilestone[]> {
+    return tx
+      .select({ id: milestones.id, ownerId: milestones.ownerId })
+      .from(milestones)
+      .innerJoin(projects, eq(projects.id, milestones.projectId))
+      .where(
+        and(
+          ready,
+          isNull(milestones.invoiceId),
+          isNull(milestones.autoInvoiceHandledAt),
+          ne(projects.status, "archived"),
+          afterId === undefined ? undefined : gt(milestones.id, afterId),
+        ),
+      )
+      .orderBy(asc(milestones.id))
+      .limit(limit);
   }
 
   async deleteForOwner(tx: DbExecutor, ownerId: string, id: string): Promise<boolean> {

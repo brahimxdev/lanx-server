@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   char,
   check,
@@ -18,6 +19,7 @@ import { BILLING_TYPES, INVOICE_TRIGGERS } from "@/core/billing/index.js";
 import { maxLength } from "@/core/database/column-types.js";
 import { clients } from "@/modules/clients/clients.tables.js";
 import { contracts } from "@/modules/contracts/contracts.tables.js";
+import { invoices } from "@/modules/invoices/invoices.tables.js";
 import { users } from "@/modules/users/users.tables.js";
 import { MILESTONE_STATUSES } from "./domain/milestone-status.js";
 import { PROJECT_STATUSES } from "./domain/project-status.js";
@@ -109,12 +111,20 @@ export const milestones = pgTable(
       .default("on_completion"),
     status: milestoneStatusEnum("status").notNull().default("pending"),
     completedAt: timestamptz("completed_at"),
+    invoiceId: uuid("invoice_id").references((): AnyPgColumn => invoices.id),
+    autoInvoiceHandledAt: timestamptz("auto_invoice_handled_at"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex("milestones_project_position_key").on(t.projectId, t.position),
+    uniqueIndex("milestones_invoice_id_key")
+      .on(t.invoiceId)
+      .where(sql`${t.invoiceId} IS NOT NULL`),
     index("milestones_owner_project_idx").on(t.ownerId, t.projectId),
+    index("milestones_auto_invoice_idx")
+      .on(t.id)
+      .where(sql`${t.invoiceId} IS NULL AND ${t.autoInvoiceHandledAt} IS NULL`),
     check("milestones_position_check", sql`${t.position} BETWEEN 0 AND 99`),
     check("milestones_title_length_check", sql`char_length(${t.title}) BETWEEN 1 AND 200`),
     maxLength("milestones", "description", t.description, 1000),

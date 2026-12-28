@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { type ActivityEventRow, ActivityRecorder } from "@/core/activity/index.js";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
-import { isUniqueViolation } from "@/core/database/errors/pg-errors.js";
+import { isForeignKeyViolation, isUniqueViolation } from "@/core/database/errors/pg-errors.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import {
   decodeCursor,
@@ -42,6 +42,8 @@ import {
   type NewProject,
   type ProjectTransitionPatch,
   ProjectsRepository,
+  type UnbilledMilestone,
+  type UnbilledPage,
 } from "./projects.repository.js";
 import type {
   ActivityQuery,
@@ -51,6 +53,11 @@ import type {
   UpdateProjectRequest,
 } from "./projects.schemas.js";
 import type { MilestoneRow, ProjectRow } from "./projects.tables.js";
+
+interface LockedMilestone {
+  project: ProjectRow;
+  milestone: MilestoneRow;
+}
 
 const projectNotFound = () =>
   new AppException(PlatformErrors.NOT_FOUND, { detail: "Project not found." });
@@ -106,7 +113,11 @@ const assertTermsEditable = (
   const changesTerms = TERM_FIELDS.some(
     (field) => body[field] !== undefined && body[field] !== project[field],
   );
-  if (changesTerms && milestones.some(({ status }) => status === "completed")) {
+  if (!changesTerms) return;
+  if (milestones.some(({ invoiceId }) => invoiceId !== null)) {
+    throw new AppException(ProjectsErrors.PROJECT_MILESTONE_INVOICED);
+  }
+  if (milestones.some(({ status }) => status === "completed")) {
     throw new AppException(ProjectsErrors.PROJECT_MILESTONE_LOCKED);
   }
 };
@@ -118,6 +129,11 @@ const assertProjectActive = ({ status }: ProjectRow): void => {
     });
   }
 };
+
+const projectHasInvoice = () =>
+  new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
+    detail: "A project with an invoice can't be deleted. Archive it instead.",
+  });
 
 const MILESTONE_ACTIVITY = {
   complete: "milestone.completed",
@@ -348,24 +364,15 @@ export class ProjectsService {
   }
 
   async delete(ownerId: string, id: string): Promise<void> {
-    await this.db.transaction(async (tx) => {
-      const current = await this.projectsRepository.lockForOwner(tx, ownerId, id);
-      if (!current) throw projectNotFound();
-      assertTransition(current.status, "delete");
-      if (current.contractId !== null) {
-        throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
-          detail: "A project created from a contract can't be deleted. Archive it instead.",
-        });
+    try {
+      await this.db.transaction((tx) => this.deleteLocked(tx, ownerId, id));
+    } catch (err) {
+      // A voided invoice is unlinked from its milestone but still points to the project.
+      if (isForeignKeyViolation(err, "invoices_project_id_projects_id_fkey")) {
+        throw projectHasInvoice();
       }
-      const milestones = await this.projectsRepository.findMilestonesForOwner(ownerId, id, tx);
-      if (milestones.some(({ status }) => status === "completed")) {
-        throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
-          detail: "A project with a completed milestone can't be deleted. Archive it instead.",
-        });
-      }
-      await this.activityRecorder.deleteForSubjectForOwner(tx, ownerId, "project", id);
-      await this.projectsRepository.deleteForOwner(tx, ownerId, id);
-    });
+      throw err;
+    }
     this.logger.log("Project deleted", { projectId: id, ownerId });
   }
 
@@ -391,6 +398,113 @@ export class ProjectsService {
 
   async reopenMilestone(ownerId: string, milestoneId: string): Promise<MilestoneRow> {
     return this.transitionMilestone(ownerId, milestoneId, "reopen");
+  }
+
+  async lockMilestoneForBilling(
+    tx: DbExecutor,
+    ownerId: string,
+    milestoneId: string,
+  ): Promise<LockedMilestone> {
+    return this.lockMilestone(tx, ownerId, milestoneId);
+  }
+
+  async lockForBilling(tx: DbExecutor, ownerId: string, projectId: string): Promise<ProjectRow> {
+    const project = await this.projectsRepository.lockForOwner(tx, ownerId, projectId);
+    if (!project) throw projectNotFound();
+    return project;
+  }
+
+  async linkInvoice(
+    tx: DbExecutor,
+    ownerId: string,
+    milestoneId: string,
+    invoiceId: string,
+  ): Promise<void> {
+    const linked = await this.projectsRepository.linkInvoiceForOwner(
+      tx,
+      ownerId,
+      milestoneId,
+      invoiceId,
+      this.clock.now(),
+    );
+    if (linked) return;
+    const current = await this.projectsRepository.findMilestoneByIdForOwner(
+      ownerId,
+      milestoneId,
+      tx,
+    );
+    if (!current) throw milestoneNotFound();
+    throw new AppException(ProjectsErrors.PROJECT_MILESTONE_INVOICED);
+  }
+
+  async unlinkInvoice(tx: DbExecutor, ownerId: string, invoiceId: string): Promise<void> {
+    await this.projectsRepository.unlinkInvoiceForOwner(tx, ownerId, invoiceId);
+  }
+
+  async getMilestoneIdsByInvoice(
+    ownerId: string,
+    invoiceIds: readonly string[],
+  ): Promise<Map<string, string>> {
+    const rows = await this.projectsRepository.findMilestoneIdsByInvoiceForOwner(
+      ownerId,
+      invoiceIds,
+    );
+    return new Map(
+      rows.flatMap(({ id, invoiceId }) => (invoiceId === null ? [] : [[invoiceId, id] as const])),
+    );
+  }
+
+  // system
+  async listCompletedUnbilledForSystem(
+    options: UnbilledPage & { completedBefore: Date },
+  ): Promise<UnbilledMilestone[]> {
+    return this.projectsRepository.findCompletedUnbilled(options);
+  }
+
+  // system
+  async listDueUnbilledForSystem(
+    options: UnbilledPage & { dueOnOrBefore: string },
+  ): Promise<UnbilledMilestone[]> {
+    return this.projectsRepository.findDueUnbilled(options);
+  }
+
+  private async deleteLocked(tx: DbExecutor, ownerId: string, id: string): Promise<void> {
+    const current = await this.projectsRepository.lockForOwner(tx, ownerId, id);
+    if (!current) throw projectNotFound();
+    assertTransition(current.status, "delete");
+    if (current.contractId !== null) {
+      throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
+        detail: "A project created from a contract can't be deleted. Archive it instead.",
+      });
+    }
+    const milestones = await this.projectsRepository.findMilestonesForOwner(ownerId, id, tx);
+    if (milestones.some(({ status }) => status === "completed")) {
+      throw new AppException(ProjectsErrors.PROJECT_INVALID_STATE, {
+        detail: "A project with a completed milestone can't be deleted. Archive it instead.",
+      });
+    }
+    if (milestones.some(({ invoiceId }) => invoiceId !== null)) throw projectHasInvoice();
+    await this.activityRecorder.deleteForSubjectForOwner(tx, ownerId, "project", id);
+    await this.projectsRepository.deleteForOwner(tx, ownerId, id);
+  }
+
+  private async lockMilestone(
+    tx: DbExecutor,
+    ownerId: string,
+    milestoneId: string,
+  ): Promise<LockedMilestone> {
+    const found = await this.projectsRepository.findMilestoneByIdForOwner(ownerId, milestoneId, tx);
+    if (!found) throw milestoneNotFound();
+    const project = await this.projectsRepository.lockForOwner(tx, ownerId, found.projectId);
+    if (!project) throw milestoneNotFound();
+    // A schedule edit may have changed or removed it while this waited for the lock.
+    const milestone = await this.projectsRepository.findMilestoneByIdForOwner(
+      ownerId,
+      milestoneId,
+      tx,
+    );
+    if (!milestone) throw milestoneNotFound();
+    return { project, milestone };
   }
 
   private async transition(
@@ -438,30 +552,24 @@ export class ProjectsService {
   ): Promise<MilestoneRow> {
     const target = targetOf(action);
     const { milestone, changed } = await this.db.transaction(async (tx) => {
-      const found = await this.projectsRepository.findMilestoneByIdForOwner(
-        ownerId,
-        milestoneId,
-        tx,
-      );
-      if (!found) throw milestoneNotFound();
-      const project = await this.projectsRepository.lockForOwner(tx, ownerId, found.projectId);
-      if (!project) throw milestoneNotFound();
-      // A schedule edit may have changed or removed it while this waited for the lock.
-      const current = await this.projectsRepository.findMilestoneByIdForOwner(
-        ownerId,
-        milestoneId,
-        tx,
-      );
-      if (!current) throw milestoneNotFound();
+      const { project, milestone: current } = await this.lockMilestone(tx, ownerId, milestoneId);
       if (current.status === target) return { milestone: current, changed: false };
       assertProjectActive(project);
+      if (action === "reopen" && current.invoiceId !== null) {
+        throw new AppException(ProjectsErrors.PROJECT_MILESTONE_INVOICED);
+      }
 
       const updated = await this.projectsRepository.transitionMilestoneForOwner(
         tx,
         ownerId,
         milestoneId,
         allowedFrom(action),
-        { status: target, completedAt: target === "completed" ? this.clock.now() : null },
+        {
+          status: target,
+          completedAt: target === "completed" ? this.clock.now() : null,
+          ...(action === "reopen" &&
+            current.invoiceTrigger === "on_completion" && { autoInvoiceHandledAt: null }),
+        },
       );
       if (!updated) throw milestoneNotFound();
       await this.activityRecorder.record(tx, {
