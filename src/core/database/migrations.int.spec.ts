@@ -47,6 +47,7 @@ const APP_TABLES = [
   "invoices",
   "milestones",
   "oidc_logins",
+  "payments",
   "projects",
   "proposal_line_items",
   "proposal_milestones",

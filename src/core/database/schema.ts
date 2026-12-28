@@ -10,3 +10,4 @@ export * from "@/modules/proposals/proposals.tables.js";
 export * from "@/modules/contracts/contracts.tables.js";
 export * from "@/modules/projects/projects.tables.js";
 export * from "@/modules/invoices/invoices.tables.js";
+export * from "@/modules/payments/payments.tables.js";

@@ -7,7 +7,7 @@ import {
   ActivityRecorder,
 } from "@/core/activity/index.js";
 import type { InvoiceTrigger } from "@/core/billing/index.js";
-import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import type { Database, DbExecutor, Transaction } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import {
   decodeCursor,
@@ -133,6 +133,11 @@ const toLineRows = (
     unitAmount: line.unitAmount,
     amount: amounts[i] ?? 0,
   }));
+
+export interface ReceivedPayment {
+  amount: number;
+  paidAt: Date;
+}
 
 interface InvoiceContent {
   invoice: InvoiceRow;
@@ -434,6 +439,65 @@ export class InvoicesService {
     });
     if (voided) this.logger.log("Invoice voided", { ownerId, invoiceId: id });
     return this.toDetail(ownerId, saved);
+  }
+
+  // Call before inserting the payment: its foreign key takes a share lock that can deadlock with this one.
+  async applyPayment(
+    tx: Transaction,
+    ownerId: string,
+    invoiceId: string,
+    { amount, paidAt }: ReceivedPayment,
+  ): Promise<InvoiceRow> {
+    const current = await this.invoicesRepository.lockForOwner(tx, ownerId, invoiceId);
+    if (!current) throw invoiceNotFound();
+    assertTransition(current.status, "record_payment");
+    if (amount > current.amountDue) {
+      throw new AppException(InvoicesErrors.INVOICE_AMOUNT_DUE_EXCEEDED, {
+        extensions: { amountDue: current.amountDue },
+      });
+    }
+
+    const settled = amount === current.amountDue;
+    const invoice = await this.invoicesRepository.transitionForOwner(
+      tx,
+      ownerId,
+      invoiceId,
+      allowedFrom("record_payment"),
+      {
+        status: settled ? "paid" : "open",
+        amountPaid: sumMinor([current.amountPaid, amount]),
+        amountDue: sumMinor([current.amountDue, -amount]),
+        paidAt: settled ? paidAt : null,
+      },
+    );
+    if (!invoice) throw invoiceNotFound();
+    return invoice;
+  }
+
+  async reversePayment(
+    tx: Transaction,
+    ownerId: string,
+    invoiceId: string,
+    amount: number,
+  ): Promise<InvoiceRow> {
+    const current = await this.invoicesRepository.lockForOwner(tx, ownerId, invoiceId);
+    if (!current) throw invoiceNotFound();
+    assertTransition(current.status, "remove_payment");
+
+    const invoice = await this.invoicesRepository.transitionForOwner(
+      tx,
+      ownerId,
+      invoiceId,
+      allowedFrom("remove_payment"),
+      {
+        status: "open",
+        amountPaid: sumMinor([current.amountPaid, -amount]),
+        amountDue: sumMinor([current.amountDue, amount]),
+        paidAt: null,
+      },
+    );
+    if (!invoice) throw invoiceNotFound();
+    return invoice;
   }
 
   async viewPublic(token: string): Promise<PublicInvoice> {
