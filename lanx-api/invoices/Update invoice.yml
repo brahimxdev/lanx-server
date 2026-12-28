@@ -1,0 +1,56 @@
+info:
+  name: Update invoice
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/invoices/:invoiceId"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "discount": 5000,
+        "notes": "{{invoiceNotes}}"
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: invoiceNotes
+      value: Please quote the invoice number when you pay.
+      description: Shown to the client, up to 5000 characters
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, total, currency, problems } = res.getBody();
+        console.log(`Invoice ${number} updated: total ${total} ${currency} minor units; problems: ${problems.length ? problems.join(", ") : "none"}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("notes are updated", () => {
+          expect(res.getBody().notes).to.equal(bru.getRequestVar("invoiceNotes"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Update invoice
+
+  `PATCH /invoices/:invoiceId` (owner). Changes a draft. Send any of `clientId`, `currency`, `lineItems` (the custom lines, written whole), `discount`, `taxRateBps`, `dueOn`, `notes`; an empty body is refused. Totals are recomputed. A milestone invoice keeps its milestone line, client and currency.
+
+  Errors: `404 NOT_FOUND`, `409 INVOICE_INVALID_STATE` (not a draft), `409 INVOICE_TERMS_LOCKED` (`clientId` or `currency` on a milestone invoice), `409 CLIENT_ARCHIVED`, `422 VALIDATION_FAILED`.

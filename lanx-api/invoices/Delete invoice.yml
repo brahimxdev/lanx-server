@@ -1,0 +1,43 @@
+info:
+  name: Delete invoice
+  type: http
+  seq: 13
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/invoices/:invoiceId"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+
+        for (const name of ["invoiceId", "invoiceToken", "invoiceActivityNextCursor"]) {
+          bru.setEnvVar(name, "");
+        }
+        console.log("Invoice deleted; saved invoice variables cleared.");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Delete invoice
+
+  `DELETE /invoices/:invoiceId` (owner). Deletes a draft, with its activity. A sent invoice is voided instead, so run it right after **Create invoice**. A milestone's draft unlinks the milestone, which can be billed by hand again. Clears the saved invoice variables.
+
+  Errors: `404 NOT_FOUND`, `409 INVOICE_INVALID_STATE` (not a draft).

@@ -1,0 +1,55 @@
+info:
+  name: Void invoice
+  type: http
+  seq: 12
+
+http:
+  method: POST
+  url: "{{baseUrl}}/invoices/:invoiceId/void"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "reason": "{{voidReason}}"
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: voidReason
+      value: Wrong client
+      description: Optional, up to 1000 characters; null or leave it out for none
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        bru.setEnvVar("invoiceToken", "");
+        console.log(`Invoice ${res.getBody().number} voided.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("invoice is void", () => {
+          expect(res.getBody().status).to.equal("void");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Void invoice
+
+  `POST /invoices/:invoiceId/void` (owner). Ends an open invoice for good, with an optional `reason` the client never sees. Its link stops working, and its milestone can be billed again. Voiding again returns `200` unchanged. Clears `invoiceToken`.
+
+  Errors: `404 NOT_FOUND`, `409 INVOICE_HAS_PAYMENTS` (remove them first with **Remove payment**), `409 INVOICE_INVALID_STATE` (a draft: delete it instead), `422 VALIDATION_FAILED`.

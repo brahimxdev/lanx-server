@@ -1,0 +1,55 @@
+info:
+  name: List invoice activity
+  type: http
+  seq: 11
+
+http:
+  method: GET
+  url: "{{baseUrl}}/invoices/:invoiceId/activity?limit={{invoiceActivityLimit}}"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+    - name: limit
+      value: "{{invoiceActivityLimit}}"
+      type: query
+  auth: inherit
+
+runtime:
+  variables:
+    - name: invoiceActivityLimit
+      value: "25"
+      description: 1 to 100
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { data, nextCursor } = res.getBody();
+        bru.setEnvVar("invoiceActivityNextCursor", nextCursor ?? "");
+        console.log(`${data.length} event(s): ${data.map((e) => e.action).join(", ")}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a page of events", () => {
+          expect(res.getBody().data).to.be.an("array");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List invoice activity
+
+  `GET /invoices/:invoiceId/activity` (owner). The invoice's timeline, newest first: created, updated, sent, PDF generated, viewed, payment recorded, payment removed, voided.
+
+  Saves `invoiceActivityNextCursor`; add `cursor={{invoiceActivityNextCursor}}` for the next page.
+
+  Errors: `400 INVALID_CURSOR`, `404 NOT_FOUND`, `422 VALIDATION_FAILED`.

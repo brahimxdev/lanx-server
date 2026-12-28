@@ -1,0 +1,55 @@
+info:
+  name: Send invoice
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/invoices/:invoiceId/send"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+      description: Required. A new key per click; reuse a fixed value to see a replay
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, publicUrl, dueOn } = res.getBody();
+        bru.setEnvVar("invoiceToken", publicUrl ? publicUrl.split("/").pop() : "");
+        console.log(`Invoice ${number} sent, due ${dueOn}; public link ${publicUrl} (token saved as invoiceToken).`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("invoice is open with a public link and a due date", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("open");
+          expect(body.publicUrl).to.be.a("string").and.include("/p/invoices/");
+          expect(body.dueOn).to.be.a("string");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Send invoice
+
+  `POST /invoices/:invoiceId/send` (owner, verified email). No body. Moves the draft to `open`: content is frozen, the due date is set and a public link is issued. The worker then renders the PDF and emails it to the client. Saves the link's token as `invoiceToken`.
+
+  `Idempotency-Key` is required. The header uses a new random key each time.
+
+  Errors: `403 EMAIL_NOT_VERIFIED` (use **auth / Sign in as dev user**), `404 NOT_FOUND`, `409 INVOICE_INVALID_STATE` (not a draft), `409 CLIENT_ARCHIVED`, `422 INVOICE_NOT_SENDABLE` (the error's `problems` lists why), `422 VALIDATION_FAILED` (id isn't a uuid), `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

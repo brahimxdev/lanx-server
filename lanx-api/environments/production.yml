@@ -46,6 +46,18 @@ variables:
     value: ""
   - name: projectActivityNextCursor
     value: ""
+  - name: invoiceId
+    value: ""
+  - name: invoiceToken
+    value: ""
+  - name: invoicesNextCursor
+    value: ""
+  - name: invoiceActivityNextCursor
+    value: ""
+  - name: paymentId
+    value: ""
+  - name: paymentsNextCursor
+    value: ""
   - name: accessToken
     value: ""
   - name: sessionId

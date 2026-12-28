@@ -1,0 +1,44 @@
+info:
+  name: Remove payment
+  type: http
+  seq: 10
+
+http:
+  method: DELETE
+  url: "{{baseUrl}}/invoices/:invoiceId/payments/:paymentId"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+    - name: paymentId
+      value: "{{paymentId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 204) return;
+
+        bru.setEnvVar("paymentId", "");
+        console.log("Payment removed; paymentId cleared.");
+    - type: tests
+      code: |-
+        test("responds 204 No Content", () => {
+          expect(res.getStatus()).to.equal(204);
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Remove payment
+
+  `DELETE /invoices/:invoiceId/payments/:paymentId` (owner). Removes a payment recorded by mistake and adds its amount back to what is due. A paid invoice goes back to `open`. Payments can't be edited: remove one and record it again. Clears `paymentId`.
+
+  Errors: `404 NOT_FOUND` (unknown, already removed, or on another invoice), `422 VALIDATION_FAILED` (an id isn't a uuid).

@@ -1,0 +1,45 @@
+info:
+  name: Get invoice
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{baseUrl}}/invoices/:invoiceId"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, status, amountDue, currency, overdue } = res.getBody();
+        console.log(`Invoice ${number}: ${status}${overdue ? " (overdue)" : ""}, ${amountDue} ${currency} minor units due.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns the saved invoice", () => {
+          expect(res.getBody().id).to.equal(bru.getEnvVar("invoiceId"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Get invoice
+
+  `GET /invoices/:invoiceId` (owner). The full invoice: lines, totals, balance, `problems` that block sending a draft, `publicUrl` while it's open or paid, and `pdfFileId` once the PDF exists. Download that file with **files / Create download URL** and `fileId` set to it.
+
+  Errors: `404 NOT_FOUND`, `422 VALIDATION_FAILED` (id isn't a uuid).

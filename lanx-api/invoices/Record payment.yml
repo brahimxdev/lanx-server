@@ -1,0 +1,77 @@
+info:
+  name: Record payment
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{baseUrl}}/invoices/:invoiceId/payments"
+  params:
+    - name: invoiceId
+      value: "{{invoiceId}}"
+      type: path
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+      description: Required. A new key per click; reuse a fixed value to see a replay
+  body:
+    type: json
+    data: |-
+      {
+        "amount": {{paymentAmount}},
+        "method": "{{paymentMethod}}",
+        "paidAt": "{{paymentPaidAt}}",
+        "reference": "{{paymentReference}}",
+        "note": null
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: paymentAmount
+      value: "50000"
+      description: Minor units, at least 1 and at most what is due
+    - name: paymentMethod
+      value: bank_transfer
+      description: bank_transfer | mobile_money | card | cash | cheque | other
+    - name: paymentPaidAt
+      value: "2026-12-28T09:00:00.000Z"
+      description: When the money arrived, in UTC. Not in the future
+    - name: paymentReference
+      value: TRF-8841
+      description: Optional, up to 200 characters; null for none
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 201) return;
+
+        const { payment, invoice } = res.getBody();
+        bru.setEnvVar("paymentId", payment.id);
+        console.log(`Payment of ${payment.amount} ${payment.currency} minor units recorded (saved as paymentId); invoice ${invoice.status}, ${invoice.amountDue} still due.`);
+    - type: tests
+      code: |-
+        test("responds 201 Created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+        test("payment belongs to the invoice, which is open or paid", () => {
+          const { payment, invoice } = res.getBody();
+          expect(payment.invoiceId).to.equal(bru.getEnvVar("invoiceId"));
+          expect(invoice.status).to.equal(invoice.amountDue === 0 ? "paid" : "open");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Record payment
+
+  `POST /invoices/:invoiceId/payments` (owner). Records money received outside Lanx on an open invoice, in part or in full. When nothing is left to pay, the invoice becomes `paid`. The client isn't emailed, and never sees `reference` or `note`.
+
+  Saves `paymentId`. `Idempotency-Key` is required. The header uses a new random key each time.
+
+  Errors: `404 NOT_FOUND`, `409 INVOICE_INVALID_STATE` (not open), `422 INVOICE_AMOUNT_DUE_EXCEEDED` (the error's `amountDue` says what is left), `422 VALIDATION_FAILED` (includes a `paidAt` in the future), `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.
