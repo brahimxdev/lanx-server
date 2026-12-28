@@ -67,6 +67,7 @@ export interface UnbilledPage {
 export interface UnbilledMilestone {
   id: string;
   ownerId: string;
+  dueOn: string | null;
 }
 
 export interface ListProjectsOptions {
@@ -376,7 +377,7 @@ export class ProjectsRepository {
     tx: DbExecutor,
   ): Promise<UnbilledMilestone[]> {
     return tx
-      .select({ id: milestones.id, ownerId: milestones.ownerId })
+      .select({ id: milestones.id, ownerId: milestones.ownerId, dueOn: milestones.dueOn })
       .from(milestones)
       .innerJoin(projects, eq(projects.id, milestones.projectId))
       .where(

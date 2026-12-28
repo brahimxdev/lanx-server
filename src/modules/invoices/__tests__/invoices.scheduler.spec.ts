@@ -13,6 +13,10 @@ describe("InvoicingMaintenanceScheduler", () => {
 
     expect(invoicingMaintenanceQueue.name).toBe("invoicing-maintenance");
     expect(Object.fromEntries(producer.schedulers)).toEqual({
+      "invoicing-draft-due": {
+        repeat: { pattern: "10 * * * *", tz: "UTC" },
+        job: { name: "draft-due-milestones", data: {} },
+      },
       "invoicing-draft-completed": {
         repeat: { pattern: "40 * * * *", tz: "UTC" },
         job: { name: "draft-completed-milestones", data: {} },

@@ -1,12 +1,9 @@
 import type { Job } from "bullmq";
 import { asc, eq, isNotNull } from "drizzle-orm";
-import { type INestApplication, Logger, Module } from "@nestjs/common";
+import { type INestApplication, Logger } from "@nestjs/common";
 import type { App } from "supertest/types.js";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ActivityModule } from "@/core/activity/index.js";
 import { MAX_MINOR_AMOUNT } from "@/core/money/index.js";
-import { NumberingModule } from "@/core/numbering/index.js";
-import { OutboxCoreModule } from "@/core/outbox/index.js";
 import type { CompletedJobs } from "@/core/queues/completed-jobs.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import { ProjectsService } from "@/modules/projects/projects.service.js";
@@ -16,9 +13,7 @@ import { insertClient } from "../../../../test/factories/clients.js";
 import { insertArchivedProject, insertProject } from "../../../../test/factories/projects.js";
 import { insertUser } from "../../../../test/factories/users.js";
 import type { FakeClock } from "../../../../test/fakes/clock.js";
-import { createAuthTestApp } from "../../../../test/helpers/auth-app.js";
-import { TestInvoicesModule } from "../../../../test/helpers/invoices-app.js";
-import { TestProjectsModule } from "../../../../test/helpers/projects-app.js";
+import { createInvoicesWorkerTestApp } from "../../../../test/helpers/invoices-app.js";
 import {
   closeTestDatabase,
   connectTestDatabase,
@@ -38,12 +33,6 @@ const NOW = new Date("2027-01-04T10:40:00.000Z");
 const before = (ms: number) => new Date(NOW.getTime() - ms);
 const HOUR_MS = 60 * 60_000;
 
-@Module({
-  imports: [TestInvoicesModule, TestProjectsModule],
-  providers: [InvoicesMaintenanceService],
-})
-class TestInvoicesMaintenanceModule {}
-
 // TRD §9 rows 7, 8, 11, 12
 describe("InvoicesMaintenanceService.draftCompletedMilestones", () => {
   let db: TestDatabase;
@@ -56,14 +45,7 @@ describe("InvoicesMaintenanceService.draftCompletedMilestones", () => {
 
   beforeAll(async () => {
     db = connectTestDatabase();
-    ({ app, clock } = await createAuthTestApp(db, {
-      imports: [
-        NumberingModule,
-        ActivityModule,
-        OutboxCoreModule.forRoot("api"),
-        TestInvoicesMaintenanceModule,
-      ],
-    }));
+    ({ app, clock } = await createInvoicesWorkerTestApp(db));
     maintenance = app.get(InvoicesMaintenanceService, { strict: false });
     service = app.get(InvoicesService, { strict: false });
   });

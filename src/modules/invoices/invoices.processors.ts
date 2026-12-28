@@ -8,6 +8,8 @@ export class InvoicingMaintenanceProcessor extends QueueProcessor<InvoicingMaint
   protected readonly definition = invoicingMaintenanceQueue;
 
   protected readonly handlers: JobHandlers<InvoicingMaintenanceQueue> = {
+    "draft-due-milestones": (_data, { signal }) =>
+      this.invoicesMaintenanceService.draftDueMilestones(signal),
     "draft-completed-milestones": (_data, { signal }) =>
       this.invoicesMaintenanceService.draftCompletedMilestones(signal),
   };

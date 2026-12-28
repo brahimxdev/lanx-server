@@ -4,6 +4,7 @@ import { defineQueue } from "@/core/queues/index.js";
 export const invoicingMaintenanceQueue = defineQueue({
   name: "invoicing-maintenance",
   jobs: {
+    "draft-due-milestones": z.object({}),
     "draft-completed-milestones": z.object({}),
   },
   timeoutMs: 5 * 60_000,
