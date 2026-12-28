@@ -49,6 +49,8 @@ docs: |-
 
   `POST /milestones/:milestoneId/complete` (owner). No body. Marks a milestone of an active project `completed`. Completing a completed milestone returns it unchanged. Run **Get project** to save the next pending milestone as `milestoneId`.
 
+  If its `invoiceTrigger` is `on_completion` and it has no invoice yet, the worker then drafts one. Find it with **invoices / List invoices** and `projectId`.
+
   `Idempotency-Key` is required. The header uses a new random key each time.
 
   Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (the project isn't active), `422 VALIDATION_FAILED` (id isn't a uuid), `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

@@ -15,7 +15,7 @@ runtime:
         if (res.getStatus() !== 200) return;
 
         if (res.getBody().updatedAt === null) {
-          console.log("No business profile saved yet; every field is null. Run Update business profile.");
+          console.log("No business profile saved yet; every field is null except paymentTermsDays (14). Run Update business profile.");
         }
     - type: tests
       code: |-
@@ -37,6 +37,6 @@ settings:
 docs: |-
   # Get business profile
 
-  `GET /me/business` (owner). The business details shown on invoices, and the logo (`logoUrl`, `logoFileId`). Before the first **Update business profile**, every field is `null`, including `updatedAt`.
+  `GET /me/business` (owner). The business details shown on invoices, and the logo (`logoUrl`, `logoFileId`). Before the first **Update business profile**, every field is `null`, including `updatedAt`, except `paymentTermsDays`, which is 14.
 
   Errors: `401 UNAUTHORIZED`, `401 EXPIRED_TOKEN` (run **auth / Refresh session**).

@@ -12,9 +12,9 @@ docs:
 
     The owner's projects (create, list and search, read, update, complete, reopen, archive, restore, delete, activity) and their milestones (complete, reopen). Follows `docs/features/06-projects-milestones/trd.md`.
 
-    **Typical run:** sign in (**auth / Sign in**) → **clients / Create client** → **Create project**, or sign a contract (**contracts / Sign contract**) and find its project with **List projects** and `contractId` → **Get project** → **Update project** → **Complete milestone** → **Get project** and **Complete milestone** again until none is pending → **Complete project** → **List project activity**. **Reopen milestone** and **Reopen project** undo a completion; **Archive project** and **Restore project** work on active and completed projects. **Delete project** only works on a manual project with no completed milestone.
+    **Typical run:** sign in (**auth / Sign in**) → **clients / Create client** → **Create project**, or sign a contract (**contracts / Sign contract**) and find its project with **List projects** and `contractId` → **Get project** → **Update project** → **Complete milestone** → **Get project** and **Complete milestone** again until none is pending → **Complete project** → **List project activity**. **Reopen milestone** and **Reopen project** undo a completion; **Archive project** and **Restore project** work on active and completed projects. **Delete project** only works on an active manual project with no completed milestone and no invoice.
 
-    The project of a signed contract is created by the worker, so keep it running.
+    The worker creates the project of a signed contract and drafts milestone invoices (see **invoices**), so keep it running.
 
     Another owner's project or milestone answers `404 NOT_FOUND`, the same as an unknown id.
 
