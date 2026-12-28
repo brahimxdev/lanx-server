@@ -7,12 +7,19 @@ import type { App } from "supertest/types.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { activityEvents } from "@/core/activity/index.js";
 import type { ClientRow } from "@/modules/clients/clients.tables.js";
-import { invoices } from "@/modules/invoices/invoices.tables.js";
-import type { UserRow } from "@/modules/users/users.tables.js";
+import type { DbExecutor } from "@/core/database/database.types.js";
+import { contracts } from "@/modules/contracts/contracts.tables.js";
+import { files } from "@/modules/files/files.tables.js";
+import { invoiceLineItems, invoices } from "@/modules/invoices/invoices.tables.js";
+import { milestones, projects } from "@/modules/projects/projects.tables.js";
+import { type UserRow, users } from "@/modules/users/users.tables.js";
 import type { FakeClock } from "../../../../test/fakes/clock.js";
 import { insertClient } from "../../../../test/factories/clients.js";
+import { insertSignedContract } from "../../../../test/factories/contracts.js";
+import { insertReadyFile } from "../../../../test/factories/files.js";
 import { insertOpenInvoice } from "../../../../test/factories/invoices.js";
 import { insertPayment } from "../../../../test/factories/payments.js";
+import { insertProject } from "../../../../test/factories/projects.js";
 import { insertVerifiedUser } from "../../../../test/factories/users.js";
 import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
 import { expectOwnerIsolation, type OwnedRoute } from "../../../../test/helpers/ownership.js";
@@ -114,5 +121,109 @@ describe("Payment ownership isolation", () => {
     expect(await reload(invoice.id)).toEqual(invoice);
     expect(await reload(other.id)).toEqual(other);
     expect(await paymentsOf(invoice.id)).toEqual([payment]);
+  });
+
+  // §9 row 40: 08-security.md "Account deletion" documents this order.
+  describe("owner deleted", () => {
+    const DELETION_STEPS: readonly {
+      name: string;
+      blockedBy: string;
+      run: (tx: DbExecutor, ownerId: string) => Promise<unknown>;
+    }[] = [
+      {
+        name: "delete payments",
+        blockedBy: "payments",
+        run: (tx, ownerId) => tx.delete(payments).where(eq(payments.ownerId, ownerId)),
+      },
+      {
+        name: "unlink milestones",
+        blockedBy: "milestones",
+        run: (tx, ownerId) =>
+          tx.update(milestones).set({ invoiceId: null }).where(eq(milestones.ownerId, ownerId)),
+      },
+      {
+        name: "delete invoices",
+        blockedBy: "invoices",
+        run: (tx, ownerId) => tx.delete(invoices).where(eq(invoices.ownerId, ownerId)),
+      },
+      {
+        name: "delete projects",
+        blockedBy: "projects",
+        run: (tx, ownerId) => tx.delete(projects).where(eq(projects.ownerId, ownerId)),
+      },
+      {
+        name: "delete contracts",
+        blockedBy: "contracts",
+        run: (tx, ownerId) => tx.delete(contracts).where(eq(contracts.ownerId, ownerId)),
+      },
+      {
+        name: "delete files",
+        blockedBy: "files",
+        run: (tx, ownerId) => tx.delete(files).where(eq(files.ownerId, ownerId)),
+      },
+    ];
+    const deleteUser = (tx: DbExecutor, ownerId: string) =>
+      tx.delete(users).where(eq(users.id, ownerId));
+
+    const insertPaidWork = async (owner: UserRow, client: ClientRow) => {
+      const { contract } = await insertSignedContract(db, owner.id, client.id);
+      const contractPdf = await insertReadyFile(db, owner.id, "contract_pdf");
+      await db
+        .update(contracts)
+        .set({ signedPdfFileId: contractPdf.id })
+        .where(eq(contracts.id, contract.id));
+      const { project, milestones: rows } = await insertProject(db, owner.id, client.id, {
+        contractId: contract.id,
+      });
+      const invoicePdf = await insertReadyFile(db, owner.id, "invoice_pdf");
+      const { invoice } = await insertOpenInvoice(db, owner.id, client.id, {
+        projectId: project.id,
+        pdfFileId: invoicePdf.id,
+        amountPaid: 50000,
+        amountDue: 154250,
+      });
+      await db
+        .update(milestones)
+        .set({ invoiceId: invoice.id })
+        .where(eq(milestones.id, rows[0]!.id));
+      await insertPayment(db, invoice);
+      return invoice;
+    };
+
+    it("deletes everything in the documented order, and nothing of B's", async () => {
+      const ownerB = await insertVerifiedUser(db);
+      const clientB = await insertClient(db, ownerB.id);
+      await insertPaidWork(ownerA, clientA);
+      const bInvoice = await insertPaidWork(ownerB, clientB);
+
+      for (const { run } of DELETION_STEPS) await run(db, ownerA.id);
+      await deleteUser(db, ownerA.id);
+
+      const owned = [payments, invoiceLineItems, invoices, milestones, projects, contracts, files];
+      for (const table of owned) {
+        expect(await db.$count(table, eq(table.ownerId, ownerA.id))).toBe(0);
+        expect(await db.$count(table, eq(table.ownerId, ownerB.id))).toBeGreaterThan(0);
+      }
+      expect(await db.$count(users, eq(users.id, ownerA.id))).toBe(0);
+      expect(await reload(bInvoice.id)).toEqual(bInvoice);
+    });
+
+    it.each(DELETION_STEPS)(
+      "fails without the step $name, blocked by $blockedBy",
+      async (skipped) => {
+        const invoice = await insertPaidWork(ownerA, clientA);
+
+        await expect(
+          db.transaction(async (tx) => {
+            for (const step of DELETION_STEPS) {
+              if (step !== skipped) await step.run(tx, ownerA.id);
+            }
+            await deleteUser(tx, ownerA.id);
+          }),
+        ).rejects.toMatchObject({ cause: { code: "23503", table: skipped.blockedBy } });
+
+        expect(await reload(invoice.id)).toEqual(invoice);
+      },
+    );
   });
 });

@@ -1,0 +1,22 @@
+info:
+  name: invoices
+  type: folder
+  seq: 10
+
+request:
+  auth: inherit
+
+docs:
+  content: |-
+    # Invoices
+
+    The owner's invoices (create, list and search, read, update, send, void, delete, activity), the payments recorded on them by hand (record, list, remove), and the client's public link (view, PDF download). Follows `docs/features/07-invoices/trd.md`.
+
+    **Typical run:** sign in (**auth / Sign in as dev user**, sending needs a verified email) → **clients / Create client** → **Create invoice** → **Update invoice** → **Send invoice** → **View public invoice** → **Get invoice PDF download URL** → **Record payment** → **List payments** → **List invoice activity**. **Remove payment** reopens a paid invoice. **Void invoice** ends an open invoice with no payments; **Delete invoice** only works on a draft.
+
+    Completing an `on_completion` milestone (**projects / Complete milestone**) drafts its invoice in the worker, and so does the due date of an `on_due_date` one. Find it with **List invoices** and `projectId`. The worker also renders the PDF and emails the client after a send, so keep it running.
+
+    Another owner's invoice or payment answers `404 NOT_FOUND`, the same as an unknown id.
+
+    Variables these requests read or save: `clientId`, `projectId`, `milestoneId`, `invoiceId`, `invoiceToken`, `paymentId`, `invoicesNextCursor`, `invoiceActivityNextCursor`, `paymentsNextCursor`.
+  type: text/markdown

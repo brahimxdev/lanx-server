@@ -43,4 +43,4 @@ docs: |-
 
   `POST /milestones/:milestoneId/reopen` (owner). No body. Takes a completed milestone of an active project back to `pending` and clears `completedAt`. Reopening a pending milestone returns it unchanged. On a completed project, run **Reopen project** first.
 
-  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (the project isn't active), `422 VALIDATION_FAILED` (id isn't a uuid).
+  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (the project isn't active), `409 PROJECT_MILESTONE_INVOICED` (delete its draft invoice or void its sent one first), `422 VALIDATION_FAILED` (id isn't a uuid).

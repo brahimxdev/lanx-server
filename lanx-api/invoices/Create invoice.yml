@@ -1,0 +1,71 @@
+info:
+  name: Create invoice
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/invoices"
+  headers:
+    - name: Idempotency-Key
+      value: "{{$randomUUID}}"
+      description: Required. A new key per click; reuse a fixed value to see a replay
+  body:
+    type: json
+    data: |-
+      {
+        "source": "custom",
+        "clientId": "{{clientId}}",
+        "currency": "{{invoiceCurrency}}",
+        "lineItems": [
+          { "description": "Discovery workshop", "quantity": 1, "unitAmount": 150000 },
+          { "description": "Logo concepts", "quantity": 2, "unitAmount": 25000 }
+        ],
+        "discount": 10000,
+        "taxRateBps": 750,
+        "notes": "Thank you!"
+      }
+  auth: inherit
+
+runtime:
+  variables:
+    - name: invoiceCurrency
+      value: USD
+      description: ISO 4217 code
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 201) return;
+
+        const { id, number, problems } = res.getBody();
+        bru.setEnvVar("invoiceId", id);
+        console.log(`Invoice ${number} created as draft (saved as invoiceId); problems: ${problems.length ? problems.join(", ") : "none"}.`);
+    - type: tests
+      code: |-
+        test("responds 201 Created", () => {
+          expect(res.getStatus()).to.equal(201);
+        });
+
+        test("invoice is a draft for the client", () => {
+          const body = res.getBody();
+          expect(body.status).to.equal("draft");
+          expect(body.clientId).to.equal(bru.getEnvVar("clientId"));
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # Create invoice
+
+  `POST /invoices` (owner). Creates a draft with a number (`INV-0001`) from your own lines. Only `source`, `clientId` and `currency` are required; `dueOn` is optional and defaults to your payment terms when the invoice is sent. Amounts are in minor units.
+
+  To bill a milestone instead, send `{ "source": "milestone", "milestoneId": "{{milestoneId}}" }`. The client, currency, tax rate and first line come from its project.
+
+  Needs `clientId` from **clients / Create client**. Saves `invoiceId`. `Idempotency-Key` is required. The header uses a new random key each time.
+
+  Errors: `404 NOT_FOUND` (client or milestone unknown, or another owner's), `409 CLIENT_ARCHIVED`, `409 PROJECT_INVALID_STATE` (the milestone's project is archived), `409 PROJECT_MILESTONE_INVOICED`, `422 VALIDATION_FAILED`, `400 IDEMPOTENCY_KEY_REQUIRED`, `400 IDEMPOTENCY_KEY_INVALID`, `409 IDEMPOTENCY_KEY_IN_USE`, `422 IDEMPOTENCY_KEY_REUSED`.

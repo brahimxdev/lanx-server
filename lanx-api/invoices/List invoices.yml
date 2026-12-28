@@ -1,0 +1,79 @@
+info:
+  name: List invoices
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{baseUrl}}/invoices?status={{invoicesStatus}}&sort={{invoicesSort}}&limit={{invoicesLimit}}&q={{invoicesQuery}}&clientId={{clientId}}&projectId={{projectId}}"
+  params:
+    - name: status
+      value: "{{invoicesStatus}}"
+      type: query
+    - name: sort
+      value: "{{invoicesSort}}"
+      type: query
+    - name: limit
+      value: "{{invoicesLimit}}"
+      type: query
+    - name: q
+      value: "{{invoicesQuery}}"
+      type: query
+    - name: clientId
+      value: "{{clientId}}"
+      type: query
+    - name: projectId
+      value: "{{projectId}}"
+      type: query
+  auth: inherit
+
+runtime:
+  variables:
+    - name: invoicesStatus
+      value: draft
+      description: draft | open | paid | void. Remove the status param to list every status
+    - name: invoicesSort
+      value: -createdAt
+      description: -createdAt (newest first) | createdAt
+    - name: invoicesLimit
+      value: "25"
+      description: 1 to 100
+    - name: invoicesQuery
+      value: INV
+      description: 1 to 100 characters, matched in the number. Remove the q param to list everything
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { data, nextCursor } = res.getBody();
+        bru.setEnvVar("invoicesNextCursor", nextCursor ?? "");
+        if (data.length === 1) bru.setEnvVar("invoiceId", data[0].id);
+        console.log(`${data.length} invoice(s); ${nextCursor ? "more pages, cursor saved as invoicesNextCursor" : "last page"}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("returns a page", () => {
+          const body = res.getBody();
+          expect(body.data).to.be.an("array");
+          expect(body).to.have.property("nextCursor");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # List invoices
+
+  `GET /invoices` (owner). One page of the owner's invoices, filtered by `status`, `q`, `clientId` and `projectId`. Each param is optional: untick the ones you don't want. Add `overdue=true` for open invoices past their due date in your timezone. With `projectId` set, it finds the invoices drafted from that project's milestones; when the page has exactly one invoice, its id is saved as `invoiceId`.
+
+  Saves `invoicesNextCursor`; add `cursor={{invoicesNextCursor}}` for the next page.
+
+  Errors: `400 INVALID_CURSOR`, `422 VALIDATION_FAILED`.

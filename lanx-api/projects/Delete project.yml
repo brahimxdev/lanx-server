@@ -38,6 +38,6 @@ settings:
 docs: |-
   # Delete project
 
-  `DELETE /projects/:projectId` (owner). Deletes an active manual project with no completed milestone, with its milestones and activity. Anything else is archived instead, so run it right after **Create project**. Clears the saved project variables.
+  `DELETE /projects/:projectId` (owner). Deletes an active manual project with no completed milestone and no invoice (a voided one counts), along with its milestones and activity. Anything else is archived instead, so run it right after **Create project**. Clears the saved project variables.
 
-  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (from a contract, has a completed milestone, or not active), `422 VALIDATION_FAILED` (id isn't a uuid).
+  Errors: `404 NOT_FOUND`, `409 PROJECT_INVALID_STATE` (from a contract, has a completed milestone or an invoice, or not active), `422 VALIDATION_FAILED` (id isn't a uuid).

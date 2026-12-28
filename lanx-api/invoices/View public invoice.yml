@@ -1,0 +1,48 @@
+info:
+  name: View public invoice
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{baseUrl}}/public/invoices/:invoiceToken"
+  params:
+    - name: invoiceToken
+      value: "{{invoiceToken}}"
+      type: path
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if (res.getStatus() !== 200) return;
+
+        const { number, status, amountDue, currency, pdfReady } = res.getBody();
+        console.log(`Invoice ${number}: ${status}, ${amountDue} ${currency} minor units due; PDF ${pdfReady ? "ready" : "not ready"}.`);
+    - type: tests
+      code: |-
+        test("responds 200 OK", () => {
+          expect(res.getStatus()).to.equal(200);
+        });
+
+        test("shows what is due, without internal ids", () => {
+          const body = res.getBody();
+          expect(body.amountDue).to.be.a("number");
+          expect(body).to.not.have.property("id");
+        });
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  # View public invoice
+
+  `GET /public/invoices/:invoiceToken` (public). What the client sees: lines, totals, what is due, both parties and `pdfReady`. The first view of an open invoice records `viewedAt`.
+
+  Needs `invoiceToken` from **Send invoice**.
+
+  Errors: `404 NOT_FOUND` (unknown token), `410 PUBLIC_LINK_INACTIVE` (voided), `429 TOO_MANY_REQUESTS`.
