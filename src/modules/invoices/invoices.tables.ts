@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   char,
   check,
@@ -48,7 +49,7 @@ export const invoices = pgTable(
     clientId: uuid("client_id")
       .notNull()
       .references(() => clients.id),
-    projectId: uuid("project_id").references(() => projects.id),
+    projectId: uuid("project_id").references((): AnyPgColumn => projects.id),
     number: text("number").notNull(),
     status: invoiceStatusEnum("status").notNull().default("draft"),
     currency: char("currency", { length: 3 }).notNull(),

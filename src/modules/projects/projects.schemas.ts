@@ -56,6 +56,7 @@ export const milestoneResponseSchema = z.object({
   invoiceTrigger: z.enum(INVOICE_TRIGGERS),
   status: z.enum(MILESTONE_STATUSES),
   completedAt: z.iso.datetime().nullable(),
+  invoiceId: z.uuid().nullable(),
 });
 export type MilestoneResponse = z.infer<typeof milestoneResponseSchema>;
 

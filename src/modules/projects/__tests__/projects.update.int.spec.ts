@@ -11,6 +11,7 @@ import type { ClientRow } from "@/modules/clients/clients.tables.js";
 import type { UserRow } from "@/modules/users/users.tables.js";
 import { insertArchivedClient, insertClient } from "../../../../test/factories/clients.js";
 import { insertSignedContract } from "../../../../test/factories/contracts.js";
+import { insertInvoice } from "../../../../test/factories/invoices.js";
 import {
   insertArchivedProject,
   insertCompletedProject,
@@ -28,6 +29,7 @@ import {
 } from "../../../../test/setup/database.js";
 import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.js";
 import { ProjectsRepository } from "../projects.repository.js";
+import { ProjectsService } from "../projects.service.js";
 import {
   type MilestoneRow,
   milestones,
@@ -490,6 +492,87 @@ describe("Update projects", () => {
 
     expect(res.status).toBe(500);
     expect(await snapshot()).toEqual(before);
+  });
+
+  // 07 TRD §9 row 15
+  describe("a project with an invoiced milestone", () => {
+    const insertInvoiced = async () => {
+      const { project, milestones: rows } = await insertWith([pending("A", 0), pending("B", 1)]);
+      const { invoice } = await insertInvoice(db, ownerA.id, clientA.id, { projectId: project.id });
+      await db
+        .update(milestones)
+        .set({ invoiceId: invoice.id, autoInvoiceHandledAt: COMPLETED_AT })
+        .where(eq(milestones.id, rows[0]!.id));
+      const unlink = () =>
+        app.get(ProjectsService, { strict: false }).unlinkInvoice(db, ownerA.id, invoice.id);
+      return { project, billed: rows[0]!, other: rows[1]!, invoice, unlink };
+    };
+
+    it.each<[string, (billed: MilestoneRow, other: MilestoneRow) => AmountItem[]]>([
+      ["changes", (billed, other) => [inputOf(billed, { title: "New" }), inputOf(other)] as never],
+      ["removes", (_billed, other) => [inputOf(other)] as never],
+    ])("refuses a schedule that %s it, until it is unlinked", async (_label, edit) => {
+      const { project, billed, other, unlink } = await insertInvoiced();
+      const body = { schedule: scheduleOf(edit(billed, other)) };
+
+      await expectRefused(project.id, body, "PROJECT_MILESTONE_INVOICED", 409);
+      await unlink();
+
+      expect((await patchProject(project.id, body)).status).toBe(200);
+    });
+
+    it("refuses each changed term until it is unlinked", async () => {
+      const { project, unlink } = await insertInvoiced();
+      const client = await insertClient(db, ownerA.id);
+      const terms = [{ clientId: client.id }, { currency: "EUR" }, { taxRateBps: 0 }];
+
+      for (const body of terms) {
+        await expectRefused(project.id, body, "PROJECT_MILESTONE_INVOICED", 409);
+      }
+      await unlink();
+
+      for (const body of terms) expect((await patchProject(project.id, body)).status).toBe(200);
+    });
+
+    it("moves it, changes the others and keeps its link and marker", async () => {
+      const { project, billed, other, invoice } = await insertInvoiced();
+
+      const res = await patchProject(project.id, {
+        title: "Renamed",
+        schedule: scheduleOf([inputOf(other, { amount: 300 }), inputOf(billed)] as never),
+      });
+
+      expect(res.status).toBe(200);
+      expect(await storedSchedule(project.id)).toEqual([
+        expect.objectContaining({ id: other.id, amount: 300 }),
+        expect.objectContaining({
+          id: billed.id,
+          position: 1,
+          invoiceId: invoice.id,
+          autoInvoiceHandledAt: COMPLETED_AT,
+        }),
+      ]);
+    });
+  });
+
+  // 07 TRD §4.5
+  it.each<[string, object, Date | null]>([
+    ["keeps", { title: "Changed", description: "New", amount: 300 }, COMPLETED_AT],
+    ["clears", { dueOn: "2027-02-01" }, null],
+    ["clears", { dueOn: "2027-01-05", invoiceTrigger: "on_due_date" }, null],
+  ])("%s the automatic invoice marker after %j", async (_label, change, expected) => {
+    const { project, milestones: rows } = await insertWith([
+      { ...pending("A", 0), autoInvoiceHandledAt: COMPLETED_AT },
+    ]);
+
+    const res = await patchProject(project.id, {
+      schedule: scheduleOf([inputOf(rows[0]!, change)] as never),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await storedSchedule(project.id)).toEqual([
+      expect.objectContaining({ ...change, autoInvoiceHandledAt: expected }),
+    ]);
   });
 
   // §9 row 15
