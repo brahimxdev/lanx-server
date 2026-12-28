@@ -25,6 +25,7 @@ import { ProjectsWorkerModule } from "./modules/projects/projects-worker.module.
 import { ProposalsWorkerModule } from "./modules/proposals/proposals-worker.module.js";
 import { ContractSentMail } from "./modules/contracts/templates/contract-sent.mail.js";
 import { ContractSignedMail } from "./modules/contracts/templates/contract-signed.mail.js";
+import { InvoiceDraftedMail } from "./modules/invoices/templates/invoice-drafted.mail.js";
 import { ProposalAcceptedMail } from "./modules/proposals/templates/proposal-accepted.mail.js";
 import { ProposalDeclinedMail } from "./modules/proposals/templates/proposal-declined.mail.js";
 import { ProposalSentMail } from "./modules/proposals/templates/proposal-sent.mail.js";
@@ -57,6 +58,7 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
         "send-proposal-declined": ProposalDeclinedMail,
         "send-contract": ContractSentMail,
         "send-contract-signed": ContractSignedMail,
+        "send-invoice-drafted": InvoiceDraftedMail,
       },
       attachments: { imports: [FilesWorkerModule], loader: FilesMailAttachmentLoader },
     }),

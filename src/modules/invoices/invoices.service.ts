@@ -18,6 +18,7 @@ import {
 } from "@/core/http/index.js";
 import { MoneyRangeError, sumMinor } from "@/core/money/index.js";
 import { DocumentNumbers } from "@/core/numbering/index.js";
+import { DomainEvents } from "@/core/outbox/index.js";
 import { Clock, todayIn } from "@/core/time/index.js";
 import { ClientsService } from "@/modules/clients/clients.service.js";
 import { ProjectsErrors } from "@/modules/projects/projects.errors.js";
@@ -30,6 +31,7 @@ import { assertTransition } from "./domain/invoice-status.js";
 import { computeLines, computeTotals, type LineInput } from "./domain/invoice-totals.js";
 import { isOverdue } from "./domain/overdue.js";
 import { InvoicesErrors } from "./invoices.errors.js";
+import { invoiceDrafted } from "./invoices.events.js";
 import { type InvoiceDetail, type InvoiceListRow, toDraftPatch } from "./invoices.mapper.js";
 import { InvoicesRepository, type NewCustomLine } from "./invoices.repository.js";
 import type {
@@ -138,6 +140,7 @@ export class InvoicesService {
     private readonly projectsService: ProjectsService,
     private readonly documentNumbers: DocumentNumbers,
     private readonly activityRecorder: ActivityRecorder,
+    private readonly events: DomainEvents,
     private readonly clock: Clock,
   ) {}
 
@@ -180,6 +183,12 @@ export class InvoicesService {
       const locked = await this.lockMilestoneIfPresent(tx, ownerId, milestoneId);
       if (!locked || !shouldAutoInvoice({ ...locked, trigger, today })) return null;
       const saved = await this.insertFromMilestone(tx, locked.project, locked.milestone, "system");
+      if (trigger === "on_due_date") {
+        await this.events.add(tx, invoiceDrafted, {
+          key: saved.invoice.id,
+          payload: { invoiceId: saved.invoice.id, ownerId },
+        });
+      }
       return saved.invoice;
     });
     if (invoice) {

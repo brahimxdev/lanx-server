@@ -118,6 +118,12 @@ export class InvoicesRepository {
     return row ?? null;
   }
 
+  // system
+  async findByIdForSystem(id: string, tx: DbExecutor = this.db): Promise<InvoiceRow | null> {
+    const [row] = await tx.select().from(invoices).where(eq(invoices.id, id)).limit(1);
+    return row ?? null;
+  }
+
   // Fetches limit + 1. The owner filter always applies, so a forged cursor only moves within these rows.
   async listForOwner(
     ownerId: string,

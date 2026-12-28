@@ -12,6 +12,11 @@ export class InvoicingMaintenanceScheduler implements OnApplicationBootstrap {
 
   async onApplicationBootstrap(): Promise<void> {
     await this.producer.schedule(
+      "invoicing-draft-due",
+      { pattern: "10 * * * *", tz: "UTC" },
+      { name: "draft-due-milestones", data: {} },
+    );
+    await this.producer.schedule(
       "invoicing-draft-completed",
       { pattern: "40 * * * *", tz: "UTC" },
       { name: "draft-completed-milestones", data: {} },

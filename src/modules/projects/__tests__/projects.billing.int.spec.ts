@@ -308,7 +308,9 @@ describe("Milestone billing", () => {
       await insertItem(item({ invoiceId: invoice.id }));
       for (const unready of notReady) await insertItem(unready);
 
-      expect(await list({ limit: 10 })).toEqual([{ id: ready.id, ownerId: ownerA.id }]);
+      expect(await list({ limit: 10 })).toEqual([
+        { id: ready.id, ownerId: ownerA.id, dueOn: ready.dueOn },
+      ]);
     });
 
     it("pages by id across owners", async () => {
@@ -317,7 +319,7 @@ describe("Milestone billing", () => {
         milestones: [item()],
       });
       const rows = [rowsB[0]!, await insertItem(item()), await insertItem(item())]
-        .map(({ id, ownerId }) => ({ id, ownerId }))
+        .map(({ id, ownerId, dueOn }) => ({ id, ownerId, dueOn }))
         .sort((a, b) => (a.id < b.id ? -1 : 1));
 
       expect(await list({ limit: 2 })).toEqual(rows.slice(0, 2));
