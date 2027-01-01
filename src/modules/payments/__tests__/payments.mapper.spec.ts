@@ -19,6 +19,11 @@ const payment: PaymentRow = {
   paidAt: new Date("2027-01-03T00:00:00.000Z"),
   reference: "TRF-8841",
   note: null,
+  providerChargeId: null,
+  checkoutId: null,
+  refundedAmount: 0,
+  lostAmount: 0,
+  providerUpdatedAt: null,
   createdAt: new Date("2027-01-03T10:00:00.000Z"),
   updatedAt: new Date("2027-01-03T10:00:00.000Z"),
 };
