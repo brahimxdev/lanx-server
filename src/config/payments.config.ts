@@ -19,6 +19,8 @@ const paymentsEnvSchema = (isProd: boolean) =>
         (key) => !isProd || !key.startsWith(SANDBOX_PREFIX),
         `A ${SANDBOX_PREFIX} key is not allowed when APP_ENV=production`,
       ),
+    // Optional because the worker boots without it; the api refuses to start when it is missing.
+    BACHS_WEBHOOK_SECRET: z.string().regex(/^\S*$/, "Must not contain whitespace").optional(),
     PLATFORM_FEE_BPS: z.coerce.number().int().min(0).max(5000).default(0),
   });
 
@@ -31,6 +33,7 @@ export const paymentsConfig = registerAs("payments", () => {
     bachsBaseUrl: env.BACHS_API_KEY.startsWith(LIVE_PREFIX)
       ? "https://api.bachs.io"
       : "https://sandbox-api.bachs.io",
+    bachsWebhookSecret: env.BACHS_WEBHOOK_SECRET,
     platformFeeBps: env.PLATFORM_FEE_BPS,
     settingsUrl: `${new URL(app.frontEndDomain).origin}/settings/payments`,
   } as const;

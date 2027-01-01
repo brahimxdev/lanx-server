@@ -89,7 +89,9 @@ describe("Platform HTTP behaviour (e2e)", () => {
       ObserveInstrument ? { instrument: ObserveInstrument } : {},
     ).compile();
     // As main.ts: the loopback test client is a trusted proxy, so X-Forwarded-For is the client.
-    app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }));
+    app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }), {
+      rawBody: true,
+    });
     const config = app.get<AppConfig>(appConfig.KEY);
     frontEndOrigin = new URL(config.frontEndDomain).origin;
     configureHttp(app, config);
@@ -289,6 +291,7 @@ const createPrefixedApp = async (
   const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>(
     new NodeAdapter({ trustProxy: TRUSTED_PROXIES }),
+    { rawBody: true },
   );
   const config = app.get<AppConfig>(appConfig.KEY);
   app.setGlobalPrefix(`api/${config.apiVersion}`);

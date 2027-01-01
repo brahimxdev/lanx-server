@@ -108,12 +108,14 @@ export const createAuthTestApp = async (
     authConfig = {},
     profile = false,
     imports = [],
+    configure,
   }: {
     hasher?: PasswordHasher;
     controllers?: Type[];
     authConfig?: Partial<AuthConfig>;
     profile?: boolean;
     imports?: ModuleMetadata["imports"];
+    configure?: (app: INestApplication<App>) => void;
   } = {},
 ): Promise<AuthTestApp> => {
   const mailProducer = new FakeQueueProducer<MailQueue>();
@@ -166,7 +168,9 @@ export const createAuthTestApp = async (
 
   const app = moduleRef.createNestApplication<INestApplication<App>>(
     new NodeAdapter({ trustProxy: TRUSTED_PROXIES }),
+    { rawBody: true },
   );
+  configure?.(app);
   await app.init();
   return { app, mailProducer, clock, hasher };
 };
