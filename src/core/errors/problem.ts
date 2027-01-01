@@ -2,6 +2,7 @@ import { HttpException } from "@nestjs/common";
 import { AppException } from "./app-exception.js";
 import { type DefinedError, errorTypeUri } from "./error-definition.js";
 import { mapAuthenticationError } from "./mappers/authentication.js";
+import { mapBachsError } from "./mappers/bachs.js";
 import { mapDatabaseError } from "./mappers/database.js";
 import { mapIdempotencyError } from "./mappers/idempotency.js";
 import type { ErrorMapper } from "./mappers/error-mapping.js";
@@ -47,6 +48,7 @@ const INFRA_MAPPERS: readonly ErrorMapper[] = [
   mapQueueError,
   mapAuthenticationError,
   mapIdempotencyError,
+  mapBachsError,
 ];
 
 export const toProblem = (exception: unknown): NormalizedError => {
