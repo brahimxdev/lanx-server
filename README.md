@@ -136,6 +136,7 @@ AUTH_CODE_ENCRYPTION_KEY=      # openssl rand -base64 32
 PUBLIC_LINK_ENCRYPTION_KEY=    # openssl rand -base64 32
 STORAGE_ACCESS_KEY_ID=         # any non-empty value boots the app; real credentials are needed for uploads
 STORAGE_SECRET_ACCESS_KEY=
+BACHS_API_KEY=                 # sk_sandbox_...; any sk_sandbox_ value boots the app
 MAIL_TRANSPORT=log             # or resend, with RESEND_API_KEY
 ```
 

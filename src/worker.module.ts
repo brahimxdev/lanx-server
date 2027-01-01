@@ -1,5 +1,7 @@
 import { Module } from "@nestjs/common";
+import { ResilienceModule } from "@nestjs/resilience";
 import { AppConfigModule } from "./config/config.module.js";
+import { BachsModule } from "./core/bachs/index.js";
 import { DatabaseModule } from "./core/database/database.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
 import { IdempotencyCoreModule } from "./core/idempotency/index.js";
@@ -47,6 +49,8 @@ import { WelcomeMail } from "./modules/users/templates/welcome.mail.js";
     QueueCoreModule.forRoot("worker"),
     OutboxCoreModule.forRoot("worker"),
     IdempotencyCoreModule.forRoot("worker"),
+    ResilienceModule.forRoot(),
+    BachsModule,
     AppStorageModule.forRoot("worker"),
     MailWorkerModule.forRoot({
       templates: {

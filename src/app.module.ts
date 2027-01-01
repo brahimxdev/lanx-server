@@ -1,6 +1,8 @@
 import { Module } from "@nestjs/common";
+import { ResilienceModule } from "@nestjs/resilience";
 import { AppConfigModule } from "./config/config.module.js";
 import { AppCacheModule } from "./core/cache/cache.module.js";
+import { BachsModule } from "./core/bachs/index.js";
 import { DatabaseModule } from "./core/database/database.module.js";
 import { HealthModule } from "./core/health/index.js";
 import { observeModule } from "./core/observability/observe.js";
@@ -46,6 +48,8 @@ import { UsersModule } from "./modules/users/users.module.js";
     QueueCoreModule.forRoot("api"),
     OutboxCoreModule.forRoot("api"),
     IdempotencyCoreModule.forRoot("api"),
+    ResilienceModule.forRoot(),
+    BachsModule,
     AppStorageModule.forRoot("api"),
     MailModule,
     HealthModule,

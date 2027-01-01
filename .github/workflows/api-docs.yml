@@ -48,6 +48,7 @@ jobs:
       STORAGE_PUBLIC_BUCKET: placeholder-public
       STORAGE_PUBLIC_BASE_URL: https://files.example.com
       PUBLIC_LINK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      BACHS_API_KEY: sk_sandbox_placeholder
       OBSERVE_ENABLED: "false"
     steps:
       - uses: actions/checkout@v7

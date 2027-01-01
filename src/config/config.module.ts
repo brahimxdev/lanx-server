@@ -6,6 +6,7 @@ import { dbConfig } from "./database.config.js";
 import { emailConfig } from "./email.config.js";
 import { filesConfig } from "./files.config.js";
 import { observeConfig } from "./observe.config.js";
+import { paymentsConfig } from "./payments.config.js";
 import { pdfConfig } from "./pdf.config.js";
 import { publicLinksConfig } from "./public-links.config.js";
 import { redisConfig } from "./redis.config.js";
@@ -30,6 +31,7 @@ const nodeEnv = process.env.NODE_ENV ?? "development";
         observeConfig,
         publicLinksConfig,
         pdfConfig,
+        paymentsConfig,
       ],
     }),
   ],
