@@ -1,0 +1,66 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9fa172fa-9b0d-4a9f-a8c3-141eacce347c",
+  "prevIds": [
+    "871535ce-89cb-4bf8-be53-e8031ac85456"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "payment_method"
+      ],
+      "writes": [
+        "s|enum|public.payment_method"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "payment_provider"
+      ],
+      "writes": [
+        "s|enum|public.payment_provider"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"payment_method\"]",
+      "set": {
+        "values": [
+          "bank_transfer",
+          "mobile_money",
+          "card",
+          "cash",
+          "cheque",
+          "other",
+          "crypto"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"payment_provider\"]",
+      "set": {
+        "values": [
+          "manual",
+          "bachs"
+        ]
+      }
+    }
+  ]
+}

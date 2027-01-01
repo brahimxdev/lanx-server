@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { listResponseSchema, minorAmount, paginationQuery } from "@/core/http/index.js";
 import { INVOICE_STATUSES } from "@/modules/invoices/domain/invoice-status.js";
-import { PAYMENT_METHODS, PAYMENT_PROVIDERS } from "./domain/payment.js";
+import { MANUAL_PAYMENT_METHODS, PAYMENT_METHODS, PAYMENT_PROVIDERS } from "./domain/payment.js";
 
 export const recordPaymentRequestSchema = z.strictObject({
   amount: minorAmount.min(1),
-  method: z.enum(PAYMENT_METHODS),
+  method: z.enum(MANUAL_PAYMENT_METHODS),
   // Postgres has no year 0, so 0000-01-01 would pass Zod and fail the insert.
   paidAt: z.iso.datetime().regex(/^(?!0000)/, "Year 0001 or later"),
   reference: z.string().trim().max(200).nullable().default(null),

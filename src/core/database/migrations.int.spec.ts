@@ -47,6 +47,10 @@ const APP_TABLES = [
   "invoices",
   "milestones",
   "oidc_logins",
+  "payment_accounts",
+  "payment_checkouts",
+  "payment_disputes",
+  "payment_refunds",
   "payments",
   "projects",
   "proposal_line_items",
@@ -65,6 +69,7 @@ describe("migrations", () => {
   const suffix = Date.now().toString(36);
   const emptyDb = `migrate_empty_${suffix}`;
   const earlierDb = `migrate_earlier_${suffix}`;
+  const manualPaymentsDb = `migrate_payments_${suffix}`;
   const migrationNames = readdirSync(MIGRATIONS_FOLDER, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
@@ -74,6 +79,7 @@ describe("migrations", () => {
     await withDatabase(inject("databaseUrl"), async (db) => {
       await db.execute(sql.raw(`create database ${emptyDb}`));
       await db.execute(sql.raw(`create database ${earlierDb}`));
+      await db.execute(sql.raw(`create database ${manualPaymentsDb}`));
     });
   });
 
@@ -81,6 +87,7 @@ describe("migrations", () => {
     await withDatabase(inject("databaseUrl"), async (db) => {
       await db.execute(sql.raw(`drop database if exists ${emptyDb} with (force)`));
       await db.execute(sql.raw(`drop database if exists ${earlierDb} with (force)`));
+      await db.execute(sql.raw(`drop database if exists ${manualPaymentsDb} with (force)`));
     });
   });
 
@@ -122,6 +129,58 @@ describe("migrations", () => {
         ),
       );
       expect(found).toEqual([{ first_name: "Early" }]);
+    } finally {
+      rmSync(earlierFolder, { recursive: true, force: true });
+    }
+  });
+
+  it("add the Bachs payment tables to a database holding manual payments, in one run", async () => {
+    const url = databaseUrlFor(manualPaymentsDb);
+    const earlierFolder = mkdtempSync(join(tmpdir(), "lanx-migrations-"));
+    try {
+      const lastEarlier = migrationNames.findIndex((name) => name.endsWith("_create_payments"));
+      for (const name of migrationNames.slice(0, lastEarlier + 1)) {
+        cpSync(join(MIGRATIONS_FOLDER, name), join(earlierFolder, name), { recursive: true });
+      }
+      await applyMigrations(url, earlierFolder);
+      await withDatabase(url, async (db) => {
+        await db.execute(
+          sql`insert into users (email, first_name) values ('owner@example.test', 'Owner')`,
+        );
+        await db.execute(
+          sql`insert into clients (owner_id, company_name, email)
+              select id, 'Acme', 'acme@example.test' from users`,
+        );
+        await db.execute(
+          sql`insert into invoices (owner_id, client_id, number, currency)
+              select owner_id, id, 'INV-0001', 'USD' from clients`,
+        );
+        await db.execute(
+          sql`insert into payments (owner_id, invoice_id, provider, method, amount, currency, paid_at)
+              select owner_id, id, 'manual', 'cash', 5000, 'USD', now() from invoices`,
+        );
+      });
+
+      await applyMigrations(url);
+
+      const { rows } = await withDatabase(url, (db) =>
+        db.execute<Record<string, unknown>>(
+          sql`select provider, method, amount, provider_charge_id, checkout_id, refunded_amount,
+                     lost_amount, provider_updated_at from payments`,
+        ),
+      );
+      expect(rows).toEqual([
+        {
+          provider: "manual",
+          method: "cash",
+          amount: "5000",
+          provider_charge_id: null,
+          checkout_id: null,
+          refunded_amount: "0",
+          lost_amount: "0",
+          provider_updated_at: null,
+        },
+      ]);
     } finally {
       rmSync(earlierFolder, { recursive: true, force: true });
     }
