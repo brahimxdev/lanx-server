@@ -29,6 +29,7 @@ import type { MilestoneRow, ProjectRow } from "@/modules/projects/projects.table
 import { toClientSnapshot } from "@/modules/proposals/proposals.mapper.js";
 import { UsersService } from "@/modules/users/users.service.js";
 import { shouldAutoInvoice } from "./domain/auto-invoice.js";
+import { balanceFor } from "./domain/balance.js";
 import { problemsOf } from "./domain/invoice-sendability.js";
 import { allowedFrom, assertTransition } from "./domain/invoice-status.js";
 import { computeLines, computeTotals, type LineInput } from "./domain/invoice-totals.js";
@@ -134,9 +135,9 @@ const toLineRows = (
     amount: amounts[i] ?? 0,
   }));
 
-export interface ReceivedPayment {
-  amount: number;
-  paidAt: Date;
+export interface ReceivedMoney {
+  received: number;
+  paidAt: Date | null;
 }
 
 interface InvoiceContent {
@@ -441,60 +442,37 @@ export class InvoicesService {
     return this.toDetail(ownerId, saved);
   }
 
-  // Call before inserting the payment: its foreign key takes a share lock that can deadlock with this one.
-  async applyPayment(
-    tx: Transaction,
-    ownerId: string,
-    invoiceId: string,
-    { amount, paidAt }: ReceivedPayment,
-  ): Promise<InvoiceRow> {
-    const current = await this.invoicesRepository.lockForOwner(tx, ownerId, invoiceId);
-    if (!current) throw invoiceNotFound();
-    assertTransition(current.status, "record_payment");
-    if (amount > current.amountDue) {
-      throw new AppException(InvoicesErrors.INVOICE_AMOUNT_DUE_EXCEEDED, {
-        extensions: { amountDue: current.amountDue },
-      });
-    }
-
-    const settled = amount === current.amountDue;
-    const invoice = await this.invoicesRepository.transitionForOwner(
-      tx,
-      ownerId,
-      invoiceId,
-      allowedFrom("record_payment"),
-      {
-        status: settled ? "paid" : "open",
-        amountPaid: sumMinor([current.amountPaid, amount]),
-        amountDue: sumMinor([current.amountDue, -amount]),
-        paidAt: settled ? paidAt : null,
-      },
-    );
+  // Call before writing a payment: its foreign key takes a share lock that can deadlock with this one.
+  async lockForPayment(tx: Transaction, ownerId: string, invoiceId: string): Promise<InvoiceRow> {
+    const invoice = await this.invoicesRepository.lockForOwner(tx, ownerId, invoiceId);
     if (!invoice) throw invoiceNotFound();
     return invoice;
   }
 
-  async reversePayment(
+  assertCanRecordPayment(invoice: InvoiceRow, amount: number): void {
+    assertTransition(invoice.status, "record_payment");
+    if (amount > invoice.amountDue) {
+      throw new AppException(InvoicesErrors.INVOICE_AMOUNT_DUE_EXCEEDED, {
+        extensions: { amountDue: invoice.amountDue },
+      });
+    }
+  }
+
+  async settle(
     tx: Transaction,
     ownerId: string,
     invoiceId: string,
-    amount: number,
+    { received, paidAt }: ReceivedMoney,
   ): Promise<InvoiceRow> {
-    const current = await this.invoicesRepository.lockForOwner(tx, ownerId, invoiceId);
-    if (!current) throw invoiceNotFound();
-    assertTransition(current.status, "remove_payment");
+    const current = await this.lockForPayment(tx, ownerId, invoiceId);
+    if (current.status === "void") return current;
 
     const invoice = await this.invoicesRepository.transitionForOwner(
       tx,
       ownerId,
       invoiceId,
-      allowedFrom("remove_payment"),
-      {
-        status: "open",
-        amountPaid: sumMinor([current.amountPaid, -amount]),
-        amountDue: sumMinor([current.amountDue, amount]),
-        paidAt: null,
-      },
+      allowedFrom("settle"),
+      balanceFor({ status: current.status, total: current.total, received, paidAt }),
     );
     if (!invoice) throw invoiceNotFound();
     return invoice;

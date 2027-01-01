@@ -1,11 +1,13 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
 import { ActivityRecorder } from "@/core/activity/index.js";
-import type { Database, DbExecutor } from "@/core/database/database.types.js";
+import type { Database, DbExecutor, Transaction } from "@/core/database/database.types.js";
 import { AppException, PlatformErrors } from "@/core/errors/index.js";
 import { decodeCursor, encodeCursor, type Page, toPage } from "@/core/http/index.js";
 import { Clock } from "@/core/time/index.js";
 import { InvoicesService } from "@/modules/invoices/invoices.service.js";
+import type { InvoiceRow } from "@/modules/invoices/invoices.tables.js";
+import { PaymentsErrors } from "./payments.errors.js";
 import type { RecordedPayment } from "./payments.mapper.js";
 import { PaymentsRepository } from "./payments.repository.js";
 import type { ListPaymentsQuery, RecordPaymentRequest } from "./payments.schemas.js";
@@ -38,21 +40,20 @@ export class PaymentsService {
     }
 
     const recorded = await this.db.transaction(async (tx) => {
-      const invoice = await this.invoicesService.applyPayment(tx, ownerId, invoiceId, {
-        amount: body.amount,
-        paidAt,
-      });
+      const current = await this.invoicesService.lockForPayment(tx, ownerId, invoiceId);
+      this.invoicesService.assertCanRecordPayment(current, body.amount);
       const payment = await this.paymentsRepository.insert(tx, {
         ownerId,
         invoiceId,
         provider: "manual",
         method: body.method,
         amount: body.amount,
-        currency: invoice.currency,
+        currency: current.currency,
         paidAt,
         reference: body.reference || null,
         note: body.note || null,
       });
+      const invoice = await this.settle(tx, ownerId, invoiceId);
       await this.recordActivity(tx, payment, "invoice.payment_recorded");
       return { payment, invoice };
     });
@@ -81,7 +82,7 @@ export class PaymentsService {
 
   async remove(ownerId: string, invoiceId: string, paymentId: string): Promise<void> {
     await this.db.transaction(async (tx) => {
-      // Deleted first, so a second concurrent removal gets a 404 before it can touch the balance.
+      await this.invoicesService.lockForPayment(tx, ownerId, invoiceId);
       const payment = await this.paymentsRepository.deleteForOwner(
         tx,
         ownerId,
@@ -91,10 +92,18 @@ export class PaymentsService {
       if (!payment) {
         throw new AppException(PlatformErrors.NOT_FOUND, { detail: "Payment not found." });
       }
-      await this.invoicesService.reversePayment(tx, ownerId, invoiceId, payment.amount);
+      if (payment.provider !== "manual") {
+        throw new AppException(PaymentsErrors.PAYMENT_NOT_REMOVABLE);
+      }
+      await this.settle(tx, ownerId, invoiceId);
       await this.recordActivity(tx, payment, "invoice.payment_removed");
     });
     this.logger.log("Payment removed", { ownerId, invoiceId, paymentId });
+  }
+
+  private async settle(tx: Transaction, ownerId: string, invoiceId: string): Promise<InvoiceRow> {
+    const total = await this.paymentsRepository.sumReceivedForOwner(tx, ownerId, invoiceId);
+    return this.invoicesService.settle(tx, ownerId, invoiceId, total);
   }
 
   private async recordActivity(tx: DbExecutor, payment: PaymentRow, action: string): Promise<void> {

@@ -39,6 +39,6 @@ settings:
 docs: |-
   # Remove payment
 
-  `DELETE /invoices/:invoiceId/payments/:paymentId` (owner). Removes a payment recorded by mistake and adds its amount back to what is due. A paid invoice goes back to `open`. Payments can't be edited: remove one and record it again. Clears `paymentId`.
+  `DELETE /invoices/:invoiceId/payments/:paymentId` (owner). Removes a payment recorded by mistake and recomputes what is due. A paid invoice goes back to `open` once the payments left don't cover it. Only a payment recorded by hand can be removed. Payments can't be edited: remove one and record it again. Clears `paymentId`.
 
-  Errors: `404 NOT_FOUND` (unknown, already removed, or on another invoice), `422 VALIDATION_FAILED` (an id isn't a uuid).
+  Errors: `404 NOT_FOUND` (unknown, already removed, or on another invoice), `409 PAYMENT_NOT_REMOVABLE` (paid through Bachs), `422 VALIDATION_FAILED` (an id isn't a uuid).

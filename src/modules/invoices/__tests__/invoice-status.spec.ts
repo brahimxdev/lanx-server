@@ -15,7 +15,7 @@ const ACTIONS: readonly InvoiceAction[] = [
   "send",
   "void",
   "record_payment",
-  "remove_payment",
+  "settle",
 ];
 
 const ALLOWED: ReadonlyArray<[InvoiceStatus, InvoiceAction]> = [
@@ -24,8 +24,8 @@ const ALLOWED: ReadonlyArray<[InvoiceStatus, InvoiceAction]> = [
   ["draft", "send"],
   ["open", "void"],
   ["open", "record_payment"],
-  ["open", "remove_payment"],
-  ["paid", "remove_payment"],
+  ["open", "settle"],
+  ["paid", "settle"],
 ];
 
 const isAllowed = (from: InvoiceStatus, action: InvoiceAction) =>
@@ -64,6 +64,6 @@ describe("invoice status", () => {
   it("exposes the from lists", () => {
     expect(allowedFrom("send")).toEqual(["draft"]);
     expect(allowedFrom("record_payment")).toEqual(["open"]);
-    expect(allowedFrom("remove_payment")).toEqual(["open", "paid"]);
+    expect(allowedFrom("settle")).toEqual(["open", "paid"]);
   });
 });

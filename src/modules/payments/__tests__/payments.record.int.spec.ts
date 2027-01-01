@@ -100,7 +100,7 @@ describe("Record a payment", () => {
     });
   };
 
-  it("records a partial payment, then the rest: open, then paid with that payment's paidAt", async () => {
+  it("records a partial payment, then the rest: open, then paid as of the latest paidAt", async () => {
     const invoice = await insertOpen();
 
     const partial = await recordPayment(invoice.id, {
@@ -144,7 +144,7 @@ describe("Record a payment", () => {
       status: "paid",
       amountPaid: 204250,
       amountDue: 0,
-      paidAt: "2026-12-29T08:00:00.000Z",
+      paidAt: "2026-12-30T12:00:00.000Z",
     });
     expect(await reload(invoice.id)).toMatchObject({ status: "paid", amountPaid: 204250 });
     expect(await activityOf(invoice.id)).toEqual([
