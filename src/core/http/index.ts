@@ -44,5 +44,6 @@ export {
   type ThrottleSet,
   accountEmail,
   clientIp,
+  publicTokenTracker,
   throttlerOptions,
 } from "./throttling.js";

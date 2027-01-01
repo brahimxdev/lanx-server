@@ -505,6 +505,11 @@ export class InvoicesService {
     });
   }
 
+  /** Also returns a paid invoice: only the caller knows whether anything can still be paid. */
+  requirePayableByToken(token: string): Promise<InvoiceRow> {
+    return this.requireByActiveToken(token);
+  }
+
   private async requireByActiveToken(token: string): Promise<InvoiceRow> {
     if (!isWellFormedToken(token)) throw invoiceNotFound();
     const invoice = await this.invoicesRepository.findByTokenHash(

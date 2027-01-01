@@ -8,7 +8,10 @@ import { OutboxCoreModule } from "@/core/outbox/index.js";
 import { PaymentAccountsController } from "@/modules/payments/payment-accounts.controller.js";
 import { PaymentAccountsRepository } from "@/modules/payments/payment-accounts.repository.js";
 import { PaymentAccountsService } from "@/modules/payments/payment-accounts.service.js";
+import { PaymentCheckoutsRepository } from "@/modules/payments/payment-checkouts.repository.js";
+import { PaymentCheckoutsService } from "@/modules/payments/payment-checkouts.service.js";
 import { PaymentsController } from "@/modules/payments/payments.controller.js";
+import { PublicPaymentsController } from "@/modules/payments/payments.public.controller.js";
 import { PaymentsRepository } from "@/modules/payments/payments.repository.js";
 import { PaymentsService } from "@/modules/payments/payments.service.js";
 import { UsersModule } from "@/modules/users/users.module.js";
@@ -26,14 +29,16 @@ const TEST_PAYMENTS_CONFIG: PaymentsConfig = {
 
 @Module({
   imports: [TestInvoicesModule, UsersModule],
-  controllers: [PaymentsController, PaymentAccountsController],
+  controllers: [PaymentsController, PaymentAccountsController, PublicPaymentsController],
   providers: [
     PaymentsRepository,
     PaymentsService,
     PaymentAccountsRepository,
     PaymentAccountsService,
+    PaymentCheckoutsRepository,
+    PaymentCheckoutsService,
     { provide: PaymentsGateway, useClass: FakePaymentsGateway },
-    { provide: paymentsConfig.KEY, useValue: TEST_PAYMENTS_CONFIG },
+    { provide: paymentsConfig.KEY, useFactory: () => ({ ...TEST_PAYMENTS_CONFIG }) },
   ],
   exports: [PaymentsService],
 })
@@ -41,6 +46,8 @@ export class TestPaymentsModule {}
 
 export interface PaymentsTestApp extends AuthTestApp {
   gateway: FakePaymentsGateway;
+  /** This app's own copy: a spec can change a value between tests. */
+  config: { -readonly [K in keyof PaymentsConfig]: PaymentsConfig[K] };
 }
 
 export const createPaymentsTestApp = async (db: TestDatabase): Promise<PaymentsTestApp> => {
@@ -53,5 +60,9 @@ export const createPaymentsTestApp = async (db: TestDatabase): Promise<PaymentsT
       IdempotencyCoreModule.forRoot("api"),
     ],
   });
-  return { ...testApp, gateway: testApp.app.get(PaymentsGateway, { strict: false }) };
+  return {
+    ...testApp,
+    gateway: testApp.app.get(PaymentsGateway, { strict: false }),
+    config: testApp.app.get(paymentsConfig.KEY, { strict: false }),
+  };
 };

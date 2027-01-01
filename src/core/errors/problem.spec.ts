@@ -37,6 +37,14 @@ describe("toProblem", () => {
     expect(log).toBe(false);
   });
 
+  it("passes an AppException's headers on, and has none otherwise", () => {
+    const headers = { "Retry-After": "5" };
+    expect(toProblem(new AppException(PlatformErrors.CONFLICT, { headers })).headers).toEqual(
+      headers,
+    );
+    expect(toProblem(new AppException(PlatformErrors.CONFLICT)).headers).toBeUndefined();
+  });
+
   it("maps a platform AppException to its definition", () => {
     const { problem, log } = toProblem(new AppException(PlatformErrors.INVALID_TOKEN));
     expect(problem).toEqual({

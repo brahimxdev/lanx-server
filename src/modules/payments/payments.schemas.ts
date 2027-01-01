@@ -81,3 +81,17 @@ export type OnboardingLinkResponse = z.infer<typeof onboardingLinkResponseSchema
 
 export const dashboardLinkResponseSchema = z.object({ url: z.url() });
 export type DashboardLinkResponse = z.infer<typeof dashboardLinkResponseSchema>;
+
+export const paymentOptionsResponseSchema = z.object({
+  payable: z.boolean(),
+  amountDue: z.number().int(),
+  currency: z.string().length(3),
+  methods: z.array(z.enum(PAYMENT_METHODS)),
+});
+export type PaymentOptionsResponse = z.infer<typeof paymentOptionsResponseSchema>;
+
+export const checkoutResponseSchema = z.object({
+  url: z.url(),
+  expiresAt: z.iso.datetime(),
+});
+export type CheckoutResponse = z.infer<typeof checkoutResponseSchema>;

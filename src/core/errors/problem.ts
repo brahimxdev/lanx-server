@@ -53,7 +53,8 @@ const INFRA_MAPPERS: readonly ErrorMapper[] = [
 
 export const toProblem = (exception: unknown): NormalizedError => {
   if (exception instanceof AppException) {
-    return build(exception, exception.status, exception.detail, exception.extensions);
+    const normalized = build(exception, exception.status, exception.detail, exception.extensions);
+    return exception.headers ? { ...normalized, headers: exception.headers } : normalized;
   }
 
   // The NodeAdapter wraps body-parser errors in an HttpException, keeping the original as `cause`.
