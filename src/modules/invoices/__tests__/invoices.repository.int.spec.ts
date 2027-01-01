@@ -471,7 +471,7 @@ describe("InvoicesRepository", () => {
         db,
         ownerA.id,
         invoice.id,
-        allowedFrom("remove_payment"),
+        allowedFrom("settle"),
         { status: "open", amountPaid: 0, amountDue: invoice.total, paidAt: null },
       );
       expect(reopened).toMatchObject({ status: "open", amountPaid: 0, paidAt: null });

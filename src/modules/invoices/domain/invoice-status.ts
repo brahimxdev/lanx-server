@@ -7,17 +7,16 @@ export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export const INVOICE_LINE_KINDS = ["milestone", "custom"] as const;
 export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
 
-export type InvoiceAction =
-  "edit" | "delete" | "send" | "void" | "record_payment" | "remove_payment";
+export type InvoiceAction = "edit" | "delete" | "send" | "void" | "record_payment" | "settle";
 
-// No targets: after a payment is recorded or removed, the balance decides the status.
+// No targets: after a payment changes, the balance decides the status (balance.ts).
 const TRANSITIONS: Readonly<Record<InvoiceAction, readonly InvoiceStatus[]>> = {
   edit: ["draft"],
   delete: ["draft"],
   send: ["draft"],
   void: ["open"],
   record_payment: ["open"],
-  remove_payment: ["open", "paid"],
+  settle: ["open", "paid"],
 };
 
 const REFUSALS: Readonly<Record<InvoiceAction, string>> = {
@@ -26,7 +25,7 @@ const REFUSALS: Readonly<Record<InvoiceAction, string>> = {
   send: "can't be sent",
   void: "can't be voided",
   record_payment: "can't take a payment",
-  remove_payment: "can't have a payment removed",
+  settle: "can't have its balance changed",
 };
 
 export const allowedFrom = (action: InvoiceAction): readonly InvoiceStatus[] => TRANSITIONS[action];
