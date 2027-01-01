@@ -104,9 +104,12 @@ export class BachsPaymentsGateway extends PaymentsGateway {
           display_name: input.displayName,
           country: input.country,
           entity_type: input.entityType,
-          capabilities: Object.fromEntries(
-            input.capabilities.map((name) => [name, { requested: true }]),
-          ),
+          capabilities: {
+            ...Object.fromEntries(input.capabilities.map((name) => [name, { requested: true }])),
+            ...(input.internationalPayouts && {
+              payouts: { requested: true, international: true },
+            }),
+          },
           // Fixed at creation, and Bachs's default makes Lanx liable for losses (ADR-0022).
           responsibilities: { losses: { collector: "bachs" }, fees: { collector: "bachs" } },
           dashboard: "express",

@@ -18,7 +18,7 @@ import { insertClient } from "../../../../test/factories/clients.js";
 import { insertSignedContract } from "../../../../test/factories/contracts.js";
 import { insertReadyFile } from "../../../../test/factories/files.js";
 import { insertOpenInvoice } from "../../../../test/factories/invoices.js";
-import { insertPayment } from "../../../../test/factories/payments.js";
+import { insertPayment, insertPaymentAccount } from "../../../../test/factories/payments.js";
 import { insertProject } from "../../../../test/factories/projects.js";
 import { insertVerifiedUser } from "../../../../test/factories/users.js";
 import { authHeader, issueAccessToken } from "../../../../test/helpers/auth.js";
@@ -31,7 +31,7 @@ import {
   truncateAllTables,
 } from "../../../../test/setup/database.js";
 import { connectTestRedis, flushTestRedis } from "../../../../test/setup/redis.js";
-import { payments } from "../payments.tables.js";
+import { paymentAccounts, payments } from "../payments.tables.js";
 
 // TRD §9 row 39
 describe("Payment ownership isolation", () => {
@@ -121,6 +121,27 @@ describe("Payment ownership isolation", () => {
     expect(await reload(invoice.id)).toEqual(invoice);
     expect(await reload(other.id)).toEqual(other);
     expect(await paymentsOf(invoice.id)).toEqual([payment]);
+  });
+
+  it("never shows B the payment account of A, or changes it", async () => {
+    const accountA = await insertPaymentAccount(db, ownerA.id);
+    const ownerB = await insertVerifiedUser(db);
+    const tokenB = await issueAccessToken(app, ownerB.id);
+    const send = (method: "get" | "post", path: string, body?: object) =>
+      http()[method](`/payments/account${path}`).set(authHeader(tokenB)).send(body);
+
+    expect((await send("get", "")).body).toMatchObject({ status: "not_connected", country: null });
+    expectProblem(await send("post", "/refresh"), "NOT_FOUND", 404);
+    expectProblem(await send("post", "/dashboard-link"), "NOT_FOUND", 404);
+    const started = await send("post", "/onboarding", { country: "GH", entityType: "company" });
+    expect(started.status).toBe(200);
+
+    const rows = await db.select().from(paymentAccounts);
+    expect(rows).toHaveLength(2);
+    expect(rows.find(({ ownerId }) => ownerId === ownerA.id)).toEqual(accountA);
+    expect(rows.find(({ ownerId }) => ownerId === ownerB.id)?.providerAccountId).not.toBe(
+      accountA.providerAccountId,
+    );
   });
 
   // §9 row 40: 08-security.md "Account deletion" documents this order.

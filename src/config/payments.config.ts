@@ -23,7 +23,8 @@ const paymentsEnvSchema = (isProd: boolean) =>
   });
 
 export const paymentsConfig = registerAs("payments", () => {
-  const env = parseEnv(paymentsEnvSchema(appConfig().isProd), "payments");
+  const app = appConfig();
+  const env = parseEnv(paymentsEnvSchema(app.isProd), "payments");
 
   return {
     bachsApiKey: env.BACHS_API_KEY,
@@ -31,6 +32,7 @@ export const paymentsConfig = registerAs("payments", () => {
       ? "https://api.bachs.io"
       : "https://sandbox-api.bachs.io",
     platformFeeBps: env.PLATFORM_FEE_BPS,
+    settingsUrl: `${new URL(app.frontEndDomain).origin}/settings/payments`,
   } as const;
 });
 

@@ -1,6 +1,9 @@
 import { Module } from "@nestjs/common";
 import { InvoicesModule } from "@/modules/invoices/invoices.module.js";
+import { UsersModule } from "@/modules/users/users.module.js";
+import { PaymentAccountsController } from "./payment-accounts.controller.js";
 import { PaymentAccountsRepository } from "./payment-accounts.repository.js";
+import { PaymentAccountsService } from "./payment-accounts.service.js";
 import { PaymentCheckoutsRepository } from "./payment-checkouts.repository.js";
 import { PaymentReturnsRepository } from "./payment-returns.repository.js";
 import { PaymentsController } from "./payments.controller.js";
@@ -8,15 +11,16 @@ import { PaymentsRepository } from "./payments.repository.js";
 import { PaymentsService } from "./payments.service.js";
 
 @Module({
-  imports: [InvoicesModule],
-  controllers: [PaymentsController],
+  imports: [InvoicesModule, UsersModule],
+  controllers: [PaymentsController, PaymentAccountsController],
   providers: [
     PaymentsRepository,
     PaymentAccountsRepository,
     PaymentCheckoutsRepository,
     PaymentReturnsRepository,
     PaymentsService,
+    PaymentAccountsService,
   ],
-  exports: [PaymentsService],
+  exports: [PaymentsService, PaymentAccountsService],
 })
 export class PaymentsModule {}

@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDrizzle } from "@nestjs/drizzle";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database, DbExecutor } from "@/core/database/database.types.js";
 import {
   type NewPaymentAccountRow,
@@ -9,6 +9,13 @@ import {
 } from "./payments.tables.js";
 
 export type NewPaymentAccount = Pick<NewPaymentAccountRow, "ownerId" | "country" | "entityType">;
+
+export interface AccountSync {
+  readonly capabilities: Record<string, string>;
+  readonly requirementsDue: boolean;
+  readonly collectionReady: boolean;
+  readonly readStartedAt: Date;
+}
 
 @Injectable()
 export class PaymentAccountsRepository {
@@ -34,6 +41,44 @@ export class PaymentAccountsRepository {
       .update(paymentAccounts)
       .set({ providerAccountId })
       .where(and(eq(paymentAccounts.ownerId, ownerId), isNull(paymentAccounts.providerAccountId)))
+      .returning();
+    return row ?? null;
+  }
+
+  async deleteUncreatedForOwner(tx: DbExecutor, ownerId: string, id: string): Promise<void> {
+    await tx
+      .delete(paymentAccounts)
+      .where(
+        and(
+          eq(paymentAccounts.ownerId, ownerId),
+          eq(paymentAccounts.id, id),
+          isNull(paymentAccounts.providerAccountId),
+        ),
+      );
+  }
+
+  // system. Null when a read that started later has already been stored.
+  async applySync(
+    tx: DbExecutor,
+    providerAccountId: string,
+    { capabilities, requirementsDue, collectionReady, readStartedAt }: AccountSync,
+  ): Promise<PaymentAccountRow | null> {
+    const [row] = await tx
+      .update(paymentAccounts)
+      .set({
+        capabilities,
+        requirementsDue,
+        syncedAt: readStartedAt,
+        ...(collectionReady && {
+          collectionReadyAt: sql`coalesce(${paymentAccounts.collectionReadyAt}, ${readStartedAt.toISOString()}::timestamptz)`,
+        }),
+      })
+      .where(
+        and(
+          eq(paymentAccounts.providerAccountId, providerAccountId),
+          or(isNull(paymentAccounts.syncedAt), lte(paymentAccounts.syncedAt, readStartedAt)),
+        ),
+      )
       .returning();
     return row ?? null;
   }
