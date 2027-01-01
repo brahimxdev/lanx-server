@@ -1,3 +1,5 @@
+import type { CurrencyCode } from "@/core/reference/currencies.js";
+
 export interface BachsErrorContext {
   /** Method and path template, without ids. */
   readonly operation: string;
@@ -40,6 +42,17 @@ export class BachsRequestRefusedError extends BachsError {
     super("Bachs refused the request", context);
   }
 }
+
+// Bachs enforces a minimum only in these currencies (sandbox, 2027-01-01).
+const MINIMUM_AMOUNTS: Partial<Record<CurrencyCode, number>> = { USD: 100, NGN: 10_000 };
+
+export const isAmountRefusal = (
+  { errorCode }: BachsRequestRefusedError,
+  { amount, currency }: { amount: number; currency: CurrencyCode },
+): boolean =>
+  errorCode === "DEPOSIT_LIMIT_EXCEEDED" ||
+  // Bachs has no code of its own for an amount below the minimum.
+  (errorCode === "VALIDATION_ERROR" && amount < (MINIMUM_AMOUNTS[currency] ?? 0));
 
 export class BachsUnavailableError extends BachsError {
   override readonly name = "BachsUnavailableError";

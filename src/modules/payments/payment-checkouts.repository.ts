@@ -9,7 +9,7 @@ import {
   paymentCheckouts,
 } from "./payments.tables.js";
 
-export type NewPaymentCheckout = Omit<NewPaymentCheckoutRow, "id" | "createdAt" | "updatedAt">;
+export type NewPaymentCheckout = Omit<NewPaymentCheckoutRow, "id" | "createdAt">;
 
 export type CheckoutStatusPatch = { status: CheckoutStatus } & Partial<
   Pick<NewPaymentCheckoutRow, "providerCheckoutId" | "url" | "expiresAt" | "nextCheckAt">
@@ -23,6 +23,27 @@ export class PaymentCheckoutsRepository {
     const [row] = await tx.insert(paymentCheckouts).values(data).returning();
     if (!row) throw new Error("Insert into payment_checkouts returned no row");
     return row;
+  }
+
+  /** Restarts the window in which one request may create the session. */
+  async claimForOwner(
+    tx: DbExecutor,
+    ownerId: string,
+    id: string,
+    now: Date,
+  ): Promise<PaymentCheckoutRow | null> {
+    const [row] = await tx
+      .update(paymentCheckouts)
+      .set({ updatedAt: now })
+      .where(
+        and(
+          eq(paymentCheckouts.id, id),
+          eq(paymentCheckouts.ownerId, ownerId),
+          eq(paymentCheckouts.status, "creating"),
+        ),
+      )
+      .returning();
+    return row ?? null;
   }
 
   // Null when the checkout isn't in one of `from`.
