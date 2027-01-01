@@ -84,6 +84,43 @@ describe("PaymentAccountsRepository", () => {
     expect((await repository.findForOwner(ownerId))?.providerAccountId).toBe("acct_1");
   });
 
+  it("deletes only its owner's account, and only before Bachs has created it", async () => {
+    const created = await insertPaymentAccount(db, ownerId, { providerAccountId: "acct_1" });
+    const pending = await insertPaymentAccount(db, strangerId, { providerAccountId: null });
+
+    await repository.deleteUncreatedForOwner(db, ownerId, created.id);
+    await repository.deleteUncreatedForOwner(db, ownerId, pending.id);
+    expect(await db.$count(paymentAccounts)).toBe(2);
+
+    await repository.deleteUncreatedForOwner(db, strangerId, pending.id);
+    expect(await repository.findForOwner(strangerId)).toBeNull();
+  });
+
+  it("applies a sync unless a read that started later is stored", async () => {
+    await insertPaymentAccount(db, ownerId, { providerAccountId: "acct_1" });
+    const first = new Date("2026-12-30T10:00:00.123Z");
+    const later = new Date("2026-12-30T11:00:00.000Z");
+    const ready = {
+      capabilities: { crypto_payments: "active" },
+      requirementsDue: false,
+      collectionReady: true,
+      readStartedAt: first,
+    };
+
+    expect(await repository.applySync(db, "acct_1", ready)).toMatchObject({
+      capabilities: { crypto_payments: "active" },
+      collectionReadyAt: first,
+      syncedAt: first,
+    });
+    const lost = { ...ready, capabilities: {}, requirementsDue: true, collectionReady: false };
+    expect(
+      await repository.applySync(db, "acct_1", { ...lost, readStartedAt: later }),
+    ).toMatchObject({ requirementsDue: true, collectionReadyAt: first, syncedAt: later });
+    expect(await repository.applySync(db, "acct_1", ready)).toBeNull();
+    expect(await repository.applySync(db, "acct_2", ready)).toBeNull();
+    expect(await repository.findForOwner(ownerId)).toMatchObject({ syncedAt: later });
+  });
+
   it("finds by owner and by provider account", async () => {
     const account = await insertPaymentAccount(db, ownerId, { providerAccountId: "acct_1" });
 

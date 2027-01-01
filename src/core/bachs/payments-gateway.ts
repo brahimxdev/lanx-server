@@ -26,6 +26,8 @@ export interface CreateAccountInput {
   readonly country: string;
   readonly entityType: "individual" | "company";
   readonly capabilities: readonly string[];
+  /** Needed to pay out to mobile money, or to a bank outside Nigeria. */
+  readonly internationalPayouts: boolean;
 }
 
 export interface ProviderAccount {

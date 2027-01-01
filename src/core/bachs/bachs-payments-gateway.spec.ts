@@ -80,6 +80,7 @@ const accountInput: CreateAccountInput = {
   country: "NG",
   entityType: "individual",
   capabilities: ["usd_card_payments"],
+  internationalPayouts: false,
 };
 const checkoutInput: CheckoutInput = {
   amount: 4200,
@@ -129,6 +130,7 @@ describe("BachsPaymentsGateway", () => {
       bachsApiKey: KEY,
       bachsBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` as never,
       platformFeeBps: 0,
+      settingsUrl: "https://app.example/settings/payments",
     };
     moduleRef = await Test.createTestingModule({
       imports: [ResilienceModule.forRoot()],
@@ -255,6 +257,21 @@ describe("BachsPaymentsGateway", () => {
         capabilities: { usd_card_payments: { requested: true } },
         responsibilities: { losses: { collector: "bachs" }, fees: { collector: "bachs" } },
         dashboard: "express",
+      });
+    });
+
+    it("asks for international payouts only when told to", async () => {
+      reply({ status: 201, body: account });
+      await gateway.createAccount(
+        { ...accountInput, country: "GH", internationalPayouts: true },
+        "account-1",
+      );
+
+      expect(JSON.parse(received[0]?.body ?? "")).toMatchObject({
+        capabilities: {
+          usd_card_payments: { requested: true },
+          payouts: { requested: true, international: true },
+        },
       });
     });
 

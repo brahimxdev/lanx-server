@@ -50,6 +50,7 @@ describe("paymentsConfig", () => {
       bachsApiKey: SANDBOX,
       bachsBaseUrl: "https://sandbox-api.bachs.io",
       platformFeeBps: 0,
+      settingsUrl: "https://app.lanx.example/settings/payments",
     });
   });
 
@@ -59,6 +60,7 @@ describe("paymentsConfig", () => {
       bachsApiKey: LIVE,
       bachsBaseUrl: "https://api.bachs.io",
       platformFeeBps: 250,
+      settingsUrl: "https://app.lanx.example/settings/payments",
     });
   });
 
