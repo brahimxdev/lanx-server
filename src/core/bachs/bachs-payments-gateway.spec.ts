@@ -128,6 +128,7 @@ describe("BachsPaymentsGateway", () => {
 
     const config: PaymentsConfig = {
       bachsApiKey: KEY,
+      bachsWebhookSecret: undefined,
       bachsBaseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` as never,
       platformFeeBps: 0,
       settingsUrl: "https://app.example/settings/payments",

@@ -20,9 +20,10 @@ import type { TestDatabase } from "../setup/database.js";
 import { type AuthTestApp, createAuthTestApp } from "./auth-app.js";
 import { TestInvoicesModule } from "./invoices-app.js";
 
-const TEST_PAYMENTS_CONFIG: PaymentsConfig = {
+export const TEST_PAYMENTS_CONFIG: PaymentsConfig = {
   bachsApiKey: "sk_sandbox_test",
   bachsBaseUrl: "https://sandbox-api.bachs.io",
+  bachsWebhookSecret: "whsec_test",
   platformFeeBps: 0,
   settingsUrl: "https://app.example.test/settings/payments",
 };

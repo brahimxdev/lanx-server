@@ -135,7 +135,9 @@ describe("Authentication flow (e2e)", () => {
       .useValue(new PasswordHasher({ logN: 10 }))
       .compile();
     // As main.ts: the loopback test client is a trusted proxy, so X-Forwarded-For is the client.
-    app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }));
+    app = moduleRef.createNestApplication(new NodeAdapter({ trustProxy: TRUSTED_PROXIES }), {
+      rawBody: true,
+    });
     const config = app.get<AppConfig>(appConfig.KEY);
     prefix = `/api/${config.apiVersion}`;
     app.setGlobalPrefix(prefix.slice(1));

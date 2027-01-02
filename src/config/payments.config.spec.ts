@@ -9,6 +9,7 @@ const BASE = {
   FRONTEND_DOMAIN: "https://app.lanx.example",
   API_DOMAIN: "https://api.lanx.example",
   BACHS_API_KEY: SANDBOX,
+  BACHS_WEBHOOK_SECRET: undefined,
   PLATFORM_FEE_BPS: undefined,
 };
 
@@ -49,16 +50,23 @@ describe("paymentsConfig", () => {
     expect(paymentsConfig()).toEqual({
       bachsApiKey: SANDBOX,
       bachsBaseUrl: "https://sandbox-api.bachs.io",
+      bachsWebhookSecret: undefined,
       platformFeeBps: 0,
       settingsUrl: "https://app.lanx.example/settings/payments",
     });
   });
 
   it("uses the live host in production", () => {
-    stubEnv({ APP_ENV: "production", BACHS_API_KEY: LIVE, PLATFORM_FEE_BPS: "250" });
+    stubEnv({
+      APP_ENV: "production",
+      BACHS_API_KEY: LIVE,
+      BACHS_WEBHOOK_SECRET: "whsec_live",
+      PLATFORM_FEE_BPS: "250",
+    });
     expect(paymentsConfig()).toEqual({
       bachsApiKey: LIVE,
       bachsBaseUrl: "https://api.bachs.io",
+      bachsWebhookSecret: "whsec_live",
       platformFeeBps: 250,
       settingsUrl: "https://app.lanx.example/settings/payments",
     });
@@ -77,6 +85,11 @@ describe("paymentsConfig", () => {
   it.each([undefined, "", "pk_sandbox_abc123", "sk_sandbox_"])("exits on the key %j", (key) => {
     stubEnv({ BACHS_API_KEY: key });
     expectExitNaming("BACHS_API_KEY");
+  });
+
+  it.each([" abc123", "abc123\n"])("exits on the webhook secret %j", (secret) => {
+    stubEnv({ BACHS_WEBHOOK_SECRET: secret });
+    expectExitNaming("BACHS_WEBHOOK_SECRET");
   });
 
   it.each(["-1", "5001", "1.5", "abc"])("exits on a fee of %s bps", (fee) => {

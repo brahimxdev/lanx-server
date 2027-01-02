@@ -12,7 +12,8 @@ const bootstrap = async () => {
     AppModule,
     new NodeAdapter({ querystringParser: (str) => qs.parse(str), trustProxy: TRUSTED_PROXIES }),
     // Third argument with an explicit adapter: as the second, Observe would be dropped.
-    nestOptions(),
+    // Raw body: webhook signatures cover the exact bytes received.
+    { ...nestOptions(), rawBody: true },
   );
 
   const config = app.get<AppConfig>(appConfig.KEY);

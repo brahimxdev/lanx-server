@@ -49,6 +49,7 @@ jobs:
       STORAGE_PUBLIC_BASE_URL: https://files.example.com
       PUBLIC_LINK_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
       BACHS_API_KEY: sk_sandbox_placeholder
+      BACHS_WEBHOOK_SECRET: placeholder
       OBSERVE_ENABLED: "false"
     steps:
       - uses: actions/checkout@v7
